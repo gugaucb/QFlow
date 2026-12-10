@@ -1,0 +1,25 @@
+# Pesquisa de Stack SaaS, Realtime e Pareamento de Telas
+
+Type: research
+Status: resolved
+
+## Question
+
+Comparar contra documentação primária oficial as principais alternativas de arquitetura SaaS para o **QFlow** — (1) **Supabase** (Postgres + Row-Level Security + Auth + Realtime Broadcast/Postgres Changes + Edge Functions/RPC), (2) **Backend Node/TypeScript dedicado** (Fastify ou Hono + Postgres + WebSockets/SSE) e (3) **Convex** ou **Firebase** — avaliando especificamente:
+- Isolamento multi-tenant hierárquico (`Clínica → Unidade`) com controle de acesso para usuários autenticados (Admin, Atendente) vs. dispositivos de longa duração sem login humano recorrente (**Totem** e **TV de Salão** pareados por token/código);
+- Concorrência atômica na operação `chamarProximo` (duas **Mesas** clicando simultaneamente sem chamar a mesma **Senha** nem furar o ciclo de pesos);
+- Confiabilidade do realtime e recuperação automática após queda de Wi-Fi em **TVs de Salão** e **Totens** (reconexão, resync de estado, latência típica);
+- Custo operacional, lock-in e adequação a um SaaS publicável com frontend React + Vite + Zustand.
+
+## Answer
+
+**Recomendação para o QFlow SaaS v1:** **Supabase** (PostgreSQL + RLS + Custom Access Token Hook + Edge Functions + RPC PL/pgSQL + Realtime Private Broadcast com Database Triggers + Snapshot-on-Reconnect no Zustand).
+
+### Síntese comparativa (evidências primárias)
+
+- **Multi-tenant (`Clínica → Unidade`) e Pareamento de Dispositivos:** Usuários humanos (`Admin`, `Atendente`) recebem `clinica_id`, `unidade_ids` e `role` no JWT via [Custom Access Token Hook](https://supabase.com/docs/guides/auth/custom-access-token-hook) para políticas RLS O(1). Para **Totens** e **TVs de Salão**, [Anonymous Sign-Ins](https://supabase.com/docs/guides/auth/auth-anonymous-sign-ins) não sobrevivem à limpeza de dados do navegador; o padrão seguro é pareamento por código curto via Edge Function emitindo `device_secret` revogável + JWT assinado via [Signing Keys](https://supabase.com/docs/guides/auth/jwt-signing-keys) injetado com `supabase.realtime.setAuth()` e validado em `realtime.messages` ([Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization)). Convex exigiria emissor JWKS próprio ou validação manual de argumento por handler ([Custom JWT](https://docs.convex.dev/auth/advanced/custom-jwt)); Firebase `createCustomToken()` expira em 1h e exige persistência de refresh token ([Create Custom Tokens](https://firebase.google.com/docs/auth/admin/create-custom-tokens)).
+- **Concorrência atômica em `chamarProximo`:** Uma RPC transacional no PostgreSQL usando `SELECT ... FOR UPDATE` na linha de estado de ciclo da `Unidade` + `SELECT ... FOR UPDATE SKIP LOCKED` nas `Senhas` aguardando garante ausência de chamadas duplicadas e integridade do ciclo de pesos e boost de `SLA` ([PostgreSQL SELECT](https://www.postgresql.org/docs/current/sql-select.html), [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)). Convex oferece serializabilidade via OCC com limite de 1s/1 MiB ([OCC](https://docs.convex.dev/database/advanced/occ)); Firestore `runTransaction()` no client SDK não executa queries arbitrárias, exigindo Cloud Functions ou desnormalização arriscada ([Firestore Transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)).
+- **Confiabilidade Realtime & Queda de Wi-Fi:** Deve-se evitar `postgres_changes` (processamento single-threaded na WAL, não recomendado acima de ~1.000 assinantes, [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes)) e adotar **Broadcast via Database Triggers** (`realtime.broadcast_changes()`) em canais privados ([Broadcast](https://supabase.com/docs/guides/realtime/broadcast)), combinando heartbeat padrão de **25s** (`heartbeatIntervalMs`), **Broadcast Replay** (retenção 72h, máx. **25 msgs** por requisição, [Realtime Limits](https://supabase.com/docs/guides/realtime/limits)) e **Snapshot-on-Reconnect** via RPC ao transitar para `SUBSCRIBED`. Um backend Node/TS dedicado (Hono/Fastify) oferece SSE com `Last-Event-ID` nativo ([WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)), mas requer construir Auth, Pub/Sub (ex.: Redis ou `LISTEN/NOTIFY` limitado a 8.000 bytes, [PostgreSQL NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html)) e resync do zero.
+- **Custo, Lock-in e Fit React + Zustand:** Supabase Pro custa **\$25/mês** (100k MAU, 8 GB DB, 250 GB egress, 500 conexões Realtime simultâneas — add-on \$10/1.000 conexões — e 5M msgs/mês — \$2,50/1M extra, [Supabase Pricing](https://supabase.com/pricing)), mantendo o núcleo de dados e transações em PostgreSQL padrão e integrando naturalmente com stores Zustand. Convex Pro custa **\$25/dev/mês** com maior lock-in ([Convex Pricing](https://www.convex.dev/pricing)); Firestore Blaze cobra por leituras/escritas com risco de custo elevado em listeners contínuos ([Firebase Pricing](https://firebase.google.com/docs/pricing)).
+
+[Relatório completo de pesquisa](../research/saas-realtime-stack.md)

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QFlow TV de Salão · Protótipo UI (?variant=A|B|C)</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111318'/%3E%3Cpath d='M10 16h12M17 11l5 5-5 5' stroke='%23f5f6f8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!--
+      Protótipo UI descartável (Sub-shape B) — Visão 3: Modo TV de Salão (/tv)
+      Pergunta: Qual estrutura visual (A: Palco lateral 65/35, B: Monólito esquerdo + trilho,
+      C: Placar arquitetural suíço) entrega melhor leitura à distância da Senha + Mesa + histórico,
+      com destaque transitório (~5s) sobre mídia 65%/35% e Privacidade LGPD?
+      Rotas do protótipo: ?variant=A | ?variant=B | ?variant=C
+    -->
+    <main id="tv-root" aria-live="polite"></main>
+
+    <!-- Barra de controle local no canto superior direito (auto-ocultável após 5s) -->
+    <aside id="tv-local-bar" class="tv-local-bar" aria-label="Controles locais da TV"></aside>
+
+    <!-- Overlay único para desbloqueio de áudio se autoplay for bloqueado -->
+    <div id="autoplay-overlay" class="autoplay-overlay" hidden></div>
+
+    <!-- Barra flutuante inferior central do protótipo -->
+    <nav id="proto-dock" class="proto-dock" aria-label="Seletor de variantes do protótipo"></nav>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
