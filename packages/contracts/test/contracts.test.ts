@@ -4,6 +4,7 @@ import {
   SSE_STREAM_NAMES,
   apiErrorEnvelopeSchema,
   atualizarFilaInputSchema,
+  atualizarUsuarioInputSchema,
   createSuccessEnvelopeSchema,
   criarAtendenteInputSchema,
   emitirSenhaInputSchema,
@@ -76,6 +77,10 @@ describe('Contratos REST, validacoes de entrada e envelopes', () => {
 
     // Login aceita tentar qualquer 4 digitos para permitir contabilizar tentativas falhas na Mesa
     expect(entrarPinInputSchema.safeParse({ pin: '1234' }).success).toBe(true);
+
+    // PATCH /organizacao/usuarios nunca permite escalar para super_admin
+    expect(atualizarUsuarioInputSchema.safeParse({ papel: 'super_admin' }).success).toBe(false);
+    expect(atualizarUsuarioInputSchema.safeParse({ papel: 'unit_admin' }).success).toBe(true);
   });
 
   it('valida janela maxima de 90 dias na exportacao CSV', () => {

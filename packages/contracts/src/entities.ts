@@ -323,3 +323,17 @@ export const proximosFilaItemSchema = z.object({
   estourou_sla: z.boolean(),
 });
 export type ProximosFilaItemDto = z.infer<typeof proximosFilaItemSchema>;
+
+export const senhaPublicaBaseSchema = z.object({
+  codigo: z.string(),
+  fila_cor_swatch: corSwatchSchema,
+  estado: passagemEstadoSchema,
+  etapa_atual: z.string(),
+  destino_atual: z.string(),
+  mesa_atual: z.string().nullable(),
+  pessoas_a_frente: z.number().int().nonnegative(),
+  tem_prioridade_maior: z.boolean(),
+  total_chamadas: z.number().int().nonnegative(),
+  chamada_em: isoDateTimeSchema.nullable(),
+});
+export type SenhaPublicaBaseDto = z.infer<typeof senhaPublicaBaseSchema>;

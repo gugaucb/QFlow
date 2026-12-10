@@ -20,7 +20,6 @@ import {
   pinNovoAtendenteSchema,
   prefixoFilaSchema,
   templateNichoSchema,
-  usuarioPapelSchema,
   uuidSchema,
 } from './common.js';
 import {
@@ -36,6 +35,7 @@ import {
   mesaSchema,
   organizacaoSchema,
   passagemSchema,
+  senhaPublicaBaseSchema,
   senhaSchema,
   unidadeResumoSchema,
   unidadeSchema,
@@ -101,19 +101,9 @@ export const deviceSessionRefreshResponseSchema = z.object({
 });
 
 // --- Publico ---
-export const publicoSenhaResponseSchema = z.object({
+export const publicoSenhaResponseSchema = senhaPublicaBaseSchema.extend({
   unidade_nome: z.string(),
   unidade_slug: z.string(),
-  codigo: z.string(),
-  fila_cor_swatch: corSwatchSchema,
-  estado: passagemEstadoSchema,
-  etapa_atual: z.string(),
-  destino_atual: z.string(),
-  mesa_atual: z.string().nullable(),
-  pessoas_a_frente: z.number().int().nonnegative(),
-  tem_prioridade_maior: z.boolean(),
-  total_chamadas: z.number().int().nonnegative(),
-  chamada_em: isoDateTimeSchema.nullable(),
 });
 export type PublicoSenhaResponse = z.infer<typeof publicoSenhaResponseSchema>;
 
@@ -165,6 +155,7 @@ export const previewSenhaResponseSchema = z.object({
   fora_do_filtro_mesa: z.boolean(),
   motivo_bloqueio: z.string().nullable(),
 });
+export type PreviewSenhaResponse = z.infer<typeof previewSenhaResponseSchema>;
 
 export const chamarEspecificaInputSchema = z.object({
   passagem_id: uuidSchema,
@@ -379,40 +370,27 @@ export const redefinirPinResponseSchema = z.object({
   pin_gerado: pinNovoAtendenteSchema,
 });
 
+export const dispositivoEscopoItemInputSchema = z
+  .object({
+    etapa_id: uuidSchema.nullable().optional(),
+    destino_id: uuidSchema.nullable().optional(),
+  })
+  .refine((e) => Boolean(e.etapa_id || e.destino_id), {
+    message: 'Escopo deve informar etapa_id ou destino_id',
+  });
+
 export const confirmarDispositivoInputSchema = z.object({
   codigo: codigoPareamentoSchema,
   tipo: dispositivoTipoSchema,
   apelido: z.string().trim().min(1).max(120),
   mesa_padrao_id: uuidSchema.nullable().optional(),
-  escopos: z
-    .array(
-      z
-        .object({
-          etapa_id: uuidSchema.nullable().optional(),
-          destino_id: uuidSchema.nullable().optional(),
-        })
-        .refine((e) => Boolean(e.etapa_id || e.destino_id), {
-          message: 'Escopo deve informar etapa_id ou destino_id',
-        }),
-    )
-    .optional(),
+  escopos: z.array(dispositivoEscopoItemInputSchema).optional(),
 });
 
 export const atualizarDispositivoInputSchema = z.object({
   apelido: z.string().trim().min(1).max(120).optional(),
   mesa_padrao_id: uuidSchema.nullable().optional(),
-  escopos: z
-    .array(
-      z
-        .object({
-          etapa_id: uuidSchema.nullable().optional(),
-          destino_id: uuidSchema.nullable().optional(),
-        })
-        .refine((e) => Boolean(e.etapa_id || e.destino_id), {
-          message: 'Escopo deve informar etapa_id ou destino_id',
-        }),
-    )
-    .optional(),
+  escopos: z.array(dispositivoEscopoItemInputSchema).optional(),
 });
 
 // --- Auditoria & CSV ---
@@ -483,7 +461,7 @@ export const criarUsuarioInputSchema = z.object({
 
 export const atualizarUsuarioInputSchema = z.object({
   nome: z.string().trim().min(2).max(160).optional(),
-  papel: usuarioPapelSchema.optional(),
+  papel: z.enum(['org_admin', 'unit_admin', 'attendant']).optional(),
   ativo: z.boolean().optional(),
   unidade_ids: z.array(uuidSchema).optional(),
 });

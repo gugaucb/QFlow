@@ -17,6 +17,7 @@ import {
   kpiExpedienteSchema,
   mesaSchema,
   passagemSchema,
+  senhaPublicaBaseSchema,
   serieHorariaSchema,
   swrrScopeSchema,
 } from './entities.js';
@@ -233,17 +234,7 @@ export type NocStreamEvent = z.infer<typeof nocStreamEventSchema>;
 // ============================================================================
 // 5. /stream/ticket/:token
 // ============================================================================
-export const ticketPublicProjectionSchema = z.object({
-  codigo: z.string(),
-  fila_cor_swatch: corSwatchSchema,
-  estado: passagemEstadoSchema,
-  etapa_atual: z.string(),
-  destino_atual: z.string(),
-  mesa_atual: z.string().nullable(),
-  pessoas_a_frente: z.number().int().nonnegative(),
-  tem_prioridade_maior: z.boolean(),
-  total_chamadas: z.number().int().nonnegative(),
-  chamada_em: isoDateTimeSchema.nullable(),
+export const ticketPublicProjectionSchema = senhaPublicaBaseSchema.extend({
   server_now: isoDateTimeSchema,
 });
 export type TicketPublicProjection = z.infer<typeof ticketPublicProjectionSchema>;

@@ -342,7 +342,7 @@ describe('Ciclo de vida 1..N Passagens e operacoes da Mesa/Admin', () => {
     expect(() =>
       encaminharPassagem(state, {
         mesa_id: 'm-1',
-        destino_destino_id: 'dest-rec',
+        destino_id: 'dest-rec',
         nova_passagem_id: 'pas-x',
         server_now: '2026-12-10T12:04:00.000Z',
       }),
@@ -351,7 +351,7 @@ describe('Ciclo de vida 1..N Passagens e operacoes da Mesa/Admin', () => {
     // Encaminha Recepcao -> Consultorio (ordem 2)
     const enc1 = encaminharPassagem(state, {
       mesa_id: 'm-1',
-      destino_destino_id: 'dest-cons',
+      destino_id: 'dest-cons',
       nova_passagem_id: 'pas-2',
       server_now: '2026-12-10T12:05:00.000Z',
     });
@@ -386,7 +386,7 @@ describe('Ciclo de vida 1..N Passagens e operacoes da Mesa/Admin', () => {
 
     const encRetorno = encaminharPassagem(state, {
       mesa_id: 'm-3',
-      destino_destino_id: 'dest-cons',
+      destino_id: 'dest-cons',
       nova_passagem_id: 'pas-3',
       server_now: '2026-12-10T12:15:00.000Z',
     });
@@ -455,5 +455,75 @@ describe('Ciclo de vida 1..N Passagens e operacoes da Mesa/Admin', () => {
     });
     expect(imediato.state.expediente.status).toBe('encerrado');
     expect(imediato.state.passagens.every((p) => p.estado === 'expirada')).toBe(true);
+  });
+
+  it('bloqueia chamarSenhaEspecifica e reinserirPassagem apos encerrarExpediente ou de outro expediente, e preserva ator em forcarPausaMesa encaminhar', () => {
+    let state = createBaseState();
+    state = emitirSenha(state, {
+      fila_id: 'f-p',
+      senha_id: 's-1',
+      passagem_id: 'pas-1',
+      server_now: '2026-12-10T12:00:00.000Z',
+    }).state;
+    state = chamarProximo(state, {
+      mesa_id: 'm-1',
+      server_now: '2026-12-10T12:01:00.000Z',
+    }).state;
+
+    // Forcar pausa com encaminhamento registra ator_usuario_id
+    const pausaEnc = forcarPausaMesa(state, {
+      mesa_id: 'm-1',
+      desfecho: 'encaminhar',
+      destino_id: 'dest-cons',
+      nova_passagem_id: 'pas-2',
+      server_now: '2026-12-10T12:02:00.000Z',
+      ator_usuario_id: 'admin-1',
+    });
+    expect(pausaEnc.state.mesas.find((m) => m.id === 'm-1')?.status).toBe('pausa');
+    expect(pausaEnc.eventos[0]?.payload.ator_usuario_id).toBe('admin-1');
+    expect(pausaEnc.eventos[1]?.payload.ator_usuario_id).toBe('admin-1');
+
+    // Passagem pulada de outro expediente ou apos encerramento imediato nao pode ser reinserida/chamada
+    const comPuladaAntiga: UnidadeOperacionalState = {
+      ...state,
+      mesas: state.mesas.map((m) => ({ ...m, status: 'aberta' })),
+      passagens: [
+        ...state.passagens.map((p) => ({
+          ...p,
+          expediente_id: 'exp-antigo',
+          estado: 'pulada' as const,
+        })),
+      ],
+    };
+    expect(() =>
+      chamarSenhaEspecifica(comPuladaAntiga, {
+        mesa_id: 'm-1',
+        passagem_id: 'pas-1',
+        server_now: '2026-12-10T12:05:00.000Z',
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'PASSAGEM_INVALID_STATE' }));
+    expect(() =>
+      reinserirPassagem(comPuladaAntiga, {
+        passagem_id: 'pas-1',
+        server_now: '2026-12-10T12:05:00.000Z',
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'PASSAGEM_INVALID_STATE' }));
+
+    const encerrado = encerrarExpediente(
+      pularPassagem(state, {
+        mesa_id: 'm-1',
+        server_now: '2026-12-10T12:03:00.000Z',
+      }).state,
+      {
+        modo: 'imediato',
+        server_now: '2026-12-10T18:00:00.000Z',
+      },
+    ).state;
+    expect(() =>
+      reinserirPassagem(encerrado, {
+        passagem_id: 'pas-1',
+        server_now: '2026-12-10T18:01:00.000Z',
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'PASSAGEM_INVALID_STATE' }));
   });
 });

@@ -2,6 +2,7 @@ import type {
   EmitirSenhaInput,
   EmitirSenhaResponse,
   EntrarPinInput,
+  PreviewSenhaResponse,
 } from './rest.js';
 import type {
   SseStreamName,
@@ -70,6 +71,12 @@ export interface QueueTransport {
     passagem_concluida_implicitamente: PassagemDto | null;
     motivo: 'sla_urgency' | 'swrr';
   }>;
+
+  previewSenha(
+    unidadeId: string,
+    mesaId: string,
+    codigo: string,
+  ): Promise<PreviewSenhaResponse>;
 
   chamarEspecifica(
     unidadeId: string,

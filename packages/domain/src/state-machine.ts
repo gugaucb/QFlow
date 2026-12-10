@@ -91,6 +91,141 @@ function exigirEtapaEDestino(
   return { etapa, destino };
 }
 
+function exigirTransicaoValida(passagem: Passagem, para: PassagemEstado): void {
+  if (!podeTransicionarEstado(passagem.estado, para)) {
+    throw new DomainError(
+      'PASSAGEM_INVALID_STATE',
+      `Transicao invalida de '${passagem.estado}' para '${para}'.`,
+      { estado: passagem.estado, destino_estado: para },
+    );
+  }
+}
+
+function exigirExpedienteNaoEncerrado(state: UnidadeOperacionalState): void {
+  if (state.expediente.status === 'encerrado') {
+    throw new DomainError(
+      'PASSAGEM_INVALID_STATE',
+      'Nao e permitido movimentar Passagens apos o encerramento do Expediente.',
+    );
+  }
+}
+
+function concluirPassagemAtivaImplicitamente(
+  passagens: readonly Passagem[],
+  mesa: Mesa,
+  serverNow: string,
+  eventos: EventoDominio[],
+): { passagens: Passagem[]; concluidaImplicitamente: Passagem | null } {
+  const ativa = passagens.find(
+    (p) => p.mesa_id === mesa.id && p.estado === 'em_atendimento',
+  );
+  if (!ativa) {
+    return { passagens: [...passagens], concluidaImplicitamente: null };
+  }
+  const concluida = buildConcluidaPassagem(ativa, serverNow);
+  eventos.push({
+    tipo: 'conclusao',
+    senha_id: ativa.senha_id,
+    passagem_id: ativa.id,
+    mesa_id: mesa.id,
+    atendente_id: mesa.atendente_atual_id,
+    criado_em: serverNow,
+    payload: { motivo: 'conclusao_implicita' },
+  });
+  return {
+    passagens: substituirPassagem(passagens, concluida),
+    concluidaImplicitamente: concluida,
+  };
+}
+
+function aplicarEncaminhamentoDePassagem(params: {
+  state: UnidadeOperacionalState;
+  ativa: Passagem;
+  mesaId: string;
+  atendenteId: string | null;
+  destinoId: string;
+  novaPassagemId: string;
+  serverNow: string;
+  motivoConclusao: string;
+  atorUsuarioId?: string | null;
+}): {
+  state: UnidadeOperacionalState;
+  passagem_concluida: Passagem;
+  nova_passagem: Passagem;
+  eventos: EventoDominio[];
+} {
+  const { state, ativa, mesaId, atendenteId, destinoId, novaPassagemId, serverNow } = params;
+  const destino = state.destinos.find((d) => d.id === destinoId);
+  if (!destino || !destino.ativo) {
+    throw new DomainError('VALIDATION_ERROR', 'Destino de encaminhamento invalido ou inativo.');
+  }
+  if (destino.id === ativa.destino_id) {
+    throw new DomainError(
+      'VALIDATION_ERROR',
+      'Nao e permitido encaminhar imediatamente para o mesmo Destino ativo.',
+    );
+  }
+
+  const concluida = buildConcluidaPassagem(ativa, serverNow);
+  const novaPassagem: Passagem = {
+    id: novaPassagemId,
+    unidade_id: state.unidade_id,
+    expediente_id: state.expediente.id,
+    senha_id: ativa.senha_id,
+    fila_id: ativa.fila_id,
+    etapa_id: destino.etapa_id,
+    destino_id: destino.id,
+    ordem: ativa.ordem + 1,
+    estado: 'esperando',
+    mesa_id: null,
+    atendente_id: null,
+    sla_minutos_aplicado: null,
+    estourou_sla: null,
+    entrada_em: serverNow,
+    chamada_em: null,
+    finalizada_em: null,
+    total_chamadas: 0,
+    ultima_chamada_em: null,
+  };
+
+  const extraAtor =
+    params.atorUsuarioId !== undefined ? { ator_usuario_id: params.atorUsuarioId } : {};
+
+  return {
+    state: {
+      ...state,
+      passagens: [...substituirPassagem(state.passagens, concluida), novaPassagem],
+    },
+    passagem_concluida: concluida,
+    nova_passagem: novaPassagem,
+    eventos: [
+      {
+        tipo: 'conclusao',
+        senha_id: concluida.senha_id,
+        passagem_id: concluida.id,
+        mesa_id: mesaId,
+        atendente_id: atendenteId,
+        criado_em: serverNow,
+        payload: { motivo: params.motivoConclusao, ...extraAtor },
+      },
+      {
+        tipo: 'encaminhamento',
+        senha_id: novaPassagem.senha_id,
+        passagem_id: novaPassagem.id,
+        mesa_id: mesaId,
+        atendente_id: atendenteId,
+        criado_em: serverNow,
+        payload: {
+          origem_destino_id: ativa.destino_id,
+          destino_id: destino.id,
+          ordem: novaPassagem.ordem,
+          ...extraAtor,
+        },
+      },
+    ],
+  };
+}
+
 function buildConcluidaPassagem(passagem: Passagem, serverNow: string): Passagem {
   return {
     ...passagem,
@@ -247,26 +382,9 @@ export function chamarProximo(
     throw new DomainError('QUEUE_EMPTY', 'Nao ha Passagens aguardando no escopo desta Mesa.');
   }
 
-  let passagens = [...state.passagens];
   const eventos: EventoDominio[] = [];
-  let concluidaImplicitamente: Passagem | null = null;
-
-  const ativa = passagens.find(
-    (p) => p.mesa_id === mesa.id && p.estado === 'em_atendimento',
-  );
-  if (ativa) {
-    concluidaImplicitamente = buildConcluidaPassagem(ativa, input.server_now);
-    passagens = substituirPassagem(passagens, concluidaImplicitamente);
-    eventos.push({
-      tipo: 'conclusao',
-      senha_id: ativa.senha_id,
-      passagem_id: ativa.id,
-      mesa_id: mesa.id,
-      atendente_id: mesa.atendente_atual_id,
-      criado_em: input.server_now,
-      payload: { motivo: 'conclusao_implicita' },
-    });
-  }
+  const { passagens: comConclusao, concluidaImplicitamente } =
+    concluirPassagemAtivaImplicitamente(state.passagens, mesa, input.server_now, eventos);
 
   const chamada: Passagem = {
     ...selecao.passagem,
@@ -279,7 +397,7 @@ export function chamarProximo(
     ultima_chamada_em: input.server_now,
     total_chamadas: selecao.passagem.total_chamadas + 1,
   };
-  passagens = substituirPassagem(passagens, chamada);
+  const passagens = substituirPassagem(comConclusao, chamada);
 
   const novoScope: SwrrScopeState = {
     escopo_tipo: escopo.escopo_tipo,
@@ -338,6 +456,7 @@ export function chamarSenhaEspecifica(
   state: UnidadeOperacionalState,
   input: ChamarSenhaEspecificaInput,
 ): ChamarSenhaEspecificaResult {
+  exigirExpedienteNaoEncerrado(state);
   const mesa = exigirMesaAbertaComAtendente(state, input.mesa_id);
   const { etapa, destino } = exigirEtapaEDestino(state, mesa.etapa_id, mesa.destino_id);
 
@@ -345,13 +464,13 @@ export function chamarSenhaEspecifica(
   if (!alvo) {
     throw new DomainError('NOT_FOUND', `Passagem ${input.passagem_id} nao encontrada.`);
   }
-  if (alvo.estado !== 'esperando' && alvo.estado !== 'pulada') {
+  if (alvo.expediente_id !== state.expediente.id) {
     throw new DomainError(
       'PASSAGEM_INVALID_STATE',
-      `Passagem no estado '${alvo.estado}' nao pode ser chamada especificamente.`,
-      { estado: alvo.estado },
+      'Passagem pertence a outro Expediente e nao pode ser chamada.',
     );
   }
+  exigirTransicaoValida(alvo, 'em_atendimento');
   if (alvo.etapa_id !== mesa.etapa_id || alvo.destino_id !== mesa.destino_id) {
     throw new DomainError(
       'PASSAGEM_INVALID_STATE',
@@ -359,26 +478,9 @@ export function chamarSenhaEspecifica(
     );
   }
 
-  let passagens = [...state.passagens];
   const eventos: EventoDominio[] = [];
-  let concluidaImplicitamente: Passagem | null = null;
-
-  const ativa = passagens.find(
-    (p) => p.mesa_id === mesa.id && p.estado === 'em_atendimento',
-  );
-  if (ativa) {
-    concluidaImplicitamente = buildConcluidaPassagem(ativa, input.server_now);
-    passagens = substituirPassagem(passagens, concluidaImplicitamente);
-    eventos.push({
-      tipo: 'conclusao',
-      senha_id: ativa.senha_id,
-      passagem_id: ativa.id,
-      mesa_id: mesa.id,
-      atendente_id: mesa.atendente_atual_id,
-      criado_em: input.server_now,
-      payload: { motivo: 'conclusao_implicita' },
-    });
-  }
+  const { passagens: comConclusao, concluidaImplicitamente } =
+    concluirPassagemAtivaImplicitamente(state.passagens, mesa, input.server_now, eventos);
 
   const fila = state.filas.find((f) => f.id === alvo.fila_id);
   const slaAplicado = fila ? resolverSlaMinutosVigente(etapa, fila, destino) : null;
@@ -399,7 +501,7 @@ export function chamarSenhaEspecifica(
     ultima_chamada_em: input.server_now,
     total_chamadas: alvo.total_chamadas + 1,
   };
-  passagens = substituirPassagem(passagens, chamada);
+  const passagens = substituirPassagem(comConclusao, chamada);
 
   eventos.push({
     tipo: 'chamada',
@@ -540,7 +642,7 @@ export function pularPassagem(
 
 export interface EncaminharPassagemInput {
   mesa_id: string;
-  destino_destino_id: string;
+  destino_id: string;
   nova_passagem_id: string;
   server_now: string;
 }
@@ -557,72 +659,16 @@ export function encaminharPassagem(
   const mesa = exigirMesaAbertaComAtendente(state, input.mesa_id);
   const ativa = exigirPassagemAtivaDaMesa(state, mesa.id);
 
-  const destino = state.destinos.find((d) => d.id === input.destino_destino_id);
-  if (!destino || !destino.ativo) {
-    throw new DomainError('VALIDATION_ERROR', 'Destino de encaminhamento invalido ou inativo.');
-  }
-
-  if (destino.id === ativa.destino_id) {
-    throw new DomainError(
-      'VALIDATION_ERROR',
-      'Nao e permitido encaminhar imediatamente para o mesmo Destino ativo.',
-    );
-  }
-
-  const concluida = buildConcluidaPassagem(ativa, input.server_now);
-  const novaPassagem: Passagem = {
-    id: input.nova_passagem_id,
-    unidade_id: state.unidade_id,
-    expediente_id: state.expediente.id,
-    senha_id: ativa.senha_id,
-    fila_id: ativa.fila_id,
-    etapa_id: destino.etapa_id,
-    destino_id: destino.id,
-    ordem: ativa.ordem + 1,
-    estado: 'esperando',
-    mesa_id: null,
-    atendente_id: null,
-    sla_minutos_aplicado: null,
-    estourou_sla: null,
-    entrada_em: input.server_now,
-    chamada_em: null,
-    finalizada_em: null,
-    total_chamadas: 0,
-    ultima_chamada_em: null,
-  };
-
-  return {
-    state: {
-      ...state,
-      passagens: [...substituirPassagem(state.passagens, concluida), novaPassagem],
-    },
-    passagem_concluida: concluida,
-    nova_passagem: novaPassagem,
-    eventos: [
-      {
-        tipo: 'conclusao',
-        senha_id: concluida.senha_id,
-        passagem_id: concluida.id,
-        mesa_id: mesa.id,
-        atendente_id: mesa.atendente_atual_id,
-        criado_em: input.server_now,
-        payload: { motivo: 'encaminhamento' },
-      },
-      {
-        tipo: 'encaminhamento',
-        senha_id: novaPassagem.senha_id,
-        passagem_id: novaPassagem.id,
-        mesa_id: mesa.id,
-        atendente_id: mesa.atendente_atual_id,
-        criado_em: input.server_now,
-        payload: {
-          origem_destino_id: ativa.destino_id,
-          destino_id: destino.id,
-          ordem: novaPassagem.ordem,
-        },
-      },
-    ],
-  };
+  return aplicarEncaminhamentoDePassagem({
+    state,
+    ativa,
+    mesaId: mesa.id,
+    atendenteId: mesa.atendente_atual_id,
+    destinoId: input.destino_id,
+    novaPassagemId: input.nova_passagem_id,
+    serverNow: input.server_now,
+    motivoConclusao: 'encaminhamento',
+  });
 }
 
 export function reencaminharPassagem(
@@ -690,9 +736,16 @@ export function reinserirPassagem(
   state: UnidadeOperacionalState,
   input: { passagem_id: string; server_now: string; ator_usuario_id?: string | null },
 ): { state: UnidadeOperacionalState; passagem: Passagem; eventos: EventoDominio[] } {
+  exigirExpedienteNaoEncerrado(state);
   const passagem = state.passagens.find((p) => p.id === input.passagem_id);
   if (!passagem) {
     throw new DomainError('NOT_FOUND', `Passagem ${input.passagem_id} nao encontrada.`);
+  }
+  if (passagem.expediente_id !== state.expediente.id) {
+    throw new DomainError(
+      'PASSAGEM_INVALID_STATE',
+      'Passagem pertence a outro Expediente e nao pode ser reinserida.',
+    );
   }
   if (passagem.estado !== 'pulada') {
     throw new DomainError(
@@ -701,6 +754,7 @@ export function reinserirPassagem(
       { estado: passagem.estado },
     );
   }
+  exigirTransicaoValida(passagem, 'esperando');
 
   const possuiOutraAtiva = state.passagens.some(
     (p) =>
@@ -750,7 +804,7 @@ export function reinserirPassagem(
 export interface ForcarPausaInput {
   mesa_id: string;
   desfecho?: ForcarPausaDesfecho;
-  destino_destino_id?: string;
+  destino_id?: string;
   nova_passagem_id?: string;
   server_now: string;
   ator_usuario_id?: string | null;
@@ -795,17 +849,22 @@ export function forcarPausaMesa(
         },
       ];
     } else if (desfecho === 'encaminhar') {
-      if (!input.destino_destino_id || !input.nova_passagem_id) {
+      if (!input.destino_id || !input.nova_passagem_id) {
         throw new DomainError(
           'VALIDATION_ERROR',
           'Destino e nova_passagem_id sao obrigatorios para encaminhar ao pausar.',
         );
       }
-      const enc = encaminharPassagem(nextState, {
-        mesa_id: mesa.id,
-        destino_destino_id: input.destino_destino_id,
-        nova_passagem_id: input.nova_passagem_id,
-        server_now: input.server_now,
+      const enc = aplicarEncaminhamentoDePassagem({
+        state: nextState,
+        ativa,
+        mesaId: mesa.id,
+        atendenteId: ativa.atendente_id,
+        destinoId: input.destino_id,
+        novaPassagemId: input.nova_passagem_id,
+        serverNow: input.server_now,
+        motivoConclusao: 'forcar_pausa',
+        atorUsuarioId: input.ator_usuario_id ?? null,
       });
       nextState = enc.state;
       eventos = enc.eventos;

@@ -215,6 +215,53 @@ export function selecionarProximaPassagem(
   };
 }
 
+function simularPassagensAteLimite(params: {
+  candidatos: Passagem[];
+  senhasById: ReadonlyMap<string, Senha>;
+  filasById: ReadonlyMap<string, Fila>;
+  etapa: Etapa;
+  destino: Destino;
+  saldosIniciais: Readonly<Record<string, number>>;
+  serverNowIso: string;
+  pararEmPassagemId?: string;
+  limit?: number;
+}): ProximoFilaProjecaoItem[] {
+  let candidatos = [...params.candidatos];
+  let saldos: Record<string, number> = { ...params.saldosIniciais };
+  const resultado: ProximoFilaProjecaoItem[] = [];
+  const maxItems = params.limit ?? Number.POSITIVE_INFINITY;
+
+  while (candidatos.length > 0 && resultado.length < maxItems) {
+    const selecao = selecionarProximaPassagem({
+      candidatos,
+      senhasById: params.senhasById,
+      filasById: params.filasById,
+      etapa: params.etapa,
+      destino: params.destino,
+      saldosAtuais: saldos,
+      server_now: params.serverNowIso,
+    });
+    if (!selecao) break;
+    if (params.pararEmPassagemId && selecao.passagem.id === params.pararEmPassagemId) {
+      break;
+    }
+
+    const senha = params.senhasById.get(selecao.passagem.senha_id);
+    resultado.push({
+      passagem_id: selecao.passagem.id,
+      senha_id: selecao.passagem.senha_id,
+      codigo: senha?.codigo ?? '',
+      fila_id: selecao.passagem.fila_id,
+      motivo: selecao.motivo,
+      estourou_sla: selecao.estourou_sla,
+    });
+    saldos = selecao.novos_saldos;
+    candidatos = candidatos.filter((c) => c.id !== selecao.passagem.id);
+  }
+
+  return resultado;
+}
+
 export function projetarProximosNaFila(
   state: UnidadeOperacionalState,
   mesaId: string,
@@ -231,43 +278,21 @@ export function projetarProximosNaFila(
     return [];
   }
 
-  const senhasById = new Map(state.senhas.map((s) => [s.id, s]));
-  const filasById = new Map(state.filas.map((f) => [f.id, f]));
   const escopo = obterEscopoSwrr(state, mesa, etapa);
   const scopeState = state.swrr_scopes.find(
     (s) => s.escopo_tipo === escopo.escopo_tipo && s.escopo_id === escopo.escopo_id,
   );
 
-  let saldos: Record<string, number> = { ...(scopeState?.saldos ?? {}) };
-  let candidatos = listarPassagensElegiveisParaMesa(state, mesa);
-  const resultado: ProximoFilaProjecaoItem[] = [];
-
-  while (candidatos.length > 0 && resultado.length < limit) {
-    const selecao = selecionarProximaPassagem({
-      candidatos,
-      senhasById,
-      filasById,
-      etapa,
-      destino,
-      saldosAtuais: saldos,
-      server_now: serverNowIso,
-    });
-    if (!selecao) break;
-
-    const senha = senhasById.get(selecao.passagem.senha_id);
-    resultado.push({
-      passagem_id: selecao.passagem.id,
-      senha_id: selecao.passagem.senha_id,
-      codigo: senha?.codigo ?? '',
-      fila_id: selecao.passagem.fila_id,
-      motivo: selecao.motivo,
-      estourou_sla: selecao.estourou_sla,
-    });
-    saldos = selecao.novos_saldos;
-    candidatos = candidatos.filter((c) => c.id !== selecao.passagem.id);
-  }
-
-  return resultado;
+  return simularPassagensAteLimite({
+    candidatos: listarPassagensElegiveisParaMesa(state, mesa),
+    senhasById: new Map(state.senhas.map((s) => [s.id, s])),
+    filasById: new Map(state.filas.map((f) => [f.id, f])),
+    etapa,
+    destino,
+    saldosIniciais: scopeState?.saldos ?? {},
+    serverNowIso,
+    limit,
+  });
 }
 
 export function calcularPosicaoSenha(
@@ -331,28 +356,16 @@ export function calcularPosicaoSenha(
     (s) => s.escopo_tipo === escopoTipo && s.escopo_id === escopoId,
   );
 
-  const senhasById = new Map(state.senhas.map((s) => [s.id, s]));
-  const filasById = new Map(state.filas.map((f) => [f.id, f]));
-  let saldos: Record<string, number> = { ...(scopeState?.saldos ?? {}) };
-  let pessoasAFrente = 0;
-
-  while (candidatos.length > 0) {
-    const selecao = selecionarProximaPassagem({
-      candidatos,
-      senhasById,
-      filasById,
-      etapa,
-      destino,
-      saldosAtuais: saldos,
-      server_now: serverNowIso,
-    });
-    if (!selecao || selecao.passagem.id === passagemAtiva.id) {
-      break;
-    }
-    pessoasAFrente += 1;
-    saldos = selecao.novos_saldos;
-    candidatos = candidatos.filter((c) => c.id !== selecao.passagem.id);
-  }
+  const aFrente = simularPassagensAteLimite({
+    candidatos,
+    senhasById: new Map(state.senhas.map((s) => [s.id, s])),
+    filasById: new Map(state.filas.map((f) => [f.id, f])),
+    etapa,
+    destino,
+    saldosIniciais: scopeState?.saldos ?? {},
+    serverNowIso,
+    pararEmPassagemId: passagemAtiva.id,
+  });
 
   const temPrioridadeMaior = state.filas.some(
     (f) => f.ativo && f.peso > senha.peso_herdado,
@@ -361,7 +374,7 @@ export function calcularPosicaoSenha(
   return {
     passagem_id: passagemAtiva.id,
     estado: 'esperando',
-    pessoas_a_frente: pessoasAFrente,
+    pessoas_a_frente: aFrente.length,
     tem_prioridade_maior: temPrioridadeMaior,
   };
 }
