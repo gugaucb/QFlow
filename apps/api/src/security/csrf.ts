@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { ApiErrorEnvelope } from '@qflow/contracts';
+import { createErrorEnvelope } from '../http/error-envelope.js';
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const ALLOWED_SEC_FETCH_SITES = new Set(['same-origin', 'same-site']);
@@ -18,8 +18,7 @@ function firstHeaderValue(
 
 /**
  * Active anti-CSRF preHandler for mutating requests carrying HttpOnly cookies.
- * Enforces Origin === APP_ORIGIN and Sec-Fetch-Site in {same-origin, same-site}
- * when Sec-Fetch-Site is supplied by the user agent.
+ * Enforces Origin === APP_ORIGIN and Sec-Fetch-Site in {same-origin, same-site}.
  */
 export function createCsrfPreHandler(appOrigin: string) {
   return async function csrfPreHandler(
@@ -37,31 +36,31 @@ export function createCsrfPreHandler(appOrigin: string) {
 
     const originHeader = firstHeaderValue(request.headers.origin);
     if (!originHeader || originHeader !== appOrigin) {
-      const body: ApiErrorEnvelope = {
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Origem da requisição inválida ou ausente (proteção anti-CSRF)',
-          request_id: request.id,
-        },
-        server_now: new Date().toISOString(),
-      };
-      return reply.code(403).send(body);
+      return reply
+        .code(403)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            'FORBIDDEN',
+            'Origem da requisição inválida ou ausente (proteção anti-CSRF)',
+          ),
+        );
     }
 
     const secFetchSite = firstHeaderValue(request.headers['sec-fetch-site']);
     if (
-      secFetchSite !== undefined &&
+      !secFetchSite ||
       !ALLOWED_SEC_FETCH_SITES.has(secFetchSite.toLowerCase())
     ) {
-      const body: ApiErrorEnvelope = {
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Cabeçalho Sec-Fetch-Site não permitido para mutação autenticada por cookie',
-          request_id: request.id,
-        },
-        server_now: new Date().toISOString(),
-      };
-      return reply.code(403).send(body);
+      return reply
+        .code(403)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            'FORBIDDEN',
+            'Cabeçalho Sec-Fetch-Site ausente ou não permitido para mutação autenticada por cookie',
+          ),
+        );
     }
   };
 }

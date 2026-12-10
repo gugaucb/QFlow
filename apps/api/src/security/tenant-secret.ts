@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
+import { resolveRotationPair } from './rotation.js';
 
 const AES_ALGORITHM = 'aes-256-gcm' as const;
 const IV_LENGTH_BYTES = 12;
 const AUTH_TAG_LENGTH_BYTES = 16;
-const MIN_SECRET_BYTES = 32;
 const HKDF_INFO = Buffer.from('qflow:tenant-secret:aes-256-gcm:v1', 'utf8');
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,12 +46,7 @@ const envelopeSchema = z.object({
   ciphertext: z.string(),
 });
 
-function deriveAes256Key(secret: string, label: string): Buffer {
-  if (Buffer.byteLength(secret, 'utf8') < MIN_SECRET_BYTES) {
-    throw new TenantSecretError(
-      `${label} must be at least ${MIN_SECRET_BYTES} bytes long`,
-    );
-  }
+function deriveAes256Key(secret: string): Buffer {
   const derived = crypto.hkdfSync(
     'sha256',
     Buffer.from(secret, 'utf8'),
@@ -60,12 +55,6 @@ function deriveAes256Key(secret: string, label: string): Buffer {
     32,
   );
   return Buffer.from(derived);
-}
-
-function assertValidVersion(version: number, label: string): void {
-  if (!Number.isInteger(version) || version < 1) {
-    throw new TenantSecretError(`${label} must be a positive integer`);
-  }
 }
 
 function assertValidOrganizacaoId(organizacaoId: string): void {
@@ -83,29 +72,28 @@ function buildAad(keyVersion: number, organizacaoId: string): Buffer {
 
 /** Creates an in-memory tenant keyring supporting active and optional previous key versions. */
 export function createTenantKeyRing(input: TenantKeyRingInput): TenantKeyRing {
-  assertValidVersion(input.currentVersion, 'currentVersion');
-  const keys = new Map<number, Buffer>();
-  keys.set(
-    input.currentVersion,
-    deriveAes256Key(input.currentSecret, 'QFLOW_TENANT_KEY_CURRENT'),
+  const resolved = resolveRotationPair(
+    {
+      currentSecret: input.currentSecret,
+      currentVersion: input.currentVersion,
+      previousSecret: input.previousSecret,
+      previousVersion: input.previousVersion,
+      currentSecretLabel: 'QFLOW_TENANT_KEY_CURRENT',
+      previousSecretLabel: 'QFLOW_TENANT_KEY_PREVIOUS',
+      currentVersionLabel: 'currentVersion',
+      previousVersionLabel: 'previousVersion',
+    },
+    (msg) => new TenantSecretError(msg),
   );
 
-  if (input.previousSecret !== undefined && input.previousSecret !== '') {
-    const prevVersion = input.previousVersion ?? input.currentVersion - 1;
-    assertValidVersion(prevVersion, 'previousVersion');
-    if (prevVersion === input.currentVersion) {
-      throw new TenantSecretError(
-        'previousVersion must differ from currentVersion during key rotation',
-      );
-    }
-    keys.set(
-      prevVersion,
-      deriveAes256Key(input.previousSecret, 'QFLOW_TENANT_KEY_PREVIOUS'),
-    );
+  const keys = new Map<number, Buffer>();
+  keys.set(resolved.currentVersion, deriveAes256Key(resolved.currentSecret));
+  if (resolved.previous) {
+    keys.set(resolved.previous.version, deriveAes256Key(resolved.previous.secret));
   }
 
   return {
-    currentVersion: input.currentVersion,
+    currentVersion: resolved.currentVersion,
     keysByVersion: keys,
   };
 }

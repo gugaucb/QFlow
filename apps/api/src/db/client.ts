@@ -96,13 +96,14 @@ export function createDatabaseRuntime(databaseUrl: string): DatabaseRuntime {
   const db = drizzle(sql, { schema: qflowSchema });
   const listeners = new Set<ListenNotificationHandler>();
   let listenReady = false;
-  let listenMeta: { state?: { pid?: number }; unlisten(): Promise<void> } | null = null;
+  let listenSubscription: { state?: { pid?: number }; unlisten(): Promise<void> } | null =
+    null;
 
   async function startListen(): Promise<void> {
-    if (listenReady && listenMeta) {
+    if (listenReady && listenSubscription) {
       return;
     }
-    listenMeta = (await listenSql.listen(
+    listenSubscription = (await listenSql.listen(
       'qflow_events',
       (payload) => {
         for (const handler of listeners) {
@@ -127,27 +128,30 @@ export function createDatabaseRuntime(databaseUrl: string): DatabaseRuntime {
     };
   }
 
-  async function withTenantTransaction<T>(
+  async function withRlsTransaction<T>(
     organizacaoId: string,
+    rlsMode: string,
     fn: (tx: postgres.Sql) => Promise<T>,
   ): Promise<T> {
     return sql.begin(async (txRaw) => {
       const tx = txRaw as unknown as postgres.Sql;
       await tx`SELECT set_config('app.organizacao_id', ${organizacaoId}, true)`;
-      await tx`SELECT set_config('app.rls_mode', '', true)`;
+      await tx`SELECT set_config('app.rls_mode', ${rlsMode}, true)`;
       return fn(tx);
     }) as Promise<T>;
+  }
+
+  async function withTenantTransaction<T>(
+    organizacaoId: string,
+    fn: (tx: postgres.Sql) => Promise<T>,
+  ): Promise<T> {
+    return withRlsTransaction(organizacaoId, '', fn);
   }
 
   async function withPlatformAdminTransaction<T>(
     fn: (tx: postgres.Sql) => Promise<T>,
   ): Promise<T> {
-    return sql.begin(async (txRaw) => {
-      const tx = txRaw as unknown as postgres.Sql;
-      await tx`SELECT set_config('app.organizacao_id', '', true)`;
-      await tx`SELECT set_config('app.rls_mode', 'platform_admin', true)`;
-      return fn(tx);
-    }) as Promise<T>;
+    return withRlsTransaction('', 'platform_admin', fn);
   }
 
   async function checkReadiness(): Promise<DatabaseReadiness> {
@@ -168,7 +172,7 @@ export function createDatabaseRuntime(databaseUrl: string): DatabaseRuntime {
     let listenOk = false;
     if (listenReady) {
       try {
-        const listenPid = listenMeta?.state?.pid;
+        const listenPid = listenSubscription?.state?.pid;
         if (typeof listenPid === 'number' && listenPid > 0) {
           const pidRows = await sql<{ active: boolean }[]>`
             SELECT EXISTS(
@@ -199,13 +203,13 @@ export function createDatabaseRuntime(databaseUrl: string): DatabaseRuntime {
 
   async function close(): Promise<void> {
     listenReady = false;
-    if (listenMeta) {
+    if (listenSubscription) {
       try {
-        await listenMeta.unlisten();
+        await listenSubscription.unlisten();
       } catch {
         // Ignore unlisten errors during shutdown.
       }
-      listenMeta = null;
+      listenSubscription = null;
     }
     await Promise.allSettled([
       listenSql.end({ timeout: 5 }),

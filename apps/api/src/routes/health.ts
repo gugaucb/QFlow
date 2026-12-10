@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import type { ApiErrorEnvelope } from '@qflow/contracts';
 import type { DatabaseRuntime } from '../db/client.js';
+import { createErrorEnvelope } from '../http/error-envelope.js';
 import {
   isValidMetricsToken,
   type QFlowMetrics,
@@ -37,15 +37,15 @@ export async function registerHealthRoutes(
         : undefined;
 
     if (!isValidMetricsToken(authHeader, deps.metricsToken)) {
-      const errorBody: ApiErrorEnvelope = {
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'Token de métricas ausente ou inválido',
-          request_id: request.id,
-        },
-        server_now: new Date().toISOString(),
-      };
-      return reply.code(401).send(errorBody);
+      return reply
+        .code(401)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            'UNAUTHORIZED',
+            'Token de métricas ausente ou inválido',
+          ),
+        );
     }
 
     const body = await deps.metrics.registry.metrics();

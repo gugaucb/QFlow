@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fastifyCookie from '@fastify/cookie';
 import fastifyHelmet from '@fastify/helmet';
 import Fastify, {
+  LogController,
   type FastifyError,
   type FastifyInstance,
   type FastifyLoggerOptions,
@@ -9,13 +10,13 @@ import Fastify, {
 import type { DestinationStream } from 'pino';
 import { ZodError } from 'zod';
 import { DomainError } from '@qflow/domain';
-import type { ApiErrorEnvelope } from '@qflow/contracts';
 import type { ApiEnv } from './config/env.js';
 import {
   assertLeastPrivilegeDbRole,
   createDatabaseRuntime,
   type DatabaseRuntime,
 } from './db/client.js';
+import { createErrorEnvelope } from './http/error-envelope.js';
 import {
   createQFlowMetrics,
   type QFlowMetrics,
@@ -81,23 +82,6 @@ export interface BuildServerOptions {
   ) => Promise<void> | void;
 }
 
-function createErrorEnvelope(
-  requestId: string,
-  code: ApiErrorEnvelope['error']['code'],
-  message: string,
-  details?: Record<string, unknown>,
-): ApiErrorEnvelope {
-  return {
-    error: {
-      code,
-      message,
-      ...(details ? { details } : {}),
-      request_id: requestId,
-    },
-    server_now: new Date().toISOString(),
-  };
-}
-
 /**
  * Builds and validates the Fastify API server:
  * 1. Connects to PostgreSQL and fails fast if role has SUPERUSER or BYPASSRLS;
@@ -148,6 +132,9 @@ export async function buildServer(
     logger: loggerOptions,
     bodyLimit: env.BODY_LIMIT_BYTES,
     trustProxy: [...env.TRUST_PROXY_CIDRS],
+    logController: new LogController({
+      requestIdLogLabel: 'request_id',
+    }),
     genReqId: () => crypto.randomUUID(),
   });
 

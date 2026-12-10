@@ -8,7 +8,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EnvValidationError, parseEnv, type ApiEnv } from '../src/config/env.js';
 import { DatabasePrivilegeError } from '../src/db/client.js';
-import { generateUuidV7 } from '../src/db/uuidv7.js';
+import { generateUuidV7 } from '../src/db/schema.js';
 import { buildServer } from '../src/server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -132,8 +132,8 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     await migratorSql`
       INSERT INTO organizacoes (id, nome, slug, status)
       VALUES
-        (${ORG_A_ID}, 'Clinica Alfa', 'clinica-alfa', 'ativa'),
-        (${ORG_B_ID}, 'Clinica Beta', 'clinica-beta', 'suspensa')
+        (${ORG_A_ID}, 'Organizacao Alfa', 'organizacao-alfa', 'ativa'),
+        (${ORG_B_ID}, 'Organizacao Beta', 'organizacao-beta', 'suspensa')
     `;
 
     await migratorSql`
@@ -153,7 +153,7 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     await migratorSql`
       INSERT INTO etapas (id, organizacao_id, unidade_id, nome, ordem, rotulo_mesa)
       VALUES
-        (${etapaAId}, ${ORG_A_ID}, ${UNIDADE_A_ID}, 'Recepção', 1, 'Guichê'),
+        (${etapaAId}, ${ORG_A_ID}, ${UNIDADE_A_ID}, 'Recepção', 1, 'Mesa'),
         (${etapaBId}, ${ORG_B_ID}, ${UNIDADE_B_ID}, 'Atendimento', 1, 'Mesa')
     `;
 
@@ -161,7 +161,7 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
       INSERT INTO destinos (id, organizacao_id, unidade_id, etapa_id, nome, sla_minutos)
       VALUES
         (${destinoAId}, ${ORG_A_ID}, ${UNIDADE_A_ID}, ${etapaAId}, 'Recepção Geral', 15),
-        (${destinoBId}, ${ORG_B_ID}, ${UNIDADE_B_ID}, ${etapaBId}, 'Balcão', 15)
+        (${destinoBId}, ${ORG_B_ID}, ${UNIDADE_B_ID}, ${etapaBId}, 'Atendimento Geral', 15)
     `;
 
     await migratorSql`
@@ -180,8 +180,8 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     await migratorSql`
       INSERT INTO mesas (id, organizacao_id, unidade_id, etapa_id, destino_id, nome, status)
       VALUES
-        (${mesaA1Id}, ${ORG_A_ID}, ${UNIDADE_A_ID}, ${etapaAId}, ${destinoAId}, 'Guichê 01', 'aberta'),
-        (${mesaA2Id}, ${ORG_A_ID}, ${UNIDADE_A_ID}, ${etapaAId}, ${destinoAId}, 'Guichê 02', 'aberta')
+        (${mesaA1Id}, ${ORG_A_ID}, ${UNIDADE_A_ID}, ${etapaAId}, ${destinoAId}, 'Mesa 01', 'aberta'),
+        (${mesaA2Id}, ${ORG_A_ID}, ${UNIDADE_A_ID}, ${etapaAId}, ${destinoAId}, 'Mesa 02', 'aberta')
     `;
 
     await migratorSql`
@@ -394,18 +394,19 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     expect(byToken).toHaveLength(1);
     expect(byToken[0]?.codigo).toBe('E-001');
     expect(byToken[0]?.estado).toBe('em_atendimento');
-    expect(byToken[0]?.mesa_atual).toBe('Guichê 01');
+    expect(byToken[0]?.mesa_atual).toBe('Mesa 01');
     expect(byToken[0]).not.toHaveProperty('codigo_verificador');
 
     // Expired token & suspended organization must return nothing
     expect(await appSql`SELECT * FROM fn_lookup_senha_por_token('tok-expired-alfa-002')`).toHaveLength(0);
     expect(await appSql`SELECT * FROM fn_lookup_senha_por_token('tok-suspended-beta-001')`).toHaveLength(0);
 
-    // fn_lookup_senha_por_codigo (case-insensitive)
+    // fn_lookup_senha_por_codigo (case-insensitive, returns token_publico only)
     const byCode = await appSql`
       SELECT * FROM fn_lookup_senha_por_codigo('ALFA-CENTRO', 'e-001', '7k2m')
     `;
     expect(byCode).toHaveLength(1);
+    expect(Object.keys(byCode[0] ?? {})).toEqual(['token_publico']);
     expect(byCode[0]?.token_publico).toBe('tok-valid-alfa-001');
     expect(
       await appSql`SELECT * FROM fn_lookup_senha_por_codigo('alfa-centro', 'E-001', 'WRONG')`,
@@ -586,6 +587,18 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
       });
       expect(crossSiteRes.statusCode).toBe(403);
 
+      const missingSecFetchSiteRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/test-mutation',
+        headers: {
+          'content-type': 'application/json',
+          cookie: 'qflow_refresh=secret-cookie-val',
+          origin: BASE_ENV_RAW.APP_ORIGIN,
+        },
+        payload: '{}',
+      });
+      expect(missingSecFetchSiteRes.statusCode).toBe(403);
+
       // Valid cookie mutation + secret headers to exercise Pino redaction
       const validCookieRes = await app.inject({
         method: 'POST',
@@ -602,8 +615,10 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
       });
       expect(validCookieRes.statusCode).toBe(200);
 
-      // 4. Verify Pino log redaction
+      // 4. Verify Pino log redaction and request_id label
       const logsCombined = logChunks.join('');
+      expect(logsCombined).toContain('"request_id"');
+      expect(logsCombined).not.toContain('"reqId"');
       expect(logsCombined).toContain('visible-value');
       expect(logsCombined).toContain('[REDACTED]');
       for (const leakedValue of [

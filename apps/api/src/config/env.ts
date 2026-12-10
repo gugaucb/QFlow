@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import {
+  MIN_CRYPTO_SECRET_BYTES,
+  resolveRotationPair,
+} from '../security/rotation.js';
 
-const MIN_SECRET_BYTES = 32;
-const MIN_METRICS_TOKEN_BYTES = 16;
 const DISALLOWED_TRUST_PROXY_VALUES = new Set([
   'true',
   'false',
@@ -45,8 +47,8 @@ export interface ApiEnv {
 function requiredSecret(name: string) {
   return z
     .string({ required_error: `${name} is required` })
-    .refine((val) => Buffer.byteLength(val, 'utf8') >= MIN_SECRET_BYTES, {
-      message: `${name} must be at least ${MIN_SECRET_BYTES} bytes`,
+    .refine((val) => Buffer.byteLength(val, 'utf8') >= MIN_CRYPTO_SECRET_BYTES, {
+      message: `${name} must be at least ${MIN_CRYPTO_SECRET_BYTES} bytes`,
     });
 }
 
@@ -56,9 +58,11 @@ function optionalSecret(name: string) {
     .optional()
     .transform((val) => (val === undefined || val === '' ? undefined : val))
     .refine(
-      (val) => val === undefined || Buffer.byteLength(val, 'utf8') >= MIN_SECRET_BYTES,
+      (val) =>
+        val === undefined ||
+        Buffer.byteLength(val, 'utf8') >= MIN_CRYPTO_SECRET_BYTES,
       {
-        message: `${name} must be at least ${MIN_SECRET_BYTES} bytes when provided`,
+        message: `${name} must be at least ${MIN_CRYPTO_SECRET_BYTES} bytes when provided`,
       },
     );
 }
@@ -131,7 +135,7 @@ const rawEnvSchema = z.object({
   METRICS_TOKEN: z
     .string()
     .optional()
-    .transform((v) => (v === undefined || v === '' ? undefined : v)),
+    .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
 });
 
 /**
@@ -152,23 +156,33 @@ export function parseEnv(
   const issues: string[] = [];
   const isProd = data.NODE_ENV === 'production';
 
-  if (data.QFLOW_PIN_PEPPER_PREVIOUS !== undefined) {
-    const prevVersion =
-      data.QFLOW_PIN_PEPPER_PREVIOUS_VERSION ?? data.QFLOW_PIN_PEPPER_VERSION - 1;
-    if (prevVersion < 1 || prevVersion === data.QFLOW_PIN_PEPPER_VERSION) {
-      issues.push(
-        'QFLOW_PIN_PEPPER_PREVIOUS_VERSION must be >= 1 and differ from QFLOW_PIN_PEPPER_VERSION',
-      );
-    }
-  }
-
-  if (data.QFLOW_TENANT_KEY_PREVIOUS !== undefined) {
-    const prevVersion =
-      data.QFLOW_TENANT_KEY_PREVIOUS_VERSION ?? data.QFLOW_TENANT_KEY_VERSION - 1;
-    if (prevVersion < 1 || prevVersion === data.QFLOW_TENANT_KEY_VERSION) {
-      issues.push(
-        'QFLOW_TENANT_KEY_PREVIOUS_VERSION must be >= 1 and differ from QFLOW_TENANT_KEY_VERSION',
-      );
+  for (const rotationInput of [
+    {
+      currentSecret: data.QFLOW_PIN_PEPPER_CURRENT,
+      currentVersion: data.QFLOW_PIN_PEPPER_VERSION,
+      previousSecret: data.QFLOW_PIN_PEPPER_PREVIOUS,
+      previousVersion: data.QFLOW_PIN_PEPPER_PREVIOUS_VERSION,
+      maxVersion: 32767,
+      currentSecretLabel: 'QFLOW_PIN_PEPPER_CURRENT',
+      previousSecretLabel: 'QFLOW_PIN_PEPPER_PREVIOUS',
+      currentVersionLabel: 'QFLOW_PIN_PEPPER_VERSION',
+      previousVersionLabel: 'QFLOW_PIN_PEPPER_PREVIOUS_VERSION',
+    },
+    {
+      currentSecret: data.QFLOW_TENANT_KEY_CURRENT,
+      currentVersion: data.QFLOW_TENANT_KEY_VERSION,
+      previousSecret: data.QFLOW_TENANT_KEY_PREVIOUS,
+      previousVersion: data.QFLOW_TENANT_KEY_PREVIOUS_VERSION,
+      currentSecretLabel: 'QFLOW_TENANT_KEY_CURRENT',
+      previousSecretLabel: 'QFLOW_TENANT_KEY_PREVIOUS',
+      currentVersionLabel: 'QFLOW_TENANT_KEY_VERSION',
+      previousVersionLabel: 'QFLOW_TENANT_KEY_PREVIOUS_VERSION',
+    },
+  ]) {
+    try {
+      resolveRotationPair(rotationInput);
+    } catch (error) {
+      issues.push(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -198,13 +212,7 @@ export function parseEnv(
     issues.push('TRUST_PROXY_CIDRS is required when NODE_ENV=production');
   }
 
-  if (data.METRICS_TOKEN !== undefined) {
-    if (Buffer.byteLength(data.METRICS_TOKEN, 'utf8') < MIN_METRICS_TOKEN_BYTES) {
-      issues.push(
-        `METRICS_TOKEN must be at least ${MIN_METRICS_TOKEN_BYTES} bytes when provided`,
-      );
-    }
-  } else if (isProd) {
+  if (isProd && data.METRICS_TOKEN === undefined) {
     issues.push('METRICS_TOKEN is required when NODE_ENV=production');
   }
 

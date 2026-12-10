@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
+import { resolveRotationPair } from './rotation.js';
 
-const MIN_PEPPER_BYTES = 32;
 const MAX_SMALLINT = 32767;
 
 export interface PinPepperConfigInput {
@@ -25,49 +25,33 @@ export interface PinLookupCandidate {
   readonly hmac: string;
 }
 
-function assertValidPepper(pepper: string, label: string): void {
-  if (Buffer.byteLength(pepper, 'utf8') < MIN_PEPPER_BYTES) {
-    throw new Error(`${label} must be at least ${MIN_PEPPER_BYTES} bytes long`);
-  }
-}
-
-function assertValidSmallintVersion(version: number, label: string): void {
-  if (!Number.isInteger(version) || version < 1 || version > MAX_SMALLINT) {
-    throw new Error(
-      `${label} must be an integer between 1 and ${MAX_SMALLINT}`,
-    );
-  }
-}
-
 /** Validates and normalizes current and optional previous PIN peppers for zero-downtime rotation. */
 export function createPinPepperConfig(
   input: PinPepperConfigInput,
 ): PinPepperConfig {
-  assertValidPepper(input.currentPepper, 'QFLOW_PIN_PEPPER_CURRENT');
-  assertValidSmallintVersion(input.currentVersion, 'QFLOW_PIN_PEPPER_VERSION');
-
-  let previous: PinPepperEntry | undefined;
-  if (input.previousPepper !== undefined && input.previousPepper !== '') {
-    assertValidPepper(input.previousPepper, 'QFLOW_PIN_PEPPER_PREVIOUS');
-    const prevVersion = input.previousVersion ?? input.currentVersion - 1;
-    assertValidSmallintVersion(prevVersion, 'QFLOW_PIN_PEPPER_PREVIOUS_VERSION');
-    if (prevVersion === input.currentVersion) {
-      throw new Error(
-        'QFLOW_PIN_PEPPER_PREVIOUS_VERSION must differ from QFLOW_PIN_PEPPER_VERSION',
-      );
-    }
-    previous = {
-      version: prevVersion,
-      pepper: input.previousPepper,
-    };
-  }
+  const resolved = resolveRotationPair({
+    currentSecret: input.currentPepper,
+    currentVersion: input.currentVersion,
+    previousSecret: input.previousPepper,
+    previousVersion: input.previousVersion,
+    maxVersion: MAX_SMALLINT,
+    currentSecretLabel: 'QFLOW_PIN_PEPPER_CURRENT',
+    previousSecretLabel: 'QFLOW_PIN_PEPPER_PREVIOUS',
+    currentVersionLabel: 'QFLOW_PIN_PEPPER_VERSION',
+    previousVersionLabel: 'QFLOW_PIN_PEPPER_PREVIOUS_VERSION',
+  });
 
   return {
     current: {
-      version: input.currentVersion,
-      pepper: input.currentPepper,
+      version: resolved.currentVersion,
+      pepper: resolved.currentSecret,
     },
-    previous,
+    previous: resolved.previous
+      ? {
+          version: resolved.previous.version,
+          pepper: resolved.previous.secret,
+        }
+      : undefined,
   };
 }
 

@@ -149,17 +149,14 @@ AS $$
   LIMIT 1;
 $$;
 
-CREATE OR REPLACE FUNCTION fn_lookup_senha_por_codigo(
+DROP FUNCTION IF EXISTS fn_lookup_senha_por_codigo(text, text, text);
+CREATE FUNCTION fn_lookup_senha_por_codigo(
   p_slug text,
   p_codigo text,
   p_verificador text
 )
 RETURNS TABLE (
-  organizacao_id uuid,
-  unidade_id uuid,
-  senha_id uuid,
-  token_publico text,
-  token_expira_em timestamptz
+  token_publico text
 )
 LANGUAGE sql
 STABLE
@@ -167,11 +164,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
   SELECT
-    s.organizacao_id,
-    s.unidade_id,
-    s.id AS senha_id,
-    s.token_publico,
-    s.token_expira_em
+    s.token_publico
   FROM unidades u
   INNER JOIN organizacoes o ON o.id = u.organizacao_id
   INNER JOIN senhas s ON s.unidade_id = u.id
