@@ -16,12 +16,26 @@ import {
   createDatabaseRuntime,
   type DatabaseRuntime,
 } from './db/client.js';
-import { createErrorEnvelope } from './http/error-envelope.js';
+import {
+  ApiHttpError,
+  createErrorEnvelope,
+  extractPgCode,
+} from './http/error-envelope.js';
+import { startPurgeEphemeralsJob } from './jobs/purge-ephemerals.js';
 import {
   createQFlowMetrics,
   type QFlowMetrics,
 } from './observability/metrics.js';
+import { registerRateLimitPlugin } from './plugins/rate-limit.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import {
+  DeviceHeartbeatTracker,
+  registerDispositivosRoutes,
+} from './routes/dispositivos.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerOrganizacaoRoutes } from './routes/organizacao.js';
+import { registerPareamentoRoutes } from './routes/pareamento.js';
+import { registerPlatformRoutes } from './routes/platform.js';
 import { createCsrfPreHandler } from './security/csrf.js';
 import {
   createPinPepperConfig,
@@ -71,6 +85,7 @@ export interface AppSecurityContext {
   readonly pinPepperConfig: PinPepperConfig;
   readonly dbRuntime: DatabaseRuntime;
   readonly metrics: QFlowMetrics;
+  readonly deviceHeartbeatTracker: DeviceHeartbeatTracker;
 }
 
 export interface BuildServerOptions {
@@ -170,6 +185,8 @@ export async function buildServer(
     secret: env.COOKIE_SECRET,
   });
 
+  await registerRateLimitPlugin(app, metrics);
+
   app.addHook('preHandler', createCsrfPreHandler(env.APP_ORIGIN));
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
@@ -182,6 +199,22 @@ export async function buildServer(
             'VALIDATION_ERROR',
             'Tamanho do payload excede o limite permitido pelo servidor',
             { max_bytes: env.BODY_LIMIT_BYTES },
+          ),
+        );
+    }
+
+    if (error instanceof ApiHttpError) {
+      if (error.statusCode === 409) {
+        metrics.httpConflictsTotal.inc({ code: error.code });
+      }
+      return reply
+        .code(error.statusCode)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            error.code,
+            error.message,
+            error.details,
           ),
         );
     }
@@ -200,6 +233,7 @@ export async function buildServer(
     }
 
     if (error instanceof DomainError) {
+      metrics.httpConflictsTotal.inc({ code: error.code });
       return reply
         .code(409)
         .send(
@@ -208,6 +242,31 @@ export async function buildServer(
             error.code,
             error.message,
             error.details,
+          ),
+        );
+    }
+
+    const pgCode = extractPgCode(error);
+    if (pgCode === '23505') {
+      metrics.httpConflictsTotal.inc({ code: 'VALIDATION_ERROR' });
+      return reply
+        .code(409)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            'VALIDATION_ERROR',
+            'Registro duplicado viola restrição de unicidade',
+          ),
+        );
+    }
+    if (pgCode === '22P02') {
+      return reply
+        .code(400)
+        .send(
+          createErrorEnvelope(
+            request.id,
+            'VALIDATION_ERROR',
+            'Identificador ou formato de parâmetro inválido',
           ),
         );
     }
@@ -239,12 +298,15 @@ export async function buildServer(
       );
   });
 
+  const deviceHeartbeatTracker = new DeviceHeartbeatTracker();
+
   const context: AppSecurityContext = {
     env,
     tenantKeyRing,
     pinPepperConfig,
     dbRuntime,
     metrics,
+    deviceHeartbeatTracker,
   };
 
   await registerHealthRoutes(app, {
@@ -253,11 +315,20 @@ export async function buildServer(
     metricsToken: env.METRICS_TOKEN,
   });
 
+  await registerAuthRoutes(app, context);
+  await registerPlatformRoutes(app, context);
+  await registerOrganizacaoRoutes(app, context);
+  await registerPareamentoRoutes(app, context);
+  await registerDispositivosRoutes(app, context);
+
   if (options.registerExtraRoutes) {
     await options.registerExtraRoutes(app, context);
   }
 
+  const purgeJob = startPurgeEphemeralsJob(dbRuntime, app.log);
+
   app.addHook('onClose', async () => {
+    purgeJob.stop();
     await dbRuntime.close();
   });
 
