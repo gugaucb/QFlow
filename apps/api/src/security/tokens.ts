@@ -4,6 +4,8 @@ import type { ApiEnv } from '../config/env.js';
 
 export const REFRESH_COOKIE_NAME = 'qflow_refresh';
 export const DEVICE_COOKIE_NAME = 'qflow_device';
+export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+export const DEVICE_COOKIE_PATH = '/';
 export const REFRESH_TTL_DAYS = 7;
 export const DEVICE_COOKIE_TTL_DAYS = 30;
 export const INVITE_TTL_HOURS = 24;

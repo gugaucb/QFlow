@@ -166,6 +166,16 @@ export function mapUsuarioRow(
   };
 }
 
+export function mapDispositivoEscopos(
+  rows: readonly DispositivoEscopoDbRow[],
+): DispositivoEscopoDto[] {
+  return rows.map((e) => ({
+    id: e.id,
+    etapa_id: e.etapa_id,
+    destino_id: e.destino_id,
+  }));
+}
+
 export function mapDispositivoRow(
   row: DispositivoDbRow,
   escopos: readonly DispositivoEscopoDto[] = [],

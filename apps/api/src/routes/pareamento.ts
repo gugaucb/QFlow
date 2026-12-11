@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { codigoPareamentoSchema } from '@qflow/contracts';
 import type { OrganizacaoStatus, PareamentoStatus } from '@qflow/domain';
 import {
+  mapDispositivoEscopos,
   mapDispositivoRow,
   type DispositivoDbRow,
   type DispositivoEscopoDbRow,
@@ -17,7 +18,9 @@ import {
 import { PAREAMENTO_INICIAR_RATE_LIMIT } from '../plugins/rate-limit.js';
 import {
   DEVICE_COOKIE_NAME,
+  DEVICE_COOKIE_PATH,
   DEVICE_COOKIE_TTL_DAYS,
+  PAIRING_CODE_TTL_MINUTES,
   buildAuthCookieOptions,
   generateOpaqueToken,
   generateSafeCode,
@@ -25,7 +28,6 @@ import {
 } from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
-const DEVICE_COOKIE_PATH = '/api/v1';
 const DEVICE_COOKIE_MAX_AGE_SECONDS = DEVICE_COOKIE_TTL_DAYS * 86_400;
 
 interface PairingLookupRow {
@@ -68,7 +70,7 @@ export async function registerPareamentoRoutes(
           try {
             const rows = await tx<{ codigo: string; status: PareamentoStatus; expira_em: Date | string }[]>`
               INSERT INTO codigos_pareamento (id, codigo, status, expira_em)
-              VALUES (${id}, ${codigo}, 'pendente', NOW() + interval '10 minutes')
+              VALUES (${id}, ${codigo}, 'pendente', NOW() + make_interval(mins => ${PAIRING_CODE_TTL_MINUTES}))
               RETURNING codigo, status, expira_em
             `;
             const row = rows[0]!;
@@ -232,14 +234,7 @@ export async function registerPareamentoRoutes(
 
         const txServerNow = await fetchServerNow(tx);
         return {
-          dispositivo: mapDispositivoRow(
-            deviceRow,
-            escopoRows.map((e) => ({
-              id: e.id,
-              etapa_id: e.etapa_id,
-              destino_id: e.destino_id,
-            })),
-          ),
+          dispositivo: mapDispositivoRow(deviceRow, mapDispositivoEscopos(escopoRows)),
           deviceSecret: deliveredSecret,
           expiraEm: toIsoString(pairRow.expira_em),
           serverNow: txServerNow,

@@ -28,14 +28,12 @@ import {
 } from './observability/metrics.js';
 import { registerRateLimitPlugin } from './plugins/rate-limit.js';
 import { registerAuthRoutes } from './routes/auth.js';
-import {
-  DeviceHeartbeatTracker,
-  registerDispositivosRoutes,
-} from './routes/dispositivos.js';
+import { registerDispositivosRoutes } from './routes/dispositivos.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrganizacaoRoutes } from './routes/organizacao.js';
 import { registerPareamentoRoutes } from './routes/pareamento.js';
 import { registerPlatformRoutes } from './routes/platform.js';
+import { DeviceHeartbeatTracker } from './services/device-heartbeat.js';
 import { createCsrfPreHandler } from './security/csrf.js';
 import {
   createPinPepperConfig,

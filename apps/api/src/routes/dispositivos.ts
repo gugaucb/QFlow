@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type postgres from 'postgres';
 import {
   atualizarDispositivoInputSchema,
   confirmarDispositivoInputSchema,
@@ -6,8 +7,9 @@ import {
   uuidSchema,
   type DispositivoEscopoDto,
 } from '@qflow/contracts';
-import type { PareamentoStatus } from '@qflow/domain';
+import type { DispositivoTipo, PareamentoStatus } from '@qflow/domain';
 import {
+  mapDispositivoEscopos,
   mapDispositivoRow,
   type DispositivoDbRow,
   type DispositivoEscopoDbRow,
@@ -27,75 +29,13 @@ import {
 } from '../security/auth-guard.js';
 import {
   DEVICE_COOKIE_NAME,
+  DEVICE_COOKIE_PATH,
   DEVICE_COOKIE_TTL_DAYS,
   buildAuthCookieOptions,
 } from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
-const DEVICE_COOKIE_PATH = '/api/v1';
 const DEVICE_COOKIE_MAX_AGE_SECONDS = DEVICE_COOKIE_TTL_DAYS * 86_400;
-const HEARTBEAT_PERSIST_THROTTLE_MS = 60_000;
-
-interface TrackedHeartbeat {
-  lastSeenMs: number;
-  lastPersistedMs: number;
-  lastPersistedIso: string;
-}
-
-/**
- * Tracks in-memory device heartbeats so frequent 20s device pings throttle
- * PostgreSQL writes to at most once every 60 seconds per device.
- */
-export class DeviceHeartbeatTracker {
-  private readonly entries = new Map<string, TrackedHeartbeat>();
-
-  shouldPersist(dispositivoId: string, nowMs: number = Date.now()): boolean {
-    const entry = this.entries.get(dispositivoId);
-    if (!entry) {
-      return true;
-    }
-    return nowMs - entry.lastPersistedMs >= HEARTBEAT_PERSIST_THROTTLE_MS;
-  }
-
-  recordSeen(
-    dispositivoId: string,
-    nowMs: number = Date.now(),
-    persistedIso?: string,
-  ): TrackedHeartbeat {
-    const existing = this.entries.get(dispositivoId);
-    if (persistedIso !== undefined) {
-      const updated: TrackedHeartbeat = {
-        lastSeenMs: nowMs,
-        lastPersistedMs: nowMs,
-        lastPersistedIso: persistedIso,
-      };
-      this.entries.set(dispositivoId, updated);
-      return updated;
-    }
-
-    if (existing) {
-      existing.lastSeenMs = nowMs;
-      return existing;
-    }
-
-    const fallbackIso = new Date(nowMs).toISOString();
-    const created: TrackedHeartbeat = {
-      lastSeenMs: nowMs,
-      lastPersistedMs: nowMs,
-      lastPersistedIso: fallbackIso,
-    };
-    this.entries.set(dispositivoId, created);
-    return created;
-  }
-
-  getLastSeenMs(dispositivoId: string): number | undefined {
-    return this.entries.get(dispositivoId)?.lastSeenMs;
-  }
-
-  remove(dispositivoId: string): void {
-    this.entries.delete(dispositivoId);
-  }
-}
 
 interface PairingLookupRow {
   id: string;
@@ -106,6 +46,116 @@ interface PairingLookupRow {
   dispositivo_id: string | null;
   device_secret_entregue_em: Date | string | null;
   expira_em: Date | string;
+}
+
+interface EscopoInput {
+  readonly etapa_id?: string | null | undefined;
+  readonly destino_id?: string | null | undefined;
+}
+
+async function validateMesaPadraoForUnit(
+  tx: postgres.Sql,
+  unidadeId: string,
+  tipo: DispositivoTipo,
+  mesaPadraoId: string | null,
+): Promise<void> {
+  if (mesaPadraoId === null) {
+    return;
+  }
+  if (tipo !== 'station') {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'mesa_padrao_id só pode ser definido para dispositivos do tipo station',
+    );
+  }
+  const mesaRows = await tx<{ id: string }[]>`
+    SELECT id FROM mesas
+    WHERE id = ${mesaPadraoId}
+      AND unidade_id = ${unidadeId}
+      AND ativo = true
+    LIMIT 1
+  `;
+  if (!mesaRows[0]) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'mesa_padrao_id não encontrada ou inativa nesta Unidade',
+    );
+  }
+}
+
+async function validateEscoposForUnit(
+  tx: postgres.Sql,
+  unidadeId: string,
+  tipo: DispositivoTipo,
+  escopos: readonly EscopoInput[],
+): Promise<void> {
+  if (escopos.length > 0 && tipo !== 'tv') {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'escopos (Etapas/Destinos) só podem ser definidos para dispositivos do tipo tv',
+    );
+  }
+  for (const escopo of escopos) {
+    if (escopo.etapa_id) {
+      const etapaRows = await tx<{ id: string }[]>`
+        SELECT id FROM etapas WHERE id = ${escopo.etapa_id} AND unidade_id = ${unidadeId} LIMIT 1
+      `;
+      if (!etapaRows[0]) {
+        throw new ApiHttpError(
+          400,
+          'VALIDATION_ERROR',
+          'etapa_id informada no escopo não pertence a esta Unidade',
+        );
+      }
+    }
+    if (escopo.destino_id) {
+      const destinoRows = await tx<{ id: string }[]>`
+        SELECT id FROM destinos WHERE id = ${escopo.destino_id} AND unidade_id = ${unidadeId} LIMIT 1
+      `;
+      if (!destinoRows[0]) {
+        throw new ApiHttpError(
+          400,
+          'VALIDATION_ERROR',
+          'destino_id informado no escopo não pertence a esta Unidade',
+        );
+      }
+    }
+  }
+}
+
+async function insertDispositivoEscopos(
+  tx: postgres.Sql,
+  organizacaoId: string,
+  dispositivoId: string,
+  escopos: readonly EscopoInput[],
+): Promise<DispositivoEscopoDto[]> {
+  const escoposOut: DispositivoEscopoDto[] = [];
+  for (const escopo of escopos) {
+    const escopoId = generateUuidV7();
+    const insertedEscopo = await tx<DispositivoEscopoDbRow[]>`
+      INSERT INTO dispositivo_escopos (
+        id, organizacao_id, dispositivo_id, etapa_id, destino_id
+      )
+      VALUES (
+        ${escopoId},
+        ${organizacaoId},
+        ${dispositivoId},
+        ${escopo.etapa_id ?? null},
+        ${escopo.destino_id ?? null}
+      )
+      RETURNING id, dispositivo_id, etapa_id, destino_id
+    `;
+    const row = insertedEscopo[0]!;
+    escoposOut.push({
+      id: row.id,
+      etapa_id: row.etapa_id,
+      destino_id: row.destino_id,
+    });
+  }
+  return escoposOut;
 }
 
 /**
@@ -209,14 +259,7 @@ export async function registerDispositivosRoutes(
         const serverNow = await fetchServerNow(tx);
 
         return {
-          dispositivo: mapDispositivoRow(
-            row,
-            escopos.map((e) => ({
-              id: e.id,
-              etapa_id: e.etapa_id,
-              destino_id: e.destino_id,
-            })),
-          ),
+          dispositivo: mapDispositivoRow(row, mapDispositivoEscopos(escopos)),
           serverNow,
         };
       },
@@ -317,22 +360,6 @@ export async function registerDispositivosRoutes(
         : request.body;
     const input = confirmarDispositivoInputSchema.parse(rawBody);
 
-    if (input.mesa_padrao_id && input.tipo !== 'station') {
-      throw new ApiHttpError(
-        400,
-        'VALIDATION_ERROR',
-        'mesa_padrao_id só pode ser definido para dispositivos do tipo station',
-      );
-    }
-
-    if (input.escopos && input.escopos.length > 0 && input.tipo !== 'tv') {
-      throw new ApiHttpError(
-        400,
-        'VALIDATION_ERROR',
-        'escopos (Etapas/Destinos) só podem ser definidos para dispositivos do tipo tv',
-      );
-    }
-
     const pairLookupRows = await dbRuntime.sql<
       (PairingLookupRow & { server_now: Date | string })[]
     >`
@@ -357,55 +384,17 @@ export async function registerDispositivosRoutes(
     const organizacaoId = human.organizacaoId!;
     const dispositivoId = generateUuidV7();
     const pendingSecretHash = `pending:${dispositivoId}`;
+    const escopos = input.escopos ?? [];
 
     const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
       await assertUnitAccess(human, unidadeId, tx);
-
-      if (input.mesa_padrao_id) {
-        const mesaRows = await tx<{ id: string }[]>`
-          SELECT id
-          FROM mesas
-          WHERE id = ${input.mesa_padrao_id}
-            AND unidade_id = ${unidadeId}
-            AND ativo = true
-          LIMIT 1
-        `;
-        if (!mesaRows[0]) {
-          throw new ApiHttpError(
-            400,
-            'VALIDATION_ERROR',
-            'mesa_padrao_id não encontrada ou inativa nesta Unidade',
-          );
-        }
-      }
-
-      const escopos = input.escopos ?? [];
-      for (const escopo of escopos) {
-        if (escopo.etapa_id) {
-          const etapaRows = await tx<{ id: string }[]>`
-            SELECT id FROM etapas WHERE id = ${escopo.etapa_id} AND unidade_id = ${unidadeId} LIMIT 1
-          `;
-          if (!etapaRows[0]) {
-            throw new ApiHttpError(
-              400,
-              'VALIDATION_ERROR',
-              'etapa_id informada no escopo não pertence a esta Unidade',
-            );
-          }
-        }
-        if (escopo.destino_id) {
-          const destinoRows = await tx<{ id: string }[]>`
-            SELECT id FROM destinos WHERE id = ${escopo.destino_id} AND unidade_id = ${unidadeId} LIMIT 1
-          `;
-          if (!destinoRows[0]) {
-            throw new ApiHttpError(
-              400,
-              'VALIDATION_ERROR',
-              'destino_id informado no escopo não pertence a esta Unidade',
-            );
-          }
-        }
-      }
+      await validateMesaPadraoForUnit(
+        tx,
+        unidadeId,
+        input.tipo,
+        input.mesa_padrao_id ?? null,
+      );
+      await validateEscoposForUnit(tx, unidadeId, input.tipo, escopos);
 
       const insertedDevices = await tx<DispositivoDbRow[]>`
         INSERT INTO dispositivos_pareados (
@@ -425,30 +414,12 @@ export async function registerDispositivosRoutes(
           ultimo_heartbeat_em, revogado_em, criado_em
       `;
       const deviceRow = insertedDevices[0]!;
-
-      const escoposOut: DispositivoEscopoDto[] = [];
-      for (const escopo of escopos) {
-        const escopoId = generateUuidV7();
-        const insertedEscopo = await tx<DispositivoEscopoDbRow[]>`
-          INSERT INTO dispositivo_escopos (
-            id, organizacao_id, dispositivo_id, etapa_id, destino_id
-          )
-          VALUES (
-            ${escopoId},
-            ${organizacaoId},
-            ${dispositivoId},
-            ${escopo.etapa_id ?? null},
-            ${escopo.destino_id ?? null}
-          )
-          RETURNING id, dispositivo_id, etapa_id, destino_id
-        `;
-        const row = insertedEscopo[0]!;
-        escoposOut.push({
-          id: row.id,
-          etapa_id: row.etapa_id,
-          destino_id: row.destino_id,
-        });
-      }
+      const escoposOut = await insertDispositivoEscopos(
+        tx,
+        organizacaoId,
+        dispositivoId,
+        escopos,
+      );
 
       // Claim the pre-tenant pairing code row atomically inside the same transaction.
       await tx`SELECT set_config('app.rls_mode', 'platform_admin', true)`;
@@ -527,65 +498,16 @@ export async function registerDispositivosRoutes(
         }
 
         if (input.mesa_padrao_id !== undefined) {
-          if (input.mesa_padrao_id !== null && existing.tipo !== 'station') {
-            throw new ApiHttpError(
-              400,
-              'VALIDATION_ERROR',
-              'mesa_padrao_id só pode ser definido para dispositivos do tipo station',
-            );
-          }
-          if (input.mesa_padrao_id !== null) {
-            const mesaRows = await tx<{ id: string }[]>`
-              SELECT id FROM mesas
-              WHERE id = ${input.mesa_padrao_id}
-                AND unidade_id = ${unidadeId}
-                AND ativo = true
-              LIMIT 1
-            `;
-            if (!mesaRows[0]) {
-              throw new ApiHttpError(
-                400,
-                'VALIDATION_ERROR',
-                'mesa_padrao_id não encontrada ou inativa nesta Unidade',
-              );
-            }
-          }
+          await validateMesaPadraoForUnit(
+            tx,
+            unidadeId,
+            existing.tipo,
+            input.mesa_padrao_id,
+          );
         }
 
         if (input.escopos !== undefined) {
-          if (input.escopos.length > 0 && existing.tipo !== 'tv') {
-            throw new ApiHttpError(
-              400,
-              'VALIDATION_ERROR',
-              'escopos só podem ser definidos para dispositivos do tipo tv',
-            );
-          }
-          for (const escopo of input.escopos) {
-            if (escopo.etapa_id) {
-              const etapaRows = await tx<{ id: string }[]>`
-                SELECT id FROM etapas WHERE id = ${escopo.etapa_id} AND unidade_id = ${unidadeId} LIMIT 1
-              `;
-              if (!etapaRows[0]) {
-                throw new ApiHttpError(
-                  400,
-                  'VALIDATION_ERROR',
-                  'etapa_id informada no escopo não pertence a esta Unidade',
-                );
-              }
-            }
-            if (escopo.destino_id) {
-              const destinoRows = await tx<{ id: string }[]>`
-                SELECT id FROM destinos WHERE id = ${escopo.destino_id} AND unidade_id = ${unidadeId} LIMIT 1
-              `;
-              if (!destinoRows[0]) {
-                throw new ApiHttpError(
-                  400,
-                  'VALIDATION_ERROR',
-                  'destino_id informado no escopo não pertence a esta Unidade',
-                );
-              }
-            }
-          }
+          await validateEscoposForUnit(tx, unidadeId, existing.tipo, input.escopos);
         }
 
         const nextApelido = input.apelido ?? existing.apelido;
@@ -609,40 +531,19 @@ export async function registerDispositivosRoutes(
           await tx`
             DELETE FROM dispositivo_escopos WHERE dispositivo_id = ${dispositivoId}
           `;
-          escoposOut = [];
-          for (const escopo of input.escopos) {
-            const escopoId = generateUuidV7();
-            const insertedEscopo = await tx<DispositivoEscopoDbRow[]>`
-              INSERT INTO dispositivo_escopos (
-                id, organizacao_id, dispositivo_id, etapa_id, destino_id
-              )
-              VALUES (
-                ${escopoId},
-                ${organizacaoId},
-                ${dispositivoId},
-                ${escopo.etapa_id ?? null},
-                ${escopo.destino_id ?? null}
-              )
-              RETURNING id, dispositivo_id, etapa_id, destino_id
-            `;
-            const row = insertedEscopo[0]!;
-            escoposOut.push({
-              id: row.id,
-              etapa_id: row.etapa_id,
-              destino_id: row.destino_id,
-            });
-          }
+          escoposOut = await insertDispositivoEscopos(
+            tx,
+            organizacaoId,
+            dispositivoId,
+            input.escopos,
+          );
         } else {
           const existingEscopos = await tx<DispositivoEscopoDbRow[]>`
             SELECT id, dispositivo_id, etapa_id, destino_id
             FROM dispositivo_escopos
             WHERE dispositivo_id = ${dispositivoId}
           `;
-          escoposOut = existingEscopos.map((e) => ({
-            id: e.id,
-            etapa_id: e.etapa_id,
-            destino_id: e.destino_id,
-          }));
+          escoposOut = mapDispositivoEscopos(existingEscopos);
         }
 
         const serverNow = await fetchServerNow(tx);
@@ -695,8 +596,13 @@ export async function registerDispositivosRoutes(
           WHERE dispositivo_id = ${row.id}
         `;
 
+        const seqRows = await tx<{ seq: number | string }[]>`
+          SELECT nextval(pg_get_serial_sequence('eventos_senha', 'seq'))::bigint AS seq
+        `;
+        const seq = Number(seqRows[0]!.seq);
         const serverNow = await fetchServerNow(tx);
         const notifyPayload = JSON.stringify({
+          seq,
           organizacao_id: organizacaoId,
           unidade_id: unidadeId,
           tipo: 'device_revoked',
@@ -706,14 +612,7 @@ export async function registerDispositivosRoutes(
         await tx`SELECT pg_notify('qflow_events', ${notifyPayload})`;
 
         return {
-          dispositivo: mapDispositivoRow(
-            row,
-            escopos.map((e) => ({
-              id: e.id,
-              etapa_id: e.etapa_id,
-              destino_id: e.destino_id,
-            })),
-          ),
+          dispositivo: mapDispositivoRow(row, mapDispositivoEscopos(escopos)),
           serverNow,
         };
       });

@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type postgres from 'postgres';
 import {
   aceitarConviteInputSchema,
   loginInputSchema,
@@ -24,6 +25,7 @@ import { signAccessToken } from '../security/jwt.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import {
   REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_PATH,
   REFRESH_TTL_DAYS,
   buildAuthCookieOptions,
   generateOpaqueToken,
@@ -31,7 +33,7 @@ import {
 } from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
-const REFRESH_COOKIE_PATH = '/api/v1/auth';
+const AUTH_ROUTE_BODY_LIMIT_BYTES = 16_384;
 const REFRESH_MAX_AGE_SECONDS = REFRESH_TTL_DAYS * 86_400;
 
 interface LoginLookupRow {
@@ -70,6 +72,75 @@ interface InviteLockRow {
   server_now: Date | string;
 }
 
+function extractClientMeta(request: FastifyRequest): {
+  ip: string;
+  userAgent: string;
+} {
+  return {
+    ip: request.ip || '127.0.0.1',
+    userAgent:
+      typeof request.headers['user-agent'] === 'string'
+        ? request.headers['user-agent'].slice(0, 512)
+        : '',
+  };
+}
+
+async function insertRefreshSession(
+  tx: postgres.Sql,
+  params: {
+    sessaoId: string;
+    usuarioId: string;
+    organizacaoId: string | null;
+    refreshTokenHash: string;
+    familiaId: string;
+    userAgent: string;
+    ip: string;
+  },
+): Promise<void> {
+  await tx`
+    INSERT INTO sessoes (
+      id, usuario_id, organizacao_id, refresh_token_hash, familia_id, user_agent, ip, expira_em
+    )
+    VALUES (
+      ${params.sessaoId},
+      ${params.usuarioId},
+      ${params.organizacaoId},
+      ${params.refreshTokenHash},
+      ${params.familiaId},
+      ${params.userAgent},
+      ${params.ip},
+      NOW() + make_interval(days => ${REFRESH_TTL_DAYS})
+    )
+  `;
+}
+
+function issueAccessAndSetRefreshCookie(
+  reply: FastifyReply,
+  context: AppSecurityContext,
+  params: {
+    usuarioId: string;
+    papel: UsuarioPapel;
+    organizacaoId: string | null;
+    sessaoId: string;
+    refreshToken: string;
+  },
+): string {
+  const accessToken = signAccessToken(context.env.JWT_ACCESS_SECRET, {
+    sub: params.usuarioId,
+    papel: params.papel,
+    organizacao_id: params.organizacaoId,
+    sessao_id: params.sessaoId,
+  });
+
+  reply.setCookie(
+    REFRESH_COOKIE_NAME,
+    params.refreshToken,
+    buildAuthCookieOptions(context.env, REFRESH_MAX_AGE_SECONDS, REFRESH_COOKIE_PATH),
+  );
+
+  return accessToken;
+}
+
 /**
  * Registers human authentication routes under /api/v1/auth/*:
  * login (Argon2id + 15m JWT + refresh cookie), refresh (familia_id reuse detection),
@@ -80,10 +151,14 @@ export async function registerAuthRoutes(
   context: AppSecurityContext,
 ): Promise<void> {
   const { dbRuntime, env } = context;
+  const authBodyLimit = Math.min(env.BODY_LIMIT_BYTES, AUTH_ROUTE_BODY_LIMIT_BYTES);
 
   app.post(
     '/api/v1/auth/login',
-    { config: { rateLimit: AUTH_LOGIN_RATE_LIMIT } },
+    {
+      bodyLimit: authBodyLimit,
+      config: { rateLimit: AUTH_LOGIN_RATE_LIMIT },
+    },
     async (request, reply) => {
       const input = loginInputSchema.parse(request.body);
       const lookupRows = await dbRuntime.sql<LoginLookupRow[]>`
@@ -112,13 +187,9 @@ export async function registerAuthRoutes(
       const familiaId = generateUuidV7();
       const refreshToken = generateOpaqueToken(32);
       const refreshTokenHash = sha256Hex(refreshToken);
-      const clientIp = request.ip || '127.0.0.1';
-      const userAgent =
-        typeof request.headers['user-agent'] === 'string'
-          ? request.headers['user-agent'].slice(0, 512)
-          : '';
+      const client = extractClientMeta(request);
 
-      const runInTx = async (tx: typeof dbRuntime.sql) => {
+      const runInTx = async (tx: postgres.Sql) => {
         const userRows = await tx<UsuarioDbRow[]>`
           SELECT id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
           FROM usuarios
@@ -130,21 +201,15 @@ export async function registerAuthRoutes(
           throw new ApiHttpError(401, 'UNAUTHORIZED', 'E-mail ou senha inválidos');
         }
 
-        await tx`
-          INSERT INTO sessoes (
-            id, usuario_id, organizacao_id, refresh_token_hash, familia_id, user_agent, ip, expira_em
-          )
-          VALUES (
-            ${sessaoId},
-            ${userRow.id},
-            ${userRow.organizacao_id},
-            ${refreshTokenHash},
-            ${familiaId},
-            ${userAgent},
-            ${clientIp},
-            NOW() + interval '7 days'
-          )
-        `;
+        await insertRefreshSession(tx, {
+          sessaoId,
+          usuarioId: userRow.id,
+          organizacaoId: userRow.organizacao_id,
+          refreshTokenHash,
+          familiaId,
+          userAgent: client.userAgent,
+          ip: client.ip,
+        });
 
         const unitRows =
           userRow.papel === 'super_admin'
@@ -168,18 +233,13 @@ export async function registerAuthRoutes(
           ? await dbRuntime.withPlatformAdminTransaction(runInTx)
           : await dbRuntime.withTenantTransaction(lookup.organizacao_id!, runInTx);
 
-      const accessToken = signAccessToken(env.JWT_ACCESS_SECRET, {
-        sub: result.usuario.id,
+      const accessToken = issueAccessAndSetRefreshCookie(reply, context, {
+        usuarioId: result.usuario.id,
         papel: result.usuario.papel,
-        organizacao_id: result.usuario.organizacao_id,
-        sessao_id: sessaoId,
-      });
-
-      reply.setCookie(
-        REFRESH_COOKIE_NAME,
+        organizacaoId: result.usuario.organizacao_id,
+        sessaoId,
         refreshToken,
-        buildAuthCookieOptions(env, REFRESH_MAX_AGE_SECONDS, REFRESH_COOKIE_PATH),
-      );
+      });
 
       return reply
         .code(200)
@@ -187,279 +247,261 @@ export async function registerAuthRoutes(
     },
   );
 
-  app.post('/api/v1/auth/refresh', async (request, reply) => {
-    const rawRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
-    if (typeof rawRefresh !== 'string' || rawRefresh.trim() === '') {
-      throw new ApiHttpError(401, 'UNAUTHORIZED', 'Refresh token ausente');
-    }
-
-    const tokenHash = sha256Hex(rawRefresh.trim());
-    const newSessaoId = generateUuidV7();
-    const nextRefreshToken = generateOpaqueToken(32);
-    const nextRefreshHash = sha256Hex(nextRefreshToken);
-    const clientIp = request.ip || '127.0.0.1';
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string'
-        ? request.headers['user-agent'].slice(0, 512)
-        : '';
-
-    const outcome = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
-      const rows = await tx<RefreshLockRow[]>`
-        SELECT
-          s.id AS sessao_id,
-          s.usuario_id,
-          s.organizacao_id,
-          s.familia_id,
-          s.revogada_em,
-          (s.expira_em <= NOW()) AS expired,
-          u.ativo AS usuario_ativo,
-          u.papel,
-          o.status AS organizacao_status,
-          NOW() AS server_now
-        FROM sessoes s
-        INNER JOIN usuarios u ON u.id = s.usuario_id
-        LEFT JOIN organizacoes o ON o.id = s.organizacao_id
-        WHERE s.refresh_token_hash = ${tokenHash}
-        FOR UPDATE OF s
-      `;
-
-      const row = rows[0];
-      if (!row) {
-        return { kind: 'not_found' as const };
+  app.post(
+    '/api/v1/auth/refresh',
+    { bodyLimit: authBodyLimit },
+    async (request, reply) => {
+      const rawRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
+      if (typeof rawRefresh !== 'string' || rawRefresh.trim() === '') {
+        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Refresh token ausente');
       }
 
-      const serverNow = toIsoString(row.server_now);
+      const tokenHash = sha256Hex(rawRefresh.trim());
+      const newSessaoId = generateUuidV7();
+      const nextRefreshToken = generateOpaqueToken(32);
+      const nextRefreshHash = sha256Hex(nextRefreshToken);
+      const client = extractClientMeta(request);
 
-      // Reuse of an already-rotated/revoked refresh token revokes the entire familia_id
-      // and commits the revocation so any active descendant session is invalidated.
-      if (row.revogada_em !== null || row.expired || !row.usuario_ativo) {
-        await tx`
-          UPDATE sessoes
-          SET revogada_em = COALESCE(revogada_em, NOW())
-          WHERE familia_id = ${row.familia_id}
+      const outcome = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
+        const rows = await tx<RefreshLockRow[]>`
+          SELECT
+            s.id AS sessao_id,
+            s.usuario_id,
+            s.organizacao_id,
+            s.familia_id,
+            s.revogada_em,
+            (s.expira_em <= NOW()) AS expired,
+            u.ativo AS usuario_ativo,
+            u.papel,
+            o.status AS organizacao_status,
+            NOW() AS server_now
+          FROM sessoes s
+          INNER JOIN usuarios u ON u.id = s.usuario_id
+          LEFT JOIN organizacoes o ON o.id = s.organizacao_id
+          WHERE s.refresh_token_hash = ${tokenHash}
+          FOR UPDATE OF s
         `;
-        return { kind: 'revoked' as const, serverNow };
-      }
 
-      if (row.papel !== 'super_admin' && row.organizacao_status === 'suspensa') {
-        return { kind: 'org_suspended' as const, serverNow };
-      }
+        const row = rows[0];
+        if (!row) {
+          return { kind: 'not_found' as const };
+        }
 
-      await tx`
-        UPDATE sessoes
-        SET revogada_em = NOW()
-        WHERE id = ${row.sessao_id}
-      `;
+        const serverNow = toIsoString(row.server_now);
 
-      await tx`
-        INSERT INTO sessoes (
-          id, usuario_id, organizacao_id, refresh_token_hash, familia_id, user_agent, ip, expira_em
-        )
-        VALUES (
-          ${newSessaoId},
-          ${row.usuario_id},
-          ${row.organizacao_id},
-          ${nextRefreshHash},
-          ${row.familia_id},
-          ${userAgent},
-          ${clientIp},
-          NOW() + interval '7 days'
-        )
-      `;
-
-      return {
-        kind: 'rotated' as const,
-        usuarioId: row.usuario_id,
-        papel: row.papel,
-        organizacaoId: row.organizacao_id,
-        serverNow,
-      };
-    });
-
-    if (outcome.kind === 'not_found' || outcome.kind === 'revoked') {
-      reply.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
-      throw new ApiHttpError(
-        401,
-        'UNAUTHORIZED',
-        'Sessão inválida, expirada ou revogada por reuso',
-      );
-    }
-
-    if (outcome.kind === 'org_suspended') {
-      throw new ApiHttpError(
-        403,
-        'ORG_SUSPENDED',
-        'Organização suspensa. Renovação de sessão bloqueada.',
-      );
-    }
-
-    const accessToken = signAccessToken(env.JWT_ACCESS_SECRET, {
-      sub: outcome.usuarioId,
-      papel: outcome.papel,
-      organizacao_id: outcome.organizacaoId,
-      sessao_id: newSessaoId,
-    });
-
-    reply.setCookie(
-      REFRESH_COOKIE_NAME,
-      nextRefreshToken,
-      buildAuthCookieOptions(env, REFRESH_MAX_AGE_SECONDS, REFRESH_COOKIE_PATH),
-    );
-
-    return reply
-      .code(200)
-      .send(createSuccessEnvelope({ access_token: accessToken }, outcome.serverNow));
-  });
-
-  app.post('/api/v1/auth/logout', async (request, reply) => {
-    const rawRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
-    const serverNow = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
-      if (typeof rawRefresh === 'string' && rawRefresh.trim() !== '') {
-        const tokenHash = sha256Hex(rawRefresh.trim());
-        const rows = await tx<{ familia_id: string }[]>`
-          SELECT familia_id FROM sessoes WHERE refresh_token_hash = ${tokenHash} LIMIT 1
-        `;
-        const familiaId = rows[0]?.familia_id;
-        if (familiaId) {
+        // Reuse of an already-rotated/revoked refresh token revokes the entire familia_id
+        // and commits the revocation so any active descendant session is invalidated.
+        if (row.revogada_em !== null || row.expired || !row.usuario_ativo) {
           await tx`
             UPDATE sessoes
             SET revogada_em = COALESCE(revogada_em, NOW())
-            WHERE familia_id = ${familiaId}
+            WHERE familia_id = ${row.familia_id}
           `;
+          return { kind: 'revoked' as const, serverNow };
         }
-      }
-      return fetchServerNow(tx);
-    });
 
-    reply.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
-    return reply.code(200).send(createSuccessEnvelope({ ok: true }, serverNow));
-  });
+        if (row.papel !== 'super_admin' && row.organizacao_status === 'suspensa') {
+          return { kind: 'org_suspended' as const, serverNow };
+        }
 
-  app.post('/api/v1/auth/convites/aceitar', async (request, reply) => {
-    const input = aceitarConviteInputSchema.parse(request.body);
-    const tokenHash = sha256Hex(input.token);
-    const senhaHash = await hashPassword(input.senha);
-    const usuarioId = generateUuidV7();
-    const sessaoId = generateUuidV7();
-    const familiaId = generateUuidV7();
-    const refreshToken = generateOpaqueToken(32);
-    const refreshTokenHash = sha256Hex(refreshToken);
-    const clientIp = request.ip || '127.0.0.1';
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string'
-        ? request.headers['user-agent'].slice(0, 512)
-        : '';
-
-    const result = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
-      const inviteRows = await tx<InviteLockRow[]>`
-        SELECT
-          c.id,
-          c.organizacao_id,
-          c.email,
-          c.papel,
-          c.expira_em,
-          c.aceito_em,
-          (c.expira_em <= NOW()) AS expired,
-          o.status AS org_status,
-          NOW() AS server_now
-        FROM convites_organizacao c
-        INNER JOIN organizacoes o ON o.id = c.organizacao_id
-        WHERE c.token_hash = ${tokenHash}
-        FOR UPDATE OF c
-      `;
-      const invite = inviteRows[0];
-      if (!invite) {
-        throw new ApiHttpError(404, 'NOT_FOUND', 'Convite não encontrado');
-      }
-      if (invite.aceito_em !== null) {
-        throw new ApiHttpError(409, 'VALIDATION_ERROR', 'Convite já utilizado');
-      }
-      if (invite.expired) {
-        throw new ApiHttpError(410, 'TOKEN_EXPIRED', 'Convite expirado');
-      }
-      if (invite.org_status === 'suspensa') {
-        throw new ApiHttpError(403, 'ORG_SUSPENDED', 'Organização suspensa');
-      }
-
-      let userRow: UsuarioDbRow;
-      try {
-        const insertedUsers = await tx<UsuarioDbRow[]>`
-          INSERT INTO usuarios (
-            id, organizacao_id, nome, email, senha_hash, papel, ativo
-          )
-          VALUES (
-            ${usuarioId},
-            ${invite.organizacao_id},
-            ${input.nome},
-            ${invite.email.toLowerCase()},
-            ${senhaHash},
-            ${invite.papel},
-            true
-          )
-          RETURNING id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+        await tx`
+          UPDATE sessoes
+          SET revogada_em = NOW()
+          WHERE id = ${row.sessao_id}
         `;
-        userRow = insertedUsers[0]!;
-      } catch (error) {
-        if (extractPgCode(error) === '23505') {
-          throw new ApiHttpError(
-            409,
-            'VALIDATION_ERROR',
-            'Já existe um usuário cadastrado com este e-mail',
-          );
-        }
-        throw error;
+
+        await insertRefreshSession(tx, {
+          sessaoId: newSessaoId,
+          usuarioId: row.usuario_id,
+          organizacaoId: row.organizacao_id,
+          refreshTokenHash: nextRefreshHash,
+          familiaId: row.familia_id,
+          userAgent: client.userAgent,
+          ip: client.ip,
+        });
+
+        return {
+          kind: 'rotated' as const,
+          usuarioId: row.usuario_id,
+          papel: row.papel,
+          organizacaoId: row.organizacao_id,
+          serverNow,
+        };
+      });
+
+      if (outcome.kind === 'not_found' || outcome.kind === 'revoked') {
+        reply.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+        throw new ApiHttpError(
+          401,
+          'UNAUTHORIZED',
+          'Sessão inválida, expirada ou revogada por reuso',
+        );
       }
 
-      await tx`
-        UPDATE convites_organizacao
-        SET aceito_em = NOW()
-        WHERE id = ${invite.id}
-      `;
+      if (outcome.kind === 'org_suspended') {
+        throw new ApiHttpError(
+          403,
+          'ORG_SUSPENDED',
+          'Organização suspensa. Renovação de sessão bloqueada.',
+        );
+      }
 
-      await tx`
-        INSERT INTO sessoes (
-          id, usuario_id, organizacao_id, refresh_token_hash, familia_id, user_agent, ip, expira_em
-        )
-        VALUES (
-          ${sessaoId},
-          ${userRow.id},
-          ${userRow.organizacao_id},
-          ${refreshTokenHash},
-          ${familiaId},
-          ${userAgent},
-          ${clientIp},
-          NOW() + interval '7 days'
-        )
-      `;
+      const accessToken = issueAccessAndSetRefreshCookie(reply, context, {
+        usuarioId: outcome.usuarioId,
+        papel: outcome.papel,
+        organizacaoId: outcome.organizacaoId,
+        sessaoId: newSessaoId,
+        refreshToken: nextRefreshToken,
+      });
 
-      return {
-        usuario: mapUsuarioRow(userRow, []),
-        serverNow: toIsoString(invite.server_now),
-      };
-    });
+      return reply
+        .code(200)
+        .send(createSuccessEnvelope({ access_token: accessToken }, outcome.serverNow));
+    },
+  );
 
-    const accessToken = signAccessToken(env.JWT_ACCESS_SECRET, {
-      sub: result.usuario.id,
-      papel: result.usuario.papel,
-      organizacao_id: result.usuario.organizacao_id,
-      sessao_id: sessaoId,
-    });
+  app.post(
+    '/api/v1/auth/logout',
+    { bodyLimit: authBodyLimit },
+    async (request, reply) => {
+      const rawRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
+      const serverNow = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
+        if (typeof rawRefresh === 'string' && rawRefresh.trim() !== '') {
+          const tokenHash = sha256Hex(rawRefresh.trim());
+          const rows = await tx<{ familia_id: string }[]>`
+            SELECT familia_id FROM sessoes WHERE refresh_token_hash = ${tokenHash} LIMIT 1
+          `;
+          const familiaId = rows[0]?.familia_id;
+          if (familiaId) {
+            await tx`
+              UPDATE sessoes
+              SET revogada_em = COALESCE(revogada_em, NOW())
+              WHERE familia_id = ${familiaId}
+            `;
+          }
+        }
+        return fetchServerNow(tx);
+      });
 
-    reply.setCookie(
-      REFRESH_COOKIE_NAME,
-      refreshToken,
-      buildAuthCookieOptions(env, REFRESH_MAX_AGE_SECONDS, REFRESH_COOKIE_PATH),
-    );
+      reply.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+      return reply.code(200).send(createSuccessEnvelope({ ok: true }, serverNow));
+    },
+  );
 
-    return reply
-      .code(201)
-      .send(createSuccessEnvelope({ access_token: accessToken, usuario: result.usuario }, result.serverNow));
-  });
+  app.post(
+    '/api/v1/auth/convites/aceitar',
+    { bodyLimit: authBodyLimit },
+    async (request, reply) => {
+      const input = aceitarConviteInputSchema.parse(request.body);
+      const tokenHash = sha256Hex(input.token);
+      const senhaHash = await hashPassword(input.senha);
+      const usuarioId = generateUuidV7();
+      const sessaoId = generateUuidV7();
+      const familiaId = generateUuidV7();
+      const refreshToken = generateOpaqueToken(32);
+      const refreshTokenHash = sha256Hex(refreshToken);
+      const client = extractClientMeta(request);
+
+      const result = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
+        const inviteRows = await tx<InviteLockRow[]>`
+          SELECT
+            c.id,
+            c.organizacao_id,
+            c.email,
+            c.papel,
+            c.expira_em,
+            c.aceito_em,
+            (c.expira_em <= NOW()) AS expired,
+            o.status AS org_status,
+            NOW() AS server_now
+          FROM convites_organizacao c
+          INNER JOIN organizacoes o ON o.id = c.organizacao_id
+          WHERE c.token_hash = ${tokenHash}
+          FOR UPDATE OF c
+        `;
+        const invite = inviteRows[0];
+        if (!invite) {
+          throw new ApiHttpError(404, 'NOT_FOUND', 'Convite não encontrado');
+        }
+        if (invite.aceito_em !== null) {
+          throw new ApiHttpError(409, 'VALIDATION_ERROR', 'Convite já utilizado');
+        }
+        if (invite.expired) {
+          throw new ApiHttpError(410, 'TOKEN_EXPIRED', 'Convite expirado');
+        }
+        if (invite.org_status === 'suspensa') {
+          throw new ApiHttpError(403, 'ORG_SUSPENDED', 'Organização suspensa');
+        }
+
+        let userRow: UsuarioDbRow;
+        try {
+          const insertedUsers = await tx<UsuarioDbRow[]>`
+            INSERT INTO usuarios (
+              id, organizacao_id, nome, email, senha_hash, papel, ativo
+            )
+            VALUES (
+              ${usuarioId},
+              ${invite.organizacao_id},
+              ${input.nome},
+              ${invite.email.toLowerCase()},
+              ${senhaHash},
+              ${invite.papel},
+              true
+            )
+            RETURNING id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+          `;
+          userRow = insertedUsers[0]!;
+        } catch (error) {
+          if (extractPgCode(error) === '23505') {
+            throw new ApiHttpError(
+              409,
+              'VALIDATION_ERROR',
+              'Já existe um usuário cadastrado com este e-mail',
+            );
+          }
+          throw error;
+        }
+
+        await tx`
+          UPDATE convites_organizacao
+          SET aceito_em = NOW()
+          WHERE id = ${invite.id}
+        `;
+
+        await insertRefreshSession(tx, {
+          sessaoId,
+          usuarioId: userRow.id,
+          organizacaoId: userRow.organizacao_id,
+          refreshTokenHash,
+          familiaId,
+          userAgent: client.userAgent,
+          ip: client.ip,
+        });
+
+        return {
+          usuario: mapUsuarioRow(userRow, []),
+          serverNow: toIsoString(invite.server_now),
+        };
+      });
+
+      const accessToken = issueAccessAndSetRefreshCookie(reply, context, {
+        usuarioId: result.usuario.id,
+        papel: result.usuario.papel,
+        organizacaoId: result.usuario.organizacao_id,
+        sessaoId,
+        refreshToken,
+      });
+
+      return reply
+        .code(201)
+        .send(createSuccessEnvelope({ access_token: accessToken, usuario: result.usuario }, result.serverNow));
+    },
+  );
 
   app.get('/api/v1/auth/me', async (request, reply) => {
     const human = await authenticateHuman(request, context);
 
-    const runInTx = async (tx: typeof dbRuntime.sql) => {
+    const runInTx = async (tx: postgres.Sql) => {
       const userRows = await tx<UsuarioDbRow[]>`
         SELECT id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
         FROM usuarios

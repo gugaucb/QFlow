@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type postgres from 'postgres';
 import {
   atualizarUsuarioInputSchema,
   criarUnidadeInputSchema,
@@ -42,6 +43,39 @@ interface UsuarioWithUnitsRow extends UsuarioDbRow {
   unidade_ids: string[] | null;
 }
 
+async function assertUnitsBelongToOrg(
+  tx: postgres.Sql,
+  unidadeIds: readonly string[],
+): Promise<void> {
+  if (unidadeIds.length === 0) {
+    return;
+  }
+  const matchingUnits = await tx<{ id: string }[]>`
+    SELECT id FROM unidades WHERE id = ANY(${[...unidadeIds]}::uuid[])
+  `;
+  if (matchingUnits.length !== unidadeIds.length) {
+    throw new ApiHttpError(
+      400,
+      'VALIDATION_ERROR',
+      'Uma ou mais Unidades informadas não pertencem à Organização',
+    );
+  }
+}
+
+async function insertUsuarioUnidades(
+  tx: postgres.Sql,
+  usuarioId: string,
+  organizacaoId: string,
+  unidadeIds: readonly string[],
+): Promise<void> {
+  for (const unidadeId of unidadeIds) {
+    await tx`
+      INSERT INTO usuario_unidades (usuario_id, unidade_id, organizacao_id)
+      VALUES (${usuarioId}, ${unidadeId}, ${organizacaoId})
+    `;
+  }
+}
+
 /**
  * Registers org_admin multi-unit & user management routes under /api/v1/organizacao/*.
  * All DB queries execute strictly inside tenant-scoped RLS transactions.
@@ -50,12 +84,14 @@ export async function registerOrganizacaoRoutes(
   app: FastifyInstance,
   context: AppSecurityContext,
 ): Promise<void> {
-  const { dbRuntime } = context;
+  const { dbRuntime, deviceHeartbeatTracker } = context;
 
   app.get('/api/v1/organizacao/unidades', async (request, reply) => {
     const human = await authenticateHuman(request, context, {
       allowedRoles: ['org_admin'],
     });
+
+    const onlineDeviceIds = deviceHeartbeatTracker.getOnlineDeviceIds();
 
     const result = await dbRuntime.withTenantTransaction(
       human.organizacaoId!,
@@ -95,6 +131,7 @@ export async function registerOrganizacaoRoutes(
           LEFT JOIN LATERAL (
             SELECT COUNT(*) FILTER (
               WHERE d.revogado_em IS NULL
+                AND NOT (d.id = ANY(${onlineDeviceIds}::uuid[]))
                 AND (d.ultimo_heartbeat_em IS NULL OR d.ultimo_heartbeat_em < NOW() - interval '45 seconds')
             )::int AS dispositivos_offline
             FROM dispositivos_pareados d
@@ -261,18 +298,7 @@ export async function registerOrganizacaoRoutes(
     const normalizedEmail = input.email.toLowerCase();
 
     const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
-      if (uniqueUnidadeIds.length > 0) {
-        const matchingUnits = await tx<{ id: string }[]>`
-          SELECT id FROM unidades WHERE id = ANY(${uniqueUnidadeIds}::uuid[])
-        `;
-        if (matchingUnits.length !== uniqueUnidadeIds.length) {
-          throw new ApiHttpError(
-            400,
-            'VALIDATION_ERROR',
-            'Uma ou mais Unidades informadas não pertencem à Organização',
-          );
-        }
-      }
+      await assertUnitsBelongToOrg(tx, uniqueUnidadeIds);
 
       let userRow: UsuarioDbRow;
       try {
@@ -303,12 +329,7 @@ export async function registerOrganizacaoRoutes(
         throw error;
       }
 
-      for (const unidadeId of uniqueUnidadeIds) {
-        await tx`
-          INSERT INTO usuario_unidades (usuario_id, unidade_id, organizacao_id)
-          VALUES (${usuarioId}, ${unidadeId}, ${organizacaoId})
-        `;
-      }
+      await insertUsuarioUnidades(tx, usuarioId, organizacaoId, uniqueUnidadeIds);
 
       const serverNow = await fetchServerNow(tx);
       return {
@@ -381,28 +402,12 @@ export async function registerOrganizacaoRoutes(
       let finalUnidadeIds: string[];
       if (input.unidade_ids !== undefined) {
         const uniqueUnidadeIds = Array.from(new Set(input.unidade_ids));
-        if (uniqueUnidadeIds.length > 0) {
-          const matchingUnits = await tx<{ id: string }[]>`
-            SELECT id FROM unidades WHERE id = ANY(${uniqueUnidadeIds}::uuid[])
-          `;
-          if (matchingUnits.length !== uniqueUnidadeIds.length) {
-            throw new ApiHttpError(
-              400,
-              'VALIDATION_ERROR',
-              'Uma ou mais Unidades informadas não pertencem à Organização',
-            );
-          }
-        }
+        await assertUnitsBelongToOrg(tx, uniqueUnidadeIds);
 
         await tx`
           DELETE FROM usuario_unidades WHERE usuario_id = ${targetUserId}
         `;
-        for (const unidadeId of uniqueUnidadeIds) {
-          await tx`
-            INSERT INTO usuario_unidades (usuario_id, unidade_id, organizacao_id)
-            VALUES (${targetUserId}, ${unidadeId}, ${organizacaoId})
-          `;
-        }
+        await insertUsuarioUnidades(tx, targetUserId, organizacaoId, uniqueUnidadeIds);
         finalUnidadeIds = uniqueUnidadeIds;
       } else {
         const currentUnitRows = await tx<{ unidade_id: string }[]>`

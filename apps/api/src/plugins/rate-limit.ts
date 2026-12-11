@@ -66,7 +66,7 @@ export const PAREAMENTO_INICIAR_RATE_LIMIT: RateLimitOptions = {
   keyGenerator: (request) => `pareamento-iniciar:${request.ip}`,
 };
 
-/** Anti-NAT composite key (IP + lower(slug)) for public ticket code lookup (/u/:slug). */
+/** Anti-NAT composite key (IP + lower(slug)) for public Senha lookup (/u/:slug). */
 export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = {
   max: 15,
   timeWindow: '1 minute',

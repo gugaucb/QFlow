@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { qflowNotifyPayloadSchema } from '@qflow/contracts';
 import {
   CODIGO_SEGURO_ALFABETO,
   getNicheTemplate,
@@ -789,6 +790,9 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
       'qflow_device',
     )!;
     expect(tvDeviceCookie).toBe(tvDeviceSecret);
+    expect(
+      findCookieAttributes(claim1Res.headers['set-cookie'], 'qflow_device'),
+    ).toContain('Path=/;');
 
     // Second status poll MUST NOT deliver device_secret again
     const claim2Res = await app.inject({
@@ -815,7 +819,13 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
     expect(hbRes.json().data.ok).toBe(true);
     expect(hbRes.json().data.ultimo_heartbeat_em).toBeTruthy();
 
-    // Throttled second heartbeat within 60s succeeds cleanly
+    // Throttled second heartbeat within 60s succeeds cleanly and keeps device online
+    // even if persisted ultimo_heartbeat_em in DB is older than 45s
+    await migratorSql`
+      UPDATE dispositivos_pareados
+      SET ultimo_heartbeat_em = NOW() - interval '50 seconds'
+      WHERE id = ${tvDeviceId}
+    `;
     const hb2Res = await app.inject({
       method: 'POST',
       url: '/api/v1/dispositivos/heartbeat',
@@ -824,6 +834,19 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
       },
     });
     expect(hb2Res.statusCode).toBe(200);
+
+    const summaryWhileThrottled = await app.inject({
+      method: 'GET',
+      url: '/api/v1/organizacao/unidades',
+      headers: { authorization: `Bearer ${orgAdminAccessToken}` },
+    });
+    const saudeWhileThrottled = (
+      summaryWhileThrottled.json().data.unidades as Array<{
+        id: string;
+        dispositivos_offline: number;
+      }>
+    ).find((u) => u.id === unitSaudeId)!;
+    expect(saudeWhileThrottled.dispositivos_offline).toBe(0);
 
     // Device session refresh renews qflow_device cookie without human login
     const devRefreshRes = await app.inject({
@@ -855,7 +878,7 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
     let totemCode = '';
     let totemSecret = '';
     for (const cfg of [
-      { tipo: 'station', apelido: 'Estação Guichê 01', mesa_padrao_id: saudeMesa1Id },
+      { tipo: 'station', apelido: 'Estação Mesa 01', mesa_padrao_id: saudeMesa1Id },
       { tipo: 'totem', apelido: 'Totem Entrada' },
       { tipo: 'noc', apelido: 'Monitor NOC Coordenação' },
     ] as const) {
@@ -940,7 +963,7 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
     unsubscribeListen();
     expect(
       receivedNotifications.some((raw) => {
-        const parsed = JSON.parse(raw) as { tipo?: string; dispositivo_id?: string };
+        const parsed = qflowNotifyPayloadSchema.parse(JSON.parse(raw));
         return parsed.tipo === 'device_revoked' && parsed.dispositivo_id === tvDeviceId;
       }),
     ).toBe(true);
@@ -1053,6 +1076,19 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
       payload: { email: orgAdminEmail, senha: orgAdminPassword },
     });
     expect(bobAllowed.statusCode).toBe(200);
+
+    // Auth routes enforce tighter 16 KiB bodyLimit -> 413
+    const oversizedAuthRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        email: orgAdminEmail,
+        senha: 'x'.repeat(20_000),
+      }),
+    });
+    expect(oversizedAuthRes.statusCode).toBe(413);
+    expect(oversizedAuthRes.json().error.code).toBe('VALIDATION_ERROR');
 
     // /metrics records rate-limited counter
     const metricsRes = await app.inject({

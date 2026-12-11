@@ -22,7 +22,11 @@ import {
   fetchServerNow,
 } from '../http/error-envelope.js';
 import { authenticateHuman } from '../security/auth-guard.js';
-import { generateOpaqueToken, sha256Hex } from '../security/tokens.js';
+import {
+  INVITE_TTL_HOURS,
+  generateOpaqueToken,
+  sha256Hex,
+} from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
 /**
@@ -170,7 +174,7 @@ export async function registerPlatformRoutes(
             ${normalizedEmail},
             ${tokenHash},
             ${input.papel},
-            NOW() + interval '24 hours',
+            NOW() + make_interval(hours => ${INVITE_TTL_HOURS}),
             ${human.usuarioId}
           )
           RETURNING id, organizacao_id, email, papel, expira_em, aceito_em, criado_em
