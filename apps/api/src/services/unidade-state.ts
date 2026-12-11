@@ -98,6 +98,24 @@ export async function emitQflowNotify(
   return payload;
 }
 
+export const PASSAGEM_CREATED_EVENT_TYPES = new Set([
+  'emissao',
+  'encaminhamento',
+]);
+
+export const PASSAGEM_TRANSITION_EVENT_TYPES = new Set([
+  'chamada',
+  'rechamada',
+  'pulo',
+  'reinsercao',
+  'reencaminhamento',
+  'conclusao',
+  'expiracao',
+  'devolucao_pausa',
+  'troca_atendente',
+  'encerramento_automatico',
+]);
+
 export interface InsertedEventoRow {
   readonly seq: number;
   readonly tipo: string;
@@ -105,6 +123,99 @@ export interface InsertedEventoRow {
   readonly passagem_id: string | null;
   readonly mesa_id: string | null;
   readonly criado_em: string;
+}
+
+export async function emitInsertedEventosNotify(
+  tx: postgres.Sql,
+  params: {
+    readonly organizacaoId: string;
+    readonly unidadeId: string;
+    readonly eventos: readonly InsertedEventoRow[];
+  },
+): Promise<void> {
+  for (const ev of params.eventos) {
+    await emitQflowNotify(tx, {
+      seq: ev.seq,
+      organizacao_id: params.organizacaoId,
+      unidade_id: params.unidadeId,
+      tipo: ev.tipo,
+      senha_id: ev.senha_id,
+      passagem_id: ev.passagem_id,
+      mesa_id: ev.mesa_id,
+      criado_em: ev.criado_em,
+    });
+  }
+}
+
+export async function concluirPassagemInDb(
+  tx: postgres.Sql,
+  params: {
+    readonly passagemId: string;
+    readonly senhaId: string;
+    readonly serverNow: string;
+  },
+): Promise<void> {
+  await tx`
+    UPDATE passagens
+    SET estado = 'concluida', finalizada_em = ${params.serverNow}::timestamptz
+    WHERE id = ${params.passagemId}
+  `;
+  await tx`
+    UPDATE senhas
+    SET token_expira_em = ${params.serverNow}::timestamptz + interval '2 hours'
+    WHERE id = ${params.senhaId}
+  `;
+}
+
+/** Shared DB helper for persisting conclusion + next Passagem on encaminhar / forcar-pausa. */
+export async function persistForwardedPassagem(
+  tx: postgres.Sql,
+  params: {
+    readonly organizacaoId: string;
+    readonly unidadeId: string;
+    readonly expedienteId: string;
+    readonly concluida: Passagem;
+    readonly novaPassagem: Passagem;
+    readonly serverNow: string;
+  },
+): Promise<void> {
+  const { organizacaoId, unidadeId, expedienteId, concluida, novaPassagem, serverNow } =
+    params;
+
+  await tx`
+    UPDATE passagens
+    SET estado = 'concluida', finalizada_em = ${serverNow}::timestamptz
+    WHERE id = ${concluida.id}
+  `;
+
+  await tx`
+    INSERT INTO passagens (
+      id, organizacao_id, unidade_id, expediente_id, senha_id,
+      fila_id, etapa_id, destino_id, ordem, estado, entrada_em
+    )
+    VALUES (
+      ${novaPassagem.id},
+      ${organizacaoId},
+      ${unidadeId},
+      ${expedienteId},
+      ${novaPassagem.senha_id},
+      ${novaPassagem.fila_id},
+      ${novaPassagem.etapa_id},
+      ${novaPassagem.destino_id},
+      ${novaPassagem.ordem},
+      'esperando',
+      ${novaPassagem.entrada_em}::timestamptz
+    )
+  `;
+
+  await tx`
+    UPDATE senhas
+    SET token_expira_em = GREATEST(
+      COALESCE(token_expira_em, ${serverNow}::timestamptz),
+      ${serverNow}::timestamptz + interval '24 hours'
+    )
+    WHERE id = ${novaPassagem.senha_id}
+  `;
 }
 
 export async function insertEventosSenha(

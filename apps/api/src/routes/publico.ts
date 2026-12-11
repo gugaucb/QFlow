@@ -40,7 +40,7 @@ interface LookupSenhaTokenRow {
 }
 
 /**
- * Registers public mobile ticket tracking routes (/api/v1/publico/*) using
+ * Registers public mobile Senha tracking routes (/api/v1/publico/*) using
  * read-only minimal-scope SECURITY DEFINER lookup functions.
  */
 export async function registerPublicoRoutes(

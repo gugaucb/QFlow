@@ -90,7 +90,6 @@ export async function autoCloseStaleExpedientes(
       FOR UPDATE
     `;
 
-    let lastSeq: number | undefined;
     for (const p of openPassagens) {
       const nextEstado = p.estado === 'esperando' ? 'expirada' : 'concluida';
       await tx`
@@ -99,7 +98,7 @@ export async function autoCloseStaleExpedientes(
         WHERE id = ${p.id}
       `;
 
-      const evRows = await tx<{ seq: number | string }[]>`
+      const evRows = await tx<{ seq: number | string; criado_em: Date | string }[]>`
         INSERT INTO eventos_senha (
           id, organizacao_id, unidade_id, expediente_id, senha_id,
           passagem_id, tipo, mesa_id, atendente_id, payload
@@ -119,9 +118,19 @@ export async function autoCloseStaleExpedientes(
             estado_anterior: p.estado,
           })}::jsonb
         )
-        RETURNING seq
+        RETURNING seq, criado_em
       `;
-      lastSeq = Number(evRows[0]!.seq);
+      const evRow = evRows[0]!;
+      await emitQflowNotify(tx, {
+        seq: Number(evRow.seq),
+        organizacao_id: organizacaoId,
+        unidade_id: unidadeId,
+        tipo: 'encerramento_automatico',
+        senha_id: p.senha_id,
+        passagem_id: p.id,
+        mesa_id: p.mesa_id,
+        criado_em: toIsoString(evRow.criado_em),
+      });
     }
 
     await tx`
@@ -143,7 +152,6 @@ export async function autoCloseStaleExpedientes(
     `;
 
     await emitQflowNotify(tx, {
-      seq: lastSeq,
       organizacao_id: organizacaoId,
       unidade_id: unidadeId,
       tipo: 'expediente_status_changed',

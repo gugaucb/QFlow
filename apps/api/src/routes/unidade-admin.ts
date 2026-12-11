@@ -15,7 +15,6 @@ import {
   criarMesaInputSchema,
   encerrarExpedienteInputSchema,
   forcarPausaInputSchema,
-  pinNovoAtendenteSchema,
   reaplicarTemplateInputSchema,
   toggleRecepcaoInputSchema,
   trocarAtendenteInputSchema,
@@ -74,6 +73,8 @@ import {
   extractIdempotencyKey,
 } from '../services/idempotency.js';
 import {
+  concluirPassagemInDb,
+  emitInsertedEventosNotify,
   emitQflowNotify,
   insertEventosSenha,
   loadMesaWithFilas,
@@ -81,8 +82,8 @@ import {
   loadPassagemDtoById,
   loadUnitOperationalContext,
   loadUnidadeRow,
+  persistForwardedPassagem,
 } from '../services/unidade-state.js';
-import { persistForwardedPassagem } from './unidade-mesa.js';
 
 function toDomainFila(row: FilaDbRow): Fila {
   return {
@@ -241,6 +242,12 @@ export async function registerUnidadeAdminRoutes(
           await tx`
             SELECT id FROM expedientes WHERE id = ${expediente.id} FOR UPDATE
           `;
+          if (expediente.status === 'encerrado') {
+            throw new DomainError(
+              'PASSAGEM_INVALID_STATE',
+              'Expediente ja esta encerrado.',
+            );
+          }
           await tx`
             SELECT id FROM passagens
             WHERE expediente_id = ${expediente.id}
@@ -277,6 +284,12 @@ export async function registerUnidadeAdminRoutes(
               RETURNING *
             `;
 
+            await emitQflowNotify(tx, {
+              organizacao_id: organizacaoId,
+              unidade_id: unidadeId,
+              tipo: 'unit_config_updated',
+              criado_em: serverNow,
+            });
             await emitQflowNotify(tx, {
               organizacao_id: organizacaoId,
               unidade_id: unidadeId,
@@ -347,9 +360,18 @@ export async function registerUnidadeAdminRoutes(
             eventos: closed.eventos,
           });
 
-          const lastSeq = insertedEventos[insertedEventos.length - 1]?.seq;
+          await emitInsertedEventosNotify(tx, {
+            organizacaoId,
+            unidadeId,
+            eventos: insertedEventos,
+          });
           await emitQflowNotify(tx, {
-            seq: lastSeq,
+            organizacao_id: organizacaoId,
+            unidade_id: unidadeId,
+            tipo: 'unit_config_updated',
+            criado_em: serverNow,
+          });
+          await emitQflowNotify(tx, {
             organizacao_id: organizacaoId,
             unidade_id: unidadeId,
             tipo: 'expediente_status_changed',
@@ -435,16 +457,11 @@ export async function registerUnidadeAdminRoutes(
 
           if (activeBefore && expediente) {
             if (input.desfecho === 'concluir') {
-              await tx`
-                UPDATE passagens
-                SET estado = 'concluida', finalizada_em = ${serverNow}::timestamptz
-                WHERE id = ${activeBefore.id}
-              `;
-              await tx`
-                UPDATE senhas
-                SET token_expira_em = ${serverNow}::timestamptz + interval '2 hours'
-                WHERE id = ${activeBefore.senha_id}
-              `;
+              await concluirPassagemInDb(tx, {
+                passagemId: activeBefore.id,
+                senhaId: activeBefore.senha_id,
+                serverNow,
+              });
             } else if (input.desfecho === 'encaminhar') {
               const concluida = res.state.passagens.find((p) => p.id === activeBefore.id)!;
               const novaPassagem = res.state.passagens.find(
@@ -489,18 +506,11 @@ export async function registerUnidadeAdminRoutes(
               atorUsuarioId: human.usuarioId,
               eventos: res.eventos,
             });
-            for (const ev of insertedEventos) {
-              await emitQflowNotify(tx, {
-                seq: ev.seq,
-                organizacao_id: organizacaoId,
-                unidade_id: unidadeId,
-                tipo: ev.tipo,
-                senha_id: ev.senha_id,
-                passagem_id: ev.passagem_id,
-                mesa_id: ev.mesa_id,
-                criado_em: ev.criado_em,
-              });
-            }
+            await emitInsertedEventosNotify(tx, {
+              organizacaoId,
+              unidadeId,
+              eventos: insertedEventos,
+            });
           }
 
           await emitQflowNotify(tx, {
@@ -1836,18 +1846,6 @@ export async function registerUnidadeAdminRoutes(
       uuidSchema.parse(unidadeId);
       uuidSchema.parse(atendenteId);
 
-      const rawBody =
-        typeof request.body === 'object' && request.body !== null
-          ? (request.body as { pin?: unknown })
-          : undefined;
-      let explicitPin: string | undefined;
-      if (rawBody && rawBody.pin !== undefined) {
-        if (typeof rawBody.pin === 'string' && /^\d{4}$/.test(rawBody.pin)) {
-          validarPinAtendente(rawBody.pin);
-        }
-        explicitPin = pinNovoAtendenteSchema.parse(rawBody.pin);
-      }
-
       const organizacaoId = human.organizacaoId!;
 
       const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
@@ -1874,31 +1872,12 @@ export async function registerUnidadeAdminRoutes(
           );
         }
 
-        let newPin: string;
-        if (explicitPin !== undefined) {
-          const inUse = await isPinInUseInUnit(
-            tx,
-            pinPepperConfig,
-            unidadeId,
-            explicitPin,
-            atendenteId,
-          );
-          if (inUse) {
-            throw new ApiHttpError(
-              409,
-              'PIN_DUPLICATE',
-              'Este PIN já está em uso por outro Atendente ativo nesta Unidade',
-            );
-          }
-          newPin = explicitPin;
-        } else {
-          newPin = await generateUniqueNonTrivialPin(
-            tx,
-            pinPepperConfig,
-            unidadeId,
-            atendenteId,
-          );
-        }
+        const newPin = await generateUniqueNonTrivialPin(
+          tx,
+          pinPepperConfig,
+          unidadeId,
+          atendenteId,
+        );
 
         const current = computeCurrentPinLookup(pinPepperConfig, unidadeId, newPin);
         const pinHash = await hashPassword(newPin);

@@ -6,7 +6,11 @@ import {
   DEVICE_ONLINE_THRESHOLD_MS,
   type DeviceHeartbeatTracker,
 } from '../services/device-heartbeat.js';
-import { emitQflowNotify } from '../services/unidade-state.js';
+import {
+  PASSAGEM_CREATED_EVENT_TYPES,
+  PASSAGEM_TRANSITION_EVENT_TYPES,
+  emitQflowNotify,
+} from '../services/unidade-state.js';
 
 export type UnitEventListener = (event: QflowNotifyPayload) => void;
 export type TicketDebounceListener = (latestSeq: number) => void;
@@ -14,19 +18,9 @@ export type TicketDebounceListener = (latestSeq: number) => void;
 const DEFAULT_TICKET_DEBOUNCE_MS = 300;
 const DEFAULT_OFFLINE_CHECK_INTERVAL_MS = 10_000;
 
-const TICKET_RELEVANT_EVENT_TYPES = new Set([
-  'emissao',
-  'chamada',
-  'rechamada',
-  'pulo',
-  'reinsercao',
-  'encaminhamento',
-  'reencaminhamento',
-  'conclusao',
-  'expiracao',
-  'devolucao_pausa',
-  'troca_atendente',
-  'encerramento_automatico',
+const SENHA_PROJECTION_EVENT_TYPES = new Set([
+  ...PASSAGEM_CREATED_EVENT_TYPES,
+  ...PASSAGEM_TRANSITION_EVENT_TYPES,
   'expediente_status_changed',
   'passagem_created',
   'passagem_updated',
@@ -123,7 +117,7 @@ export class QFlowEventBus {
     }
 
     if (
-      TICKET_RELEVANT_EVENT_TYPES.has(payload.tipo) &&
+      SENHA_PROJECTION_EVENT_TYPES.has(payload.tipo) &&
       this.ticketListeners.has(payload.unidade_id)
     ) {
       this.scheduleTicketDebounce(payload.unidade_id, payload.seq);

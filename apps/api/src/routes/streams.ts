@@ -36,11 +36,15 @@ import {
 import type { AppSecurityContext } from '../server.js';
 import { getCurrentExpedienteReadOnly } from '../services/expediente-rollover.js';
 import {
+  PASSAGEM_CREATED_EVENT_TYPES,
+  PASSAGEM_TRANSITION_EVENT_TYPES,
   computeNocMetricsAndAlerts,
   loadMesaWithFilas,
   loadPassagemDtoById,
   loadUnitOperationalContext,
+  loadUnidadeRow,
 } from '../services/unidade-state.js';
+import { mapUnidadeRow } from '../db/mappers.js';
 
 const SSE_HEARTBEAT_INTERVAL_MS = 20_000;
 
@@ -278,15 +282,41 @@ async function fetchDispositivosStatus(
   }));
 }
 
-function shouldCloseOnDeviceRevoked(
-  actor: AuthenticatedUnitActor,
-  event: QflowNotifyPayload,
-): boolean {
-  return (
-    event.tipo === 'device_revoked' &&
-    Boolean(event.dispositivo_id) &&
-    (actor.kind !== 'device' || event.dispositivo_id === actor.device.dispositivoId)
-  );
+const TV_TERMINATED_EVENT_TYPES = new Set([
+  'pulo',
+  'conclusao',
+  'expiracao',
+  'devolucao_pausa',
+  'encerramento_automatico',
+]);
+
+async function tryHandleDeviceRevokedEvent(params: {
+  readonly actor: AuthenticatedUnitActor;
+  readonly event: QflowNotifyPayload;
+  readonly handle: SseConnectionHandle;
+  readonly context: AppSecurityContext;
+}): Promise<boolean> {
+  const { actor, event, handle, context } = params;
+  if (event.tipo !== 'device_revoked' || !event.dispositivo_id) {
+    return false;
+  }
+  if (actor.kind === 'device' && event.dispositivo_id !== actor.device.dispositivoId) {
+    return true;
+  }
+  const serverNow = await fetchServerNow(context.dbRuntime.sql);
+  handle.sendEvent('device_revoked', {
+    type: 'device_revoked',
+    seq: event.seq,
+    server_now: serverNow,
+    data: { dispositivo_id: event.dispositivo_id },
+  });
+  if (
+    actor.kind !== 'device' ||
+    event.dispositivo_id === actor.device.dispositivoId
+  ) {
+    handle.close();
+  }
+  return true;
 }
 
 /**
@@ -371,23 +401,9 @@ export async function registerStreamsRoutes(
 
         void (async () => {
           try {
-            if (event.tipo === 'device_revoked' && event.dispositivo_id) {
-              if (
-                actor.kind === 'device' &&
-                event.dispositivo_id !== actor.device.dispositivoId
-              ) {
-                return;
-              }
-              const serverNow = await fetchServerNow(dbRuntime.sql);
-              handle.sendEvent('device_revoked', {
-                type: 'device_revoked',
-                seq: event.seq,
-                server_now: serverNow,
-                data: { dispositivo_id: event.dispositivo_id },
-              });
-              if (shouldCloseOnDeviceRevoked(actor, event)) {
-                handle.close();
-              }
+            if (
+              await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
+            ) {
               return;
             }
 
@@ -525,32 +541,14 @@ export async function registerStreamsRoutes(
 
       void (async () => {
         try {
-          if (event.tipo === 'device_revoked' && event.dispositivo_id) {
-            if (
-              actor.kind === 'device' &&
-              event.dispositivo_id !== actor.device.dispositivoId
-            ) {
-              return;
-            }
-            const serverNow = await fetchServerNow(dbRuntime.sql);
-            handle.sendEvent('device_revoked', {
-              type: 'device_revoked',
-              seq: event.seq,
-              server_now: serverNow,
-              data: { dispositivo_id: event.dispositivo_id },
-            });
-            if (shouldCloseOnDeviceRevoked(actor, event)) {
-              handle.close();
-            }
+          if (
+            await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
+          ) {
             return;
           }
 
           await dbRuntime.withTenantTransaction(actor.organizacaoId, async (tx) => {
-            const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
-              tx,
-              unidadeId,
-            );
-            const ctx = await loadUnitOperationalContext(tx, unidadeId, expediente);
+            const serverNow = await fetchServerNow(tx);
 
             if (
               (event.tipo === 'chamada' || event.tipo === 'rechamada') &&
@@ -560,9 +558,10 @@ export async function registerStreamsRoutes(
               if (!callRow || !matchesTvScope(scopeFilter, callRow.etapa_id, callRow.destino_id)) {
                 return;
               }
+              const unidade = mapUnidadeRow(await loadUnidadeRow(tx, unidadeId));
               const tvItem = formatTvChamadaItem(
                 callRow,
-                ctx.unidade.modo_privacidade_lgpd,
+                unidade.modo_privacidade_lgpd,
               );
               const eventName =
                 event.tipo === 'chamada' ? 'call_announced' : 'call_recalled';
@@ -573,11 +572,7 @@ export async function registerStreamsRoutes(
                 data: tvItem,
               });
             } else if (
-              (event.tipo === 'pulo' ||
-                event.tipo === 'conclusao' ||
-                event.tipo === 'expiracao' ||
-                event.tipo === 'devolucao_pausa' ||
-                event.tipo === 'encerramento_automatico') &&
+              TV_TERMINATED_EVENT_TYPES.has(event.tipo) &&
               event.passagem_id
             ) {
               const p = await loadPassagemDtoById(tx, event.passagem_id);
@@ -590,17 +585,21 @@ export async function registerStreamsRoutes(
                 server_now: serverNow,
                 data: { passagem_id: p.id, estado: p.estado },
               });
-            } else if (event.tipo === 'unit_config_updated') {
+            } else if (
+              event.tipo === 'unit_config_updated' ||
+              event.tipo === 'expediente_status_changed'
+            ) {
+              const unidade = mapUnidadeRow(await loadUnidadeRow(tx, unidadeId));
               handle.sendEvent('unit_config_updated', {
                 type: 'unit_config_updated',
                 seq: event.seq,
                 server_now: serverNow,
                 data: {
-                  midia_tv: ctx.unidade.midia_tv,
-                  video_propaganda_url: ctx.unidade.video_propaganda_url,
-                  voz_sintetizada: ctx.unidade.voz_sintetizada,
-                  modo_privacidade_lgpd: ctx.unidade.modo_privacidade_lgpd,
-                  recepcao_aberta: ctx.unidade.recepcao_aberta,
+                  midia_tv: unidade.midia_tv,
+                  video_propaganda_url: unidade.video_propaganda_url,
+                  voz_sintetizada: unidade.voz_sintetizada,
+                  modo_privacidade_lgpd: unidade.modo_privacidade_lgpd,
+                  recepcao_aberta: unidade.recepcao_aberta,
                 },
               });
             }
@@ -673,23 +672,9 @@ export async function registerStreamsRoutes(
 
         void (async () => {
           try {
-            if (event.tipo === 'device_revoked' && event.dispositivo_id) {
-              if (
-                actor.kind === 'device' &&
-                event.dispositivo_id !== actor.device.dispositivoId
-              ) {
-                return;
-              }
-              const serverNow = await fetchServerNow(dbRuntime.sql);
-              handle.sendEvent('device_revoked', {
-                type: 'device_revoked',
-                seq: event.seq,
-                server_now: serverNow,
-                data: { dispositivo_id: event.dispositivo_id },
-              });
-              if (shouldCloseOnDeviceRevoked(actor, event)) {
-                handle.close();
-              }
+            if (
+              await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
+            ) {
               return;
             }
 
@@ -697,7 +682,7 @@ export async function registerStreamsRoutes(
               const serverNow = await fetchServerNow(tx);
 
               if (
-                (event.tipo === 'emissao' || event.tipo === 'encaminhamento') &&
+                PASSAGEM_CREATED_EVENT_TYPES.has(event.tipo) &&
                 event.passagem_id
               ) {
                 const passagem = await loadPassagemDtoById(tx, event.passagem_id);
@@ -713,16 +698,7 @@ export async function registerStreamsRoutes(
               }
 
               if (
-                (event.tipo === 'chamada' ||
-                  event.tipo === 'rechamada' ||
-                  event.tipo === 'pulo' ||
-                  event.tipo === 'reinsercao' ||
-                  event.tipo === 'reencaminhamento' ||
-                  event.tipo === 'conclusao' ||
-                  event.tipo === 'expiracao' ||
-                  event.tipo === 'devolucao_pausa' ||
-                  event.tipo === 'troca_atendente' ||
-                  event.tipo === 'encerramento_automatico') &&
+                PASSAGEM_TRANSITION_EVENT_TYPES.has(event.tipo) &&
                 event.passagem_id
               ) {
                 const passagem = await loadPassagemDtoById(tx, event.passagem_id);
@@ -883,44 +859,21 @@ export async function registerStreamsRoutes(
 
       void (async () => {
         try {
-          if (event.tipo === 'device_revoked' && event.dispositivo_id) {
-            if (
-              actor.kind === 'device' &&
-              event.dispositivo_id !== actor.device.dispositivoId
-            ) {
-              return;
-            }
-            const serverNow = await fetchServerNow(dbRuntime.sql);
-            handle.sendEvent('device_revoked', {
-              type: 'device_revoked',
-              seq: event.seq,
-              server_now: serverNow,
-              data: { dispositivo_id: event.dispositivo_id },
-            });
-            if (shouldCloseOnDeviceRevoked(actor, event)) {
-              handle.close();
-            }
+          if (
+            await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
+          ) {
             return;
           }
 
           await dbRuntime.withTenantTransaction(actor.organizacaoId, async (tx) => {
-            const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
-              tx,
-              unidadeId,
-            );
-            const ctx = await loadUnitOperationalContext(tx, unidadeId, expediente);
-            const dispositivosStatus = await fetchDispositivosStatus(
-              tx,
-              unidadeId,
-              context,
-            );
-            const metricsData = computeNocMetricsAndAlerts({
-              ctx,
-              dispositivosStatus,
-              serverNow,
-            });
+            const serverNow = await fetchServerNow(tx);
 
             if (event.tipo === 'device_status_changed' && event.dispositivo_id) {
+              const dispositivosStatus = await fetchDispositivosStatus(
+                tx,
+                unidadeId,
+                context,
+              );
               const statusItem = dispositivosStatus.find(
                 (d) => d.dispositivo_id === event.dispositivo_id,
               );
@@ -955,6 +908,32 @@ export async function registerStreamsRoutes(
               return;
             }
 
+            const { expediente } = await getCurrentExpedienteReadOnly(tx, unidadeId);
+            const ctx = await loadUnitOperationalContext(tx, unidadeId, expediente);
+
+            if (event.tipo === 'fila_updated') {
+              for (const fila of ctx.filas) {
+                handle.sendEvent('fila_updated', {
+                  type: 'fila_updated',
+                  seq: event.seq,
+                  server_now: serverNow,
+                  data: { fila },
+                });
+              }
+              return;
+            }
+
+            const dispositivosStatus = await fetchDispositivosStatus(
+              tx,
+              unidadeId,
+              context,
+            );
+            const metricsData = computeNocMetricsAndAlerts({
+              ctx,
+              dispositivosStatus,
+              serverNow,
+            });
+
             if (event.tipo === 'mesa_updated' && event.mesa_id) {
               const mesa = await loadMesaWithFilas(tx, unidadeId, event.mesa_id);
               handle.sendEvent('mesa_updated', {
@@ -975,20 +954,8 @@ export async function registerStreamsRoutes(
               return;
             }
 
-            if (event.tipo === 'fila_updated') {
-              for (const fila of ctx.filas) {
-                handle.sendEvent('fila_updated', {
-                  type: 'fila_updated',
-                  seq: event.seq,
-                  server_now: serverNow,
-                  data: { fila },
-                });
-              }
-              return;
-            }
-
             if (
-              (event.tipo === 'emissao' || event.tipo === 'encaminhamento') &&
+              PASSAGEM_CREATED_EVENT_TYPES.has(event.tipo) &&
               event.passagem_id
             ) {
               const passagem = await loadPassagemDtoById(tx, event.passagem_id);
@@ -1013,16 +980,7 @@ export async function registerStreamsRoutes(
             }
 
             if (
-              (event.tipo === 'chamada' ||
-                event.tipo === 'rechamada' ||
-                event.tipo === 'pulo' ||
-                event.tipo === 'reinsercao' ||
-                event.tipo === 'reencaminhamento' ||
-                event.tipo === 'conclusao' ||
-                event.tipo === 'expiracao' ||
-                event.tipo === 'devolucao_pausa' ||
-                event.tipo === 'troca_atendente' ||
-                event.tipo === 'encerramento_automatico') &&
+              PASSAGEM_TRANSITION_EVENT_TYPES.has(event.tipo) &&
               event.passagem_id
             ) {
               const passagem = await loadPassagemDtoById(tx, event.passagem_id);

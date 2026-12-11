@@ -283,7 +283,7 @@ describe('Issue 04: Suíte Adversarial (ataque.test.ts) — RLS NOBYPASSRLS, IDO
       })
     ).json().data.access_token;
 
-    // Create attendant & devices & ticket in Unit A1
+    // Create attendant & devices & Senha in Unit A1
     const atA1Res = await app.inject({
       method: 'POST',
       url: `/api/v1/unidades/${unitA1Id}/atendentes`,
@@ -475,7 +475,7 @@ describe('Issue 04: Suíte Adversarial (ataque.test.ts) — RLS NOBYPASSRLS, IDO
       { url: `${baseUrl}/api/v1/unidades/${unitA2Id}/stream/station`, headers: { 'x-device-secret': stationA1.secret }, expected: [403] },
       { url: `${baseUrl}/api/v1/unidades/${unitA2Id}/stream/noc`, headers: { 'x-device-secret': nocA1.secret }, expected: [403] },
       { url: `${baseUrl}/api/v1/unidades/${unitA2Id}/stream/noc`, headers: { authorization: `Bearer ${unitAdminA1Token}` }, expected: [403] },
-      // Public ticket SSE with forged token -> 410 TOKEN_EXPIRED
+      // Public Senha SSE with forged token -> 410 TOKEN_EXPIRED
       { url: `${baseUrl}/api/v1/publico/stream/ticket/forged-token-that-does-not-exist-1234`, headers: {}, expected: [410] },
     ];
     for (const check of sseCrossChecks) {
@@ -552,10 +552,10 @@ describe('Issue 04: Suíte Adversarial (ataque.test.ts) — RLS NOBYPASSRLS, IDO
       // Totem cannot call next, toggle reception, read NOC, or stream TV/Station/NOC
       { method: 'POST' as const, url: `/api/v1/unidades/${unitA1Id}/mesas/${mesaA1Id}/chamar-proximo`, secret: totemA1.secret, headers: { 'idempotency-key': 'dev-esc-1' }, payload: {} },
       { method: 'PATCH' as const, url: `/api/v1/unidades/${unitA1Id}/recepcao`, secret: totemA1.secret, payload: { recepcao_aberta: false } },
-      // TV cannot emit tickets, call next, or mutate anything
+      // TV cannot emit Senhas, call next, or mutate anything
       { method: 'POST' as const, url: `/api/v1/unidades/${unitA1Id}/senhas`, secret: tvA1.secret, headers: { 'idempotency-key': 'dev-esc-2' }, payload: { fila_id: filaA1Id } },
       { method: 'POST' as const, url: `/api/v1/unidades/${unitA1Id}/mesas/${mesaA1Id}/chamar-proximo`, secret: tvA1.secret, headers: { 'idempotency-key': 'dev-esc-3' }, payload: {} },
-      // Station cannot emit tickets or run Admin routes
+      // Station cannot emit Senhas or run Admin routes
       { method: 'POST' as const, url: `/api/v1/unidades/${unitA1Id}/senhas`, secret: stationA1.secret, headers: { 'idempotency-key': 'dev-esc-4' }, payload: { fila_id: filaA1Id } },
       { method: 'PATCH' as const, url: `/api/v1/unidades/${unitA1Id}/recepcao`, secret: stationA1.secret, payload: { recepcao_aberta: false } },
       { method: 'GET' as const, url: `/api/v1/unidades/${unitA1Id}/auditoria/export.csv?de=2025-01-01&ate=2025-01-02`, secret: stationA1.secret },

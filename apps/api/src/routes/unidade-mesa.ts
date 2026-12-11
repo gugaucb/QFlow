@@ -20,7 +20,6 @@ import {
   obterEscopoSwrr,
   pularPassagem,
   reencaminharPassagem,
-  type Passagem,
   type UnidadeOperacionalState,
 } from '@qflow/domain';
 import {
@@ -41,7 +40,9 @@ import {
 } from '../http/error-envelope.js';
 import { ENTRAR_PIN_RATE_LIMIT } from '../plugins/rate-limit.js';
 import {
+  assertUnitAccess,
   assertUnitActorAccess,
+  authenticateHuman,
   authenticateUnitActor,
 } from '../security/auth-guard.js';
 import { verifyPassword } from '../security/password.js';
@@ -56,11 +57,14 @@ import {
   extractIdempotencyKey,
 } from '../services/idempotency.js';
 import {
+  concluirPassagemInDb,
+  emitInsertedEventosNotify,
   emitQflowNotify,
   insertEventosSenha,
   loadMesaWithFilas,
   loadPassagemDtoById,
   loadUnitOperationalContext,
+  persistForwardedPassagem,
 } from '../services/unidade-state.js';
 
 interface AtendentePinRow extends AtendenteDbRow {
@@ -103,6 +107,110 @@ async function lockPassagemForUnit(
     throw new ApiHttpError(404, 'NOT_FOUND', 'Passagem não encontrada nesta Unidade');
   }
   return row;
+}
+
+async function seatAttendantOnMesa(
+  tx: postgres.Sql,
+  params: {
+    readonly organizacaoId: string;
+    readonly unidadeId: string;
+    readonly mesaRow: MesaDbRow;
+    readonly atendenteRow: AtendenteDbRow;
+    readonly confirmarAssumir: boolean;
+    readonly atorUsuarioId: string | null;
+    readonly serverNow: string;
+  },
+): Promise<
+  | { readonly kind: 'occupied'; readonly atendenteAtualId: string }
+  | { readonly kind: 'seated' }
+> {
+  const {
+    organizacaoId,
+    unidadeId,
+    mesaRow,
+    atendenteRow,
+    confirmarAssumir,
+    atorUsuarioId,
+    serverNow,
+  } = params;
+
+  if (
+    mesaRow.status !== 'fechada' &&
+    mesaRow.atendente_atual_id !== null &&
+    mesaRow.atendente_atual_id !== atendenteRow.id &&
+    !confirmarAssumir
+  ) {
+    await tx`
+      UPDATE mesas
+      SET pin_tentativas_falhas = 0, pin_bloqueada_ate = NULL
+      WHERE id = ${mesaRow.id}
+    `;
+    return {
+      kind: 'occupied',
+      atendenteAtualId: mesaRow.atendente_atual_id,
+    };
+  }
+
+  const activePassagemRows = await tx<{
+    id: string;
+    senha_id: string;
+    expediente_id: string;
+    atendente_id: string | null;
+  }[]>`
+    SELECT id, senha_id, expediente_id, atendente_id
+    FROM passagens
+    WHERE mesa_id = ${mesaRow.id} AND estado = 'em_atendimento'
+    FOR UPDATE
+  `;
+  const activePassagem = activePassagemRows[0];
+  if (activePassagem && activePassagem.atendente_id !== atendenteRow.id) {
+    await tx`
+      UPDATE passagens
+      SET atendente_id = ${atendenteRow.id}
+      WHERE id = ${activePassagem.id}
+    `;
+    await insertEventosSenha(tx, {
+      organizacaoId,
+      unidadeId,
+      expedienteId: activePassagem.expediente_id,
+      atorUsuarioId,
+      eventos: [
+        {
+          tipo: 'troca_atendente',
+          senha_id: activePassagem.senha_id,
+          passagem_id: activePassagem.id,
+          mesa_id: mesaRow.id,
+          atendente_id: atendenteRow.id,
+          criado_em: serverNow,
+          payload: {
+            atendente_anterior_id: mesaRow.atendente_atual_id,
+            novo_atendente_id: atendenteRow.id,
+          },
+        },
+      ],
+    });
+  }
+
+  await tx`
+    UPDATE mesas
+    SET
+      status = 'aberta',
+      atendente_atual_id = ${atendenteRow.id},
+      pin_tentativas_falhas = 0,
+      pin_bloqueada_ate = NULL,
+      atualizado_em = ${serverNow}::timestamptz
+    WHERE id = ${mesaRow.id}
+  `;
+
+  await emitQflowNotify(tx, {
+    organizacao_id: organizacaoId,
+    unidade_id: unidadeId,
+    tipo: 'mesa_updated',
+    mesa_id: mesaRow.id,
+    criado_em: serverNow,
+  });
+
+  return { kind: 'seated' };
 }
 
 /**
@@ -250,82 +358,22 @@ export async function registerUnidadeMesaRoutes(
             `;
           }
 
-          if (
-            mesaRow.status !== 'fechada' &&
-            mesaRow.atendente_atual_id !== null &&
-            mesaRow.atendente_atual_id !== matchedRow.id &&
-            !input.confirmar_assumir
-          ) {
-            await tx`
-              UPDATE mesas
-              SET pin_tentativas_falhas = 0, pin_bloqueada_ate = NULL
-              WHERE id = ${mesaId}
-            `;
+          const seatOutcome = await seatAttendantOnMesa(tx, {
+            organizacaoId: actor.organizacaoId,
+            unidadeId,
+            mesaRow,
+            atendenteRow: matchedRow,
+            confirmarAssumir: input.confirmar_assumir,
+            atorUsuarioId: actor.kind === 'human' ? actor.human.usuarioId : null,
+            serverNow,
+          });
+          if (seatOutcome.kind === 'occupied') {
             return {
               kind: 'occupied' as const,
-              atendenteAtualId: mesaRow.atendente_atual_id,
+              atendenteAtualId: seatOutcome.atendenteAtualId,
               serverNow,
             };
           }
-
-          const activePassagemRows = await tx<{
-            id: string;
-            senha_id: string;
-            expediente_id: string;
-            atendente_id: string | null;
-          }[]>`
-            SELECT id, senha_id, expediente_id, atendente_id
-            FROM passagens
-            WHERE mesa_id = ${mesaId} AND estado = 'em_atendimento'
-            FOR UPDATE
-          `;
-          const activePassagem = activePassagemRows[0];
-          if (activePassagem && activePassagem.atendente_id !== matchedRow.id) {
-            await tx`
-              UPDATE passagens
-              SET atendente_id = ${matchedRow.id}
-              WHERE id = ${activePassagem.id}
-            `;
-            await insertEventosSenha(tx, {
-              organizacaoId: actor.organizacaoId,
-              unidadeId,
-              expedienteId: activePassagem.expediente_id,
-              atorUsuarioId: actor.kind === 'human' ? actor.human.usuarioId : null,
-              eventos: [
-                {
-                  tipo: 'troca_atendente',
-                  senha_id: activePassagem.senha_id,
-                  passagem_id: activePassagem.id,
-                  mesa_id: mesaId,
-                  atendente_id: matchedRow.id,
-                  criado_em: serverNow,
-                  payload: {
-                    atendente_anterior_id: mesaRow.atendente_atual_id,
-                    novo_atendente_id: matchedRow.id,
-                  },
-                },
-              ],
-            });
-          }
-
-          await tx`
-            UPDATE mesas
-            SET
-              status = 'aberta',
-              atendente_atual_id = ${matchedRow.id},
-              pin_tentativas_falhas = 0,
-              pin_bloqueada_ate = NULL,
-              atualizado_em = ${serverNow}::timestamptz
-            WHERE id = ${mesaId}
-          `;
-
-          await emitQflowNotify(tx, {
-            organizacao_id: actor.organizacaoId,
-            unidade_id: unidadeId,
-            tipo: 'mesa_updated',
-            mesa_id: mesaId,
-            criado_em: serverNow,
-          });
 
           const mesaDto = await loadMesaWithFilas(tx, unidadeId, mesaId);
           return {
@@ -350,6 +398,112 @@ export async function registerUnidadeMesaRoutes(
           tentativas_restantes: outcome.remainingAttempts,
         });
       }
+      if (outcome.kind === 'occupied') {
+        throw new ApiHttpError(
+          409,
+          'MESA_OCCUPIED_CONFIRM_REQUIRED',
+          'Mesa ocupada por outro Atendente. Confirme para assumir o posto.',
+          { atendente_atual_id: outcome.atendenteAtualId },
+        );
+      }
+
+      return reply.code(200).send(
+        createSuccessEnvelope(
+          { mesa: outcome.mesa, atendente: outcome.atendente },
+          outcome.serverNow,
+        ),
+      );
+    },
+  );
+
+  // 1b. POST /mesas/:mesa_id/entrar (Conta Individual without PIN)
+  app.post(
+    '/api/v1/unidades/:unidade_id/mesas/:mesa_id/entrar',
+    async (request, reply) => {
+      const { unidade_id: unidadeId, mesa_id: mesaId } = request.params as {
+        unidade_id: string;
+        mesa_id: string;
+      };
+      uuidSchema.parse(unidadeId);
+      uuidSchema.parse(mesaId);
+
+      const human = await authenticateHuman(request, context, {
+        allowedRoles: ['org_admin', 'unit_admin', 'attendant'],
+      });
+      if (!human.organizacaoId) {
+        throw new ApiHttpError(
+          403,
+          'FORBIDDEN',
+          'Operação exige contexto de Organização',
+        );
+      }
+
+      const rawBody =
+        typeof request.body === 'object' && request.body !== null
+          ? (request.body as { confirmar_assumir?: unknown })
+          : {};
+      const confirmarAssumir = rawBody.confirmar_assumir === true;
+      const organizacaoId = human.organizacaoId;
+
+      const outcome = await dbRuntime.withTenantTransaction(
+        organizacaoId,
+        async (tx) => {
+          await assertUnitAccess(human, unidadeId, tx);
+          const mesaRow = await lockMesaForUnit(tx, unidadeId, mesaId);
+          if (!mesaRow.ativo) {
+            throw new ApiHttpError(
+              400,
+              'VALIDATION_ERROR',
+              `Mesa ${mesaRow.nome} está inativa`,
+            );
+          }
+
+          const atendenteRows = await tx<AtendenteDbRow[]>`
+            SELECT id, organizacao_id, unidade_id, usuario_id, nome, modo_autenticacao, ativo, criado_em, atualizado_em
+            FROM atendentes
+            WHERE unidade_id = ${unidadeId}
+              AND usuario_id = ${human.usuarioId}
+              AND modo_autenticacao = 'conta_individual'
+              AND ativo = true
+            LIMIT 1
+          `;
+          const atendenteRow = atendenteRows[0];
+          if (!atendenteRow) {
+            throw new ApiHttpError(
+              403,
+              'FORBIDDEN',
+              'Usuário não possui vínculo de Conta Individual ativo nesta Unidade',
+            );
+          }
+
+          const serverNow = await fetchServerNow(tx);
+          const seatOutcome = await seatAttendantOnMesa(tx, {
+            organizacaoId,
+            unidadeId,
+            mesaRow,
+            atendenteRow,
+            confirmarAssumir,
+            atorUsuarioId: human.usuarioId,
+            serverNow,
+          });
+          if (seatOutcome.kind === 'occupied') {
+            return {
+              kind: 'occupied' as const,
+              atendenteAtualId: seatOutcome.atendenteAtualId,
+              serverNow,
+            };
+          }
+
+          const mesaDto = await loadMesaWithFilas(tx, unidadeId, mesaId);
+          return {
+            kind: 'ok' as const,
+            mesa: mesaDto,
+            atendente: mapAtendenteRow(atendenteRow),
+            serverNow,
+          };
+        },
+      );
+
       if (outcome.kind === 'occupied') {
         throw new ApiHttpError(
           409,
@@ -544,18 +698,11 @@ export async function registerUnidadeMesaRoutes(
 
             if (called.passagem_concluida_implicitamente) {
               const c = called.passagem_concluida_implicitamente;
-              await tx`
-                UPDATE passagens
-                SET
-                  estado = 'concluida',
-                  finalizada_em = ${serverNow}::timestamptz
-                WHERE id = ${c.id}
-              `;
-              await tx`
-                UPDATE senhas
-                SET token_expira_em = ${serverNow}::timestamptz + interval '2 hours'
-                WHERE id = ${c.senha_id}
-              `;
+              await concluirPassagemInDb(tx, {
+                passagemId: c.id,
+                senhaId: c.senha_id,
+                serverNow,
+              });
             }
 
             const p = called.passagem;
@@ -598,18 +745,11 @@ export async function registerUnidadeMesaRoutes(
               eventos: called.eventos,
             });
 
-            for (const ev of insertedEventos) {
-              await emitQflowNotify(tx, {
-                seq: ev.seq,
-                organizacao_id: actor.organizacaoId,
-                unidade_id: unidadeId,
-                tipo: ev.tipo,
-                senha_id: ev.senha_id,
-                passagem_id: ev.passagem_id,
-                mesa_id: ev.mesa_id,
-                criado_em: ev.criado_em,
-              });
-            }
+            await emitInsertedEventosNotify(tx, {
+              organizacaoId: actor.organizacaoId,
+              unidadeId,
+              eventos: insertedEventos,
+            });
 
             const passagemDto = (await loadPassagemDtoById(tx, p.id))!;
             const concluidaDto = called.passagem_concluida_implicitamente
@@ -794,16 +934,11 @@ export async function registerUnidadeMesaRoutes(
 
           if (called.passagem_concluida_implicitamente) {
             const c = called.passagem_concluida_implicitamente;
-            await tx`
-              UPDATE passagens
-              SET estado = 'concluida', finalizada_em = ${serverNow}::timestamptz
-              WHERE id = ${c.id}
-            `;
-            await tx`
-              UPDATE senhas
-              SET token_expira_em = ${serverNow}::timestamptz + interval '2 hours'
-              WHERE id = ${c.senha_id}
-            `;
+            await concluirPassagemInDb(tx, {
+              passagemId: c.id,
+              senhaId: c.senha_id,
+              serverNow,
+            });
           }
 
           const p = called.passagem;
@@ -830,18 +965,11 @@ export async function registerUnidadeMesaRoutes(
             eventos: called.eventos,
           });
 
-          for (const ev of insertedEventos) {
-            await emitQflowNotify(tx, {
-              seq: ev.seq,
-              organizacao_id: actor.organizacaoId,
-              unidade_id: unidadeId,
-              tipo: ev.tipo,
-              senha_id: ev.senha_id,
-              passagem_id: ev.passagem_id,
-              mesa_id: ev.mesa_id,
-              criado_em: ev.criado_em,
-            });
-          }
+          await emitInsertedEventosNotify(tx, {
+            organizacaoId: actor.organizacaoId,
+            unidadeId,
+            eventos: insertedEventos,
+          });
 
           const passagemDto = (await loadPassagemDtoById(tx, p.id))!;
           const concluidaDto = called.passagem_concluida_implicitamente
@@ -1089,16 +1217,11 @@ export async function registerUnidadeMesaRoutes(
             server_now: serverNow,
           });
 
-          await tx`
-            UPDATE passagens
-            SET estado = 'concluida', finalizada_em = ${serverNow}::timestamptz
-            WHERE id = ${res.passagem.id}
-          `;
-          await tx`
-            UPDATE senhas
-            SET token_expira_em = ${serverNow}::timestamptz + interval '2 hours'
-            WHERE id = ${res.passagem.senha_id}
-          `;
+          await concluirPassagemInDb(tx, {
+            passagemId: res.passagem.id,
+            senhaId: res.passagem.senha_id,
+            serverNow,
+          });
 
           const insertedEventos = await insertEventosSenha(tx, {
             organizacaoId: actor.organizacaoId,
@@ -1201,18 +1324,11 @@ export async function registerUnidadeMesaRoutes(
             eventos: res.eventos,
           });
 
-          for (const ev of insertedEventos) {
-            await emitQflowNotify(tx, {
-              seq: ev.seq,
-              organizacao_id: actor.organizacaoId,
-              unidade_id: unidadeId,
-              tipo: ev.tipo,
-              senha_id: ev.senha_id,
-              passagem_id: ev.passagem_id,
-              mesa_id: ev.mesa_id,
-              criado_em: ev.criado_em,
-            });
-          }
+          await emitInsertedEventosNotify(tx, {
+            organizacaoId: actor.organizacaoId,
+            unidadeId,
+            eventos: insertedEventos,
+          });
 
           const concluidaDto = (await loadPassagemDtoById(
             tx,
@@ -1442,55 +1558,4 @@ export async function registerUnidadeMesaRoutes(
         .send(createSuccessEnvelope({ mesa: result.mesa }, result.serverNow));
     },
   );
-}
-
-/** Shared DB helper for persisting conclusion + next Passagem on encaminhar / forcar-pausa. */
-export async function persistForwardedPassagem(
-  tx: postgres.Sql,
-  params: {
-    readonly organizacaoId: string;
-    readonly unidadeId: string;
-    readonly expedienteId: string;
-    readonly concluida: Passagem;
-    readonly novaPassagem: Passagem;
-    readonly serverNow: string;
-  },
-): Promise<void> {
-  const { organizacaoId, unidadeId, expedienteId, concluida, novaPassagem, serverNow } =
-    params;
-
-  await tx`
-    UPDATE passagens
-    SET estado = 'concluida', finalizada_em = ${serverNow}::timestamptz
-    WHERE id = ${concluida.id}
-  `;
-
-  await tx`
-    INSERT INTO passagens (
-      id, organizacao_id, unidade_id, expediente_id, senha_id,
-      fila_id, etapa_id, destino_id, ordem, estado, entrada_em
-    )
-    VALUES (
-      ${novaPassagem.id},
-      ${organizacaoId},
-      ${unidadeId},
-      ${expedienteId},
-      ${novaPassagem.senha_id},
-      ${novaPassagem.fila_id},
-      ${novaPassagem.etapa_id},
-      ${novaPassagem.destino_id},
-      ${novaPassagem.ordem},
-      'esperando',
-      ${novaPassagem.entrada_em}::timestamptz
-    )
-  `;
-
-  await tx`
-    UPDATE senhas
-    SET token_expira_em = GREATEST(
-      COALESCE(token_expira_em, ${serverNow}::timestamptz),
-      ${serverNow}::timestamptz + interval '24 hours'
-    )
-    WHERE id = ${novaPassagem.senha_id}
-  `;
 }

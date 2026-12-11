@@ -38,7 +38,7 @@ import {
 } from '../services/unidade-state.js';
 
 /**
- * Registers Totem ticket-issuance routes under /api/v1/unidades/:unidade_id/*.
+ * Registers Totem Senha-issuance routes under /api/v1/unidades/:unidade_id/*.
  */
 export async function registerUnidadeTotemRoutes(
   app: FastifyInstance,

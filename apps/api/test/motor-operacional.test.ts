@@ -313,7 +313,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
       method: 'POST',
       url: '/api/v1/platform/organizacoes',
       headers: { authorization: `Bearer ${superToken}` },
-      payload: { nome: 'Clínica Motor', slug: 'clinica-motor' },
+      payload: { nome: 'Organização Motor', slug: 'organizacao-motor' },
     });
     orgId = orgRes.json().data.organizacao.id;
 
@@ -468,7 +468,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
     });
     expect(missingIdem.statusCode).toBe(400);
 
-    // Emit ticket with Idempotency-Key + replay + conflict
+    // Emit Senha with Idempotency-Key + replay + conflict
     const emitRes = await app.inject({
       method: 'POST',
       url: `/api/v1/unidades/${unidadeId}/senhas`,
@@ -774,7 +774,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
   });
 
   it('3. Concurrent Promise.all chamarProximo (FOR UPDATE SKIP LOCKED), SLA urgency bucket & frozen SLA', async () => {
-    // Emit 4 more tickets (mix of E, P, G)
+    // Emit 4 more Senhas (mix of E, P, G)
     const emits = [filaEId, filaPId, filaGId, filaPId];
     for (let i = 0; i < emits.length; i++) {
       const res = await app.inject({
@@ -1118,7 +1118,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
       payload: { modo_privacidade_lgpd: true },
     });
 
-    // Issue a fresh ticket to track on /stream/ticket/:token
+    // Issue a fresh Senha to track on /stream/ticket/:token
     const emitTicketRes = await app.inject({
       method: 'POST',
       url: `/api/v1/unidades/${unidadeId}/senhas`,
@@ -1197,7 +1197,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
       const tkEv = await ticketSse.waitForEvent((e) => e.event === 'ticket_updated');
       expect((tkEv.data as { data: { estado: string } }).data.estado).toBe('em_atendimento');
 
-      // Totem MUST NOT have received ticket/call events, ONLY config updates when triggered
+      // Totem MUST NOT have received Senha/call events, ONLY config updates when triggered
       expect(
         totemSse.getAllEvents().some((e) => e.event === 'call_announced' || e.event === 'passagem_created'),
       ).toBe(false);
@@ -1231,7 +1231,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
       );
       expect((devStatusEv.data as { data: { online: boolean } }).data.online).toBe(false);
 
-      // End Expediente immediately -> Ticket SSE emits token_expired ('expediente_encerrado')
+      // End Expediente immediately -> Ticket SSE emits token_expired ('expediente_encerrado') & TV receives unit_config_updated (recepcao_aberta: false)
       const endExpRes = await app.inject({
         method: 'POST',
         url: `/api/v1/unidades/${unidadeId}/expediente/encerrar`,
@@ -1242,6 +1242,26 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
         payload: { modo: 'imediato' },
       });
       expect(endExpRes.statusCode).toBe(200);
+
+      const tvClosedEv = await tvSse.waitForEvent(
+        (e) =>
+          e.event === 'unit_config_updated' &&
+          (e.data as { data: { recepcao_aberta: boolean } }).data.recepcao_aberta === false,
+      );
+      expect((tvClosedEv.data as { data: { recepcao_aberta: boolean } }).data.recepcao_aberta).toBe(false);
+
+      // Re-closing an already encerrado Expediente with modo='drenar' is rejected (409 PASSAGEM_INVALID_STATE)
+      const reopenErr = await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${unidadeId}/expediente/encerrar`,
+        headers: {
+          authorization: `Bearer ${orgAdminToken}`,
+          'idempotency-key': 'end-exp-reopen-blocked',
+        },
+        payload: { modo: 'drenar' },
+      });
+      expect(reopenErr.statusCode).toBe(409);
+      expect(reopenErr.json().error.code).toBe('PASSAGEM_INVALID_STATE');
 
       const tkExpiredEv = await ticketSse.waitForEvent((e) => e.event === 'token_expired');
       expect((tkExpiredEv.data as { data: { motivo: string } }).data.motivo).toBe(
@@ -1461,5 +1481,51 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
     expect(reapplyOk.statusCode).toBe(200);
     expect(reapplyOk.json().data.unidade.template_nicho).toBe('direto');
     expect(reapplyOk.json().data.unidade.modo_multi_etapa).toBe(false);
+
+    // Conta Individual attendant opens Mesa without PIN via POST /mesas/:mesa_id/entrar
+    const diretoMesaId = reapplyOk.json().data.mesas[0].id as string;
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/organizacao/usuarios',
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+      payload: {
+        nome: 'Dra. Marina Conta',
+        email: 'marina@motor.local',
+        senha: 'MarinaConta#2026!',
+        papel: 'attendant',
+        unidade_ids: [unidadeId],
+      },
+    });
+    const marinaLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'marina@motor.local', senha: 'MarinaConta#2026!' },
+    });
+    const marinaToken = marinaLogin.json().data.access_token as string;
+    const marinaUserId = marinaLogin.json().data.usuario.id as string;
+
+    const createContaAtendente = await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${unidadeId}/atendentes`,
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+      payload: {
+        nome: 'Dra. Marina Conta',
+        modo_autenticacao: 'conta_individual',
+        usuario_id: marinaUserId,
+      },
+    });
+    expect(createContaAtendente.statusCode).toBe(201);
+
+    const entrarContaRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${unidadeId}/mesas/${diretoMesaId}/entrar`,
+      headers: { authorization: `Bearer ${marinaToken}` },
+      payload: {},
+    });
+    expect(entrarContaRes.statusCode).toBe(200);
+    expect(entrarContaRes.json().data.mesa.status).toBe('aberta');
+    expect(entrarContaRes.json().data.atendente.modo_autenticacao).toBe(
+      'conta_individual',
+    );
   });
 });
