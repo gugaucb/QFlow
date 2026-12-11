@@ -4,6 +4,32 @@ import type {
   ApiErrorEnvelope,
   ApiSuccessEnvelope,
 } from '@qflow/contracts';
+import type { QFlowErrorCode } from '@qflow/domain';
+
+export function mapDomainErrorStatus(code: QFlowErrorCode): number {
+  switch (code) {
+    case 'NOT_FOUND':
+      return 404;
+    case 'UNAUTHORIZED':
+      return 401;
+    case 'FORBIDDEN':
+      return 403;
+    case 'VALIDATION_ERROR':
+    case 'PIN_TRIVIAL':
+    case 'EXPORT_RANGE_EXCEEDED':
+      return 400;
+    case 'DESK_PIN_LOCKED':
+      return 423;
+    case 'TOKEN_EXPIRED':
+      return 410;
+    case 'RATE_LIMITED':
+      return 429;
+    case 'INTERNAL_ERROR':
+      return 500;
+    default:
+      return 409;
+  }
+}
 
 /** Typed HTTP error mapped directly to the canonical QFlow error envelope. */
 export class ApiHttpError extends Error {

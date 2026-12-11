@@ -1,5 +1,5 @@
-const HEARTBEAT_PERSIST_THROTTLE_MS = 60_000;
-const DEVICE_ONLINE_THRESHOLD_MS = 45_000;
+export const HEARTBEAT_PERSIST_THROTTLE_MS = 60_000;
+export const DEVICE_ONLINE_THRESHOLD_MS = 45_000;
 
 export interface TrackedHeartbeat {
   lastSeenMs: number;
@@ -65,6 +65,18 @@ export class DeviceHeartbeatTracker {
       }
     }
     return online;
+  }
+
+  isOnline(
+    dispositivoId: string,
+    nowMs: number = Date.now(),
+    thresholdMs: number = DEVICE_ONLINE_THRESHOLD_MS,
+  ): boolean {
+    const entry = this.entries.get(dispositivoId);
+    if (!entry) {
+      return false;
+    }
+    return nowMs - entry.lastSeenMs <= thresholdMs;
   }
 
   remove(dispositivoId: string): void {

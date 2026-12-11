@@ -166,7 +166,7 @@ export async function registerDispositivosRoutes(
   app: FastifyInstance,
   context: AppSecurityContext,
 ): Promise<void> {
-  const { dbRuntime, env, deviceHeartbeatTracker } = context;
+  const { dbRuntime, env, deviceHeartbeatTracker, eventBus } = context;
 
   // --- Device self-service endpoints ---
 
@@ -212,6 +212,12 @@ export async function registerDispositivosRoutes(
         };
       },
     );
+
+    await eventBus.notifyDeviceHeartbeatSeen({
+      organizacaoId: device.organizacaoId,
+      unidadeId: device.unidadeId,
+      dispositivoId: device.dispositivoId,
+    });
 
     return reply.code(200).send(
       createSuccessEnvelope(
@@ -618,6 +624,7 @@ export async function registerDispositivosRoutes(
       });
 
       deviceHeartbeatTracker.remove(dispositivoId);
+      eventBus.removeDeviceTracking(dispositivoId);
 
       return reply
         .code(200)

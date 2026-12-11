@@ -20,6 +20,7 @@ import {
   ApiHttpError,
   createErrorEnvelope,
   extractPgCode,
+  mapDomainErrorStatus,
 } from './http/error-envelope.js';
 import { startPurgeEphemeralsJob } from './jobs/purge-ephemerals.js';
 import {
@@ -27,13 +28,21 @@ import {
   type QFlowMetrics,
 } from './observability/metrics.js';
 import { registerRateLimitPlugin } from './plugins/rate-limit.js';
+import { QFlowEventBus } from './realtime/event-bus.js';
+import { registerAuditoriaRoutes } from './routes/auditoria.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDispositivosRoutes } from './routes/dispositivos.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrganizacaoRoutes } from './routes/organizacao.js';
 import { registerPareamentoRoutes } from './routes/pareamento.js';
 import { registerPlatformRoutes } from './routes/platform.js';
+import { registerPublicoRoutes } from './routes/publico.js';
+import { registerStreamsRoutes } from './routes/streams.js';
+import { registerUnidadeAdminRoutes } from './routes/unidade-admin.js';
+import { registerUnidadeMesaRoutes } from './routes/unidade-mesa.js';
+import { registerUnidadeTotemRoutes } from './routes/unidade-totem.js';
 import { DeviceHeartbeatTracker } from './services/device-heartbeat.js';
+import { startExpedienteRolloverJob } from './services/expediente-rollover.js';
 import { createCsrfPreHandler } from './security/csrf.js';
 import {
   createPinPepperConfig,
@@ -84,6 +93,7 @@ export interface AppSecurityContext {
   readonly dbRuntime: DatabaseRuntime;
   readonly metrics: QFlowMetrics;
   readonly deviceHeartbeatTracker: DeviceHeartbeatTracker;
+  readonly eventBus: QFlowEventBus;
 }
 
 export interface BuildServerOptions {
@@ -231,9 +241,12 @@ export async function buildServer(
     }
 
     if (error instanceof DomainError) {
-      metrics.httpConflictsTotal.inc({ code: error.code });
+      const status = mapDomainErrorStatus(error.code);
+      if (status === 409) {
+        metrics.httpConflictsTotal.inc({ code: error.code });
+      }
       return reply
-        .code(409)
+        .code(status)
         .send(
           createErrorEnvelope(
             request.id,
@@ -297,6 +310,12 @@ export async function buildServer(
   });
 
   const deviceHeartbeatTracker = new DeviceHeartbeatTracker();
+  const eventBus = new QFlowEventBus({
+    dbRuntime,
+    deviceHeartbeatTracker,
+    metrics,
+    logger: app.log,
+  });
 
   const context: AppSecurityContext = {
     env,
@@ -305,6 +324,7 @@ export async function buildServer(
     dbRuntime,
     metrics,
     deviceHeartbeatTracker,
+    eventBus,
   };
 
   await registerHealthRoutes(app, {
@@ -318,15 +338,25 @@ export async function buildServer(
   await registerOrganizacaoRoutes(app, context);
   await registerPareamentoRoutes(app, context);
   await registerDispositivosRoutes(app, context);
+  await registerUnidadeTotemRoutes(app, context);
+  await registerUnidadeMesaRoutes(app, context);
+  await registerUnidadeAdminRoutes(app, context);
+  await registerAuditoriaRoutes(app, context);
+  await registerPublicoRoutes(app, context);
+  await registerStreamsRoutes(app, context);
 
   if (options.registerExtraRoutes) {
     await options.registerExtraRoutes(app, context);
   }
 
   const purgeJob = startPurgeEphemeralsJob(dbRuntime, app.log);
+  const rolloverJob = startExpedienteRolloverJob(dbRuntime, app.log);
+  eventBus.startOfflineDeviceMonitor();
 
   app.addHook('onClose', async () => {
     purgeJob.stop();
+    rolloverJob.stop();
+    eventBus.close();
     await dbRuntime.close();
   });
 

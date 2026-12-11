@@ -284,3 +284,107 @@ export async function authenticateDevice(
     mesaPadraoId: row.mesa_padrao_id,
   };
 }
+
+export type AuthenticatedUnitActor =
+  | {
+      readonly kind: 'human';
+      readonly human: AuthenticatedHuman;
+      readonly organizacaoId: string;
+      readonly atorChave: string;
+    }
+  | {
+      readonly kind: 'device';
+      readonly device: AuthenticatedDevice;
+      readonly organizacaoId: string;
+      readonly atorChave: string;
+    };
+
+/**
+ * Authenticates either a human user (via Bearer JWT) or a Dispositivo Pareado
+ * (via qflow_device cookie or X-Device-Secret header) for unit-scoped endpoints,
+ * verifying allowed roles/types and preventing cross-unit device access.
+ */
+export async function authenticateUnitActor(
+  request: FastifyRequest,
+  context: AppSecurityContext,
+  unidadeId: string,
+  options: {
+    readonly allowedHumanRoles: readonly UsuarioPapel[];
+    readonly allowedDeviceTypes: readonly DispositivoTipo[];
+  },
+): Promise<AuthenticatedUnitActor> {
+  const bearer = extractBearerToken(request);
+  if (bearer) {
+    const human = await authenticateHuman(request, context, {
+      allowedRoles: options.allowedHumanRoles,
+    });
+    if (!human.organizacaoId) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Operação exige contexto de Organização',
+      );
+    }
+    return {
+      kind: 'human',
+      human,
+      organizacaoId: human.organizacaoId,
+      atorChave: `human:${human.usuarioId}`,
+    };
+  }
+
+  const rawDeviceSecret = extractRawDeviceSecret(request);
+  if (rawDeviceSecret) {
+    const device = await authenticateDevice(request, context, {
+      allowedTypes: options.allowedDeviceTypes,
+    });
+    if (device.unidadeId !== unidadeId) {
+      throw new ApiHttpError(
+        403,
+        'FORBIDDEN',
+        'Dispositivo não pertence a esta Unidade',
+      );
+    }
+    return {
+      kind: 'device',
+      device,
+      organizacaoId: device.organizacaoId,
+      atorChave: `device:${device.dispositivoId}`,
+    };
+  }
+
+  throw new ApiHttpError(
+    401,
+    'UNAUTHORIZED',
+    'Credencial de autenticação ausente ou inválida',
+  );
+}
+
+/**
+ * Verifies inside a tenant transaction that the authenticated actor (human or device)
+ * has access to the requested unit and that the unit exists for the tenant.
+ */
+export async function assertUnitActorAccess(
+  actor: AuthenticatedUnitActor,
+  unidadeId: string,
+  tx: postgres.Sql,
+): Promise<void> {
+  if (actor.kind === 'human') {
+    await assertUnitAccess(actor.human, unidadeId, tx);
+    return;
+  }
+
+  const rows = await tx<{ id: string }[]>`
+    SELECT id FROM unidades WHERE id = ${unidadeId} LIMIT 1
+  `;
+  if (!rows[0]) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Unidade não encontrada');
+  }
+  if (actor.device.unidadeId !== unidadeId) {
+    throw new ApiHttpError(
+      403,
+      'FORBIDDEN',
+      'Dispositivo não pertence a esta Unidade',
+    );
+  }
+}
