@@ -200,6 +200,7 @@ export const nocStreamSnapshotSchema = z.object({
   etapas: z.array(etapaSchema),
   destinos: z.array(destinoSchema),
   passagens_ativas: z.array(passagemSchema),
+  passagens_expediente: z.array(passagemSchema).optional(),
   kpis_expediente: kpiExpedienteSchema,
   series_horarias: z.array(serieHorariaSchema),
   dispositivos_status: z.array(dispositivoStatusSchema),

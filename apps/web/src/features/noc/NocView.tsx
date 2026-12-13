@@ -1,0 +1,363 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Lock, WifiOff } from 'lucide-react';
+import type { QueueTransport, UnidadeDto } from '@qflow/contracts';
+import {
+  ConnectionBanner,
+  QFlowLogo,
+  SegmentedControl,
+  SurfaceFrame,
+  type SegmentedOption,
+} from '../../components/ui/index.js';
+import { useConnectionStore } from '../../stores/connection-store.js';
+import { NocCharts } from './charts.js';
+import { NocFlowSvg } from './flow-svg.js';
+import {
+  applyNocEvent,
+  applyNocSnapshot,
+  buildNocFlowGraph,
+  createInitialNocState,
+  formatDurationPtBr,
+  formatPercentPtBr,
+  selectNocFilaDistribution,
+  selectNocHeaderIncidents,
+  selectNocHourlySeries,
+  selectNocScopedKpis,
+  selectNocTmaByMesa,
+  type NocEtapaScope,
+  type NocViewState,
+} from './noc-state.js';
+
+export interface NocViewProps {
+  transport: QueueTransport;
+  unidadeId: string;
+  unidades?: readonly UnidadeDto[];
+  onSelectUnidade?: (unidadeId: string) => void;
+  isReadOnlyDevice?: boolean;
+  isRoot?: boolean;
+  onDeviceRevoked?: (dispositivoId?: string) => void;
+}
+
+function formatClockHhMm(nowMs: number, timeZone?: string): string {
+  const date = new Date(nowMs);
+  if (Number.isNaN(date.getTime())) {
+    return '--:--';
+  }
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  }
+}
+
+/**
+ * Visão 3 — Modo NOC Gerencial (`/noc`).
+ * Locked to Sober Dark (`#09090b` / `#18181b`), immune to `Fonte Extra Grande`,
+ * 100% read-only operational telemetry with synchronized Etapa filtering,
+ * custom 0 KB SVG flow diagram, and 3 Recharts analytics panels.
+ */
+export function NocView({
+  transport,
+  unidadeId,
+  unidades,
+  onSelectUnidade,
+  isReadOnlyDevice = false,
+  isRoot = false,
+  onDeviceRevoked,
+}: NocViewProps) {
+  const [nocState, setNocState] = useState<NocViewState>(() =>
+    createInitialNocState(),
+  );
+  const [selectedEtapaId, setSelectedEtapaId] = useState<NocEtapaScope>('all');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const serverOffsetMs = useConnectionStore((s) => s.serverOffsetMs);
+
+  useEffect(() => {
+    setNocState(createInitialNocState());
+    setSelectedEtapaId('all');
+
+    const sub = transport.connect(
+      'noc',
+      { unidade_id: unidadeId },
+      {
+        onSnapshot: (snapshot) => {
+          setNocState((prev) => applyNocSnapshot(prev, snapshot));
+          const parsedNow = Date.parse(snapshot.server_now);
+          if (!Number.isNaN(parsedNow)) {
+            setNowMs(parsedNow);
+          }
+        },
+        onEvent: (event) => {
+          setNocState((prev) => applyNocEvent(prev, event));
+          if (event.type === 'device_revoked') {
+            onDeviceRevoked?.(event.data.dispositivo_id);
+          }
+        },
+      },
+    );
+
+    return () => {
+      sub.close();
+    };
+  }, [transport, unidadeId, onDeviceRevoked]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now() + serverOffsetMs);
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [serverOffsetMs]);
+
+  const activeEtapas = useMemo(
+    () =>
+      [...nocState.etapas]
+        .filter((e) => e.ativo)
+        .sort((a, b) => a.ordem - b.ordem),
+    [nocState.etapas],
+  );
+
+  useEffect(() => {
+    if (
+      selectedEtapaId !== 'all' &&
+      !activeEtapas.some((e) => e.id === selectedEtapaId)
+    ) {
+      setSelectedEtapaId('all');
+    }
+  }, [activeEtapas, selectedEtapaId]);
+
+  const currentUnidade = useMemo(
+    () => unidades?.find((u) => u.id === unidadeId),
+    [unidades, unidadeId],
+  );
+
+  const etapaOptions: readonly SegmentedOption<NocEtapaScope>[] = useMemo(
+    () => [
+      { value: 'all', label: 'Todas as etapas' },
+      ...activeEtapas.map((e) => ({
+        value: e.id,
+        label: e.nome,
+      })),
+    ],
+    [activeEtapas],
+  );
+
+  const incidents = useMemo(
+    () => selectNocHeaderIncidents(nocState, nowMs),
+    [nocState, nowMs],
+  );
+
+  const kpis = useMemo(
+    () => selectNocScopedKpis(nocState, selectedEtapaId, nowMs),
+    [nocState, selectedEtapaId, nowMs],
+  );
+
+  const flowGraph = useMemo(
+    () => buildNocFlowGraph(nocState, selectedEtapaId, nowMs),
+    [nocState, selectedEtapaId, nowMs],
+  );
+
+  const hourlySeries = useMemo(
+    () =>
+      selectNocHourlySeries(
+        nocState,
+        selectedEtapaId,
+        currentUnidade?.timezone ?? 'UTC',
+      ),
+    [nocState, selectedEtapaId, currentUnidade?.timezone],
+  );
+
+  const filaDistribution = useMemo(
+    () => selectNocFilaDistribution(nocState, selectedEtapaId),
+    [nocState, selectedEtapaId],
+  );
+
+  const tmaByMesa = useMemo(
+    () => selectNocTmaByMesa(nocState, selectedEtapaId),
+    [nocState, selectedEtapaId],
+  );
+
+  const showUnitSelector =
+    !isReadOnlyDevice && Boolean(unidades && unidades.length > 1);
+  const clockLabel = formatClockHhMm(nowMs, currentUnidade?.timezone);
+
+  return (
+    <SurfaceFrame surface="noc" root={isRoot} className="flex flex-col">
+      <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <QFlowLogo size="sm" />
+            <span
+              className="hidden h-5 w-px bg-[var(--qf-border-strong)] sm:inline-block"
+              aria-hidden="true"
+            />
+            <h1 className="text-[length:var(--qf-text-body-lg)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
+              NOC gerencial
+            </h1>
+            {showUnitSelector && unidades ? (
+              <select
+                aria-label="Selecionar unidade"
+                value={unidadeId}
+                onChange={(e) => onSelectUnidade?.(e.target.value)}
+                className="min-h-[38px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface-recessed)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                {unidades.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+
+          <div className="flex max-w-full flex-wrap items-center gap-3">
+            <div className="max-w-full overflow-x-auto">
+              <SegmentedControl
+                ariaLabel="Filtrar por etapa"
+                value={selectedEtapaId}
+                options={etapaOptions}
+                onChange={setSelectedEtapaId}
+              />
+            </div>
+            <span className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              {clockLabel}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1440px] space-y-5 px-5 py-6">
+        <ConnectionBanner />
+
+        {incidents.length > 0 ? (
+          <section
+            data-testid="noc-incidents-bar"
+            role="status"
+            aria-label="Incidentes operacionais ativos"
+            className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#f59e0b]/45 bg-[var(--qf-surface)] px-4 py-3"
+          >
+            {incidents.map((incident) => (
+              <div
+                key={incident.id}
+                className="flex items-center gap-2 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]"
+              >
+                {incident.tipo === 'dispositivo_offline' ? (
+                  <WifiOff
+                    size={16}
+                    strokeWidth={2.25}
+                    className="shrink-0 text-[#fca5a5]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Lock
+                    size={16}
+                    strokeWidth={2.25}
+                    className="shrink-0 text-[#f59e0b]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="font-semibold">{incident.titulo}</span>
+                <span className="text-[var(--qf-ink-muted)]">
+                  {incident.detalhe}
+                </span>
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {/* 4 KPIs in Plus Jakarta Sans tabular-nums */}
+        <section
+          aria-label="Indicadores principais do expediente"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <article
+            data-testid="noc-kpi-fila"
+            className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
+          >
+            <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              Fila agora
+            </h2>
+            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+              {kpis.filaAgora}
+            </p>
+            <p
+              className={`qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium ${
+                kpis.acimaSla > 0 ? 'text-[#f59e0b]' : 'text-[var(--qf-ink-muted)]'
+              }`}
+            >
+              {kpis.acimaSla} acima do SLA
+            </p>
+          </article>
+
+          <article
+            data-testid="noc-kpi-atendimento"
+            className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
+          >
+            <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              Em atendimento
+            </h2>
+            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+              {kpis.emAtendimento} / {kpis.mesasAbertas} abertas
+            </p>
+            <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+              {kpis.mesasPausa} em pausa · {kpis.mesasFechadas} fechadas
+            </p>
+          </article>
+
+          <article
+            data-testid="noc-kpi-tma"
+            className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
+          >
+            <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              TMA
+            </h2>
+            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+              {formatDurationPtBr(kpis.tmaSegundos)}
+            </p>
+            <p
+              className={`qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium ${
+                kpis.tmaAcimaMeta ? 'text-[#f59e0b]' : 'text-[var(--qf-ink-muted)]'
+              }`}
+            >
+              {kpis.metaTmaMinutos !== null
+                ? kpis.tmaAcimaMeta
+                  ? `Acima da meta (${kpis.metaTmaMinutos} min)`
+                  : `Meta da etapa: ${kpis.metaTmaMinutos} min`
+                : 'Tempo médio por passagem'}
+            </p>
+          </article>
+
+          <article
+            data-testid="noc-kpi-conclusao"
+            className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
+          >
+            <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              Taxa de conclusão
+            </h2>
+            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+              {formatPercentPtBr(kpis.taxaConclusao)}
+            </p>
+            <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+              {kpis.concluidas} concluídas · {kpis.puladas} puladas
+            </p>
+          </article>
+        </section>
+
+        <NocFlowSvg graph={flowGraph} />
+
+        <NocCharts
+          hourlySeries={hourlySeries}
+          filaDistribution={filaDistribution}
+          tmaByMesa={tmaByMesa}
+        />
+      </main>
+    </SurfaceFrame>
+  );
+}

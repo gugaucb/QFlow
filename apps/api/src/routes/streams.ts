@@ -834,6 +834,7 @@ export async function registerStreamsRoutes(
           passagens_ativas: ctx.passagens.filter(
             (p) => p.estado === 'esperando' || p.estado === 'em_atendimento',
           ),
+          passagens_expediente: ctx.passagens,
           kpis_expediente: metricsData.kpis_expediente,
           series_horarias: metricsData.series_horarias,
           dispositivos_status: dispositivosStatus,

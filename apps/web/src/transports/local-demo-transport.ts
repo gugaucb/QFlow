@@ -1,4 +1,5 @@
 import type {
+  AlertaOperacionalDto,
   AtendenteDto,
   DestinoDto,
   EmitirSenhaInput,
@@ -689,6 +690,22 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
     if (stream === 'noc') {
       const { kpis, series } = this.buildNocAnalytics(serverNow);
+      const nowMs = Date.parse(serverNow);
+      const alertasAtivos: AlertaOperacionalDto[] = [];
+      for (const mesa of d.mesas) {
+        if (!mesa.ativo) continue;
+        const lockMeta = this.state.mesaLockById[mesa.id];
+        if (lockMeta?.pin_bloqueada_ate && Date.parse(lockMeta.pin_bloqueada_ate) > nowMs) {
+          alertasAtivos.push({
+            id: `mesa_pin_travada:${mesa.id}`,
+            tipo: 'mesa_pin_travada',
+            titulo: `PIN bloqueado: ${mesa.nome}`,
+            detalhe: 'Bloqueio automático após 5 tentativas inválidas',
+            recurso_id: mesa.id,
+            criado_em: serverNow,
+          });
+        }
+      }
       const snap: NocStreamSnapshot = {
         mesas: d.mesas.map((m) => this.mapMesaDto(m)),
         filas: this.mapFilasDto(),
@@ -697,10 +714,11 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         passagens_ativas: d.passagens
           .filter((p) => p.estado === 'esperando' || p.estado === 'em_atendimento')
           .map((p) => this.mapPassagemDto(p)),
+        passagens_expediente: d.passagens.map((p) => this.mapPassagemDto(p)),
         kpis_expediente: kpis,
         series_horarias: series,
         dispositivos_status: [],
-        alertas_ativos: [],
+        alertas_ativos: alertasAtivos,
         last_seq: this.state.seq,
         server_now: serverNow,
       };

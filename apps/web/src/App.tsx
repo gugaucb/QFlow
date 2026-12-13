@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
 import { MesaRoute } from './routes/mesa.js';
+import { NocRoute } from './routes/noc.js';
 import { ParearRoute } from './routes/parear.js';
 import { STokenRoute } from './routes/s-token.js';
 import { SurfaceShell } from './routes/surface-shells.js';
@@ -25,16 +26,7 @@ export function AppRoutes() {
       <Route path="/u/:slug" element={<USlugRoute />} />
       <Route path="/mesa" element={<MesaRoute />} />
       <Route path="/tv" element={<TvRoute />} />
-      <Route
-        path="/noc"
-        element={
-          <SurfaceShell
-            surface="noc"
-            title="NOC gerencial"
-            description="Monitoramento operacional em tempo real da Unidade."
-          />
-        }
-      />
+      <Route path="/noc" element={<NocRoute />} />
       <Route
         path="/admin"
         element={

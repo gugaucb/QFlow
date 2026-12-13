@@ -9,6 +9,7 @@ import {
   SurfaceFrame,
 } from '../components/ui/index.js';
 import { MesaView } from '../features/mesa/index.js';
+import { NocView } from '../features/noc/index.js';
 import { TvView } from '../features/tv/index.js';
 import { LocalDemoTransport } from '../transports/local-demo-transport.js';
 
@@ -23,6 +24,7 @@ type DemoSurfacePreview =
   | 'mesa_etapa1'
   | 'mesa_etapa2'
   | 'tv'
+  | 'noc'
   | 'resumo';
 
 const SURFACE_OPTIONS: readonly { value: DemoSurfacePreview; label: string }[] = [
@@ -30,6 +32,7 @@ const SURFACE_OPTIONS: readonly { value: DemoSurfacePreview; label: string }[] =
   { value: 'mesa_etapa2', label: 'Mesa etapa 2+' },
   { value: 'mesa_pin', label: 'Entrada por PIN' },
   { value: 'tv', label: 'TV de salão' },
+  { value: 'noc', label: 'NOC gerencial' },
   { value: 'resumo', label: 'Resumo' },
 ];
 
@@ -186,6 +189,13 @@ export default function DemoRoute() {
           unidadeId={transport.getUnidadeId()}
           isRoot={false}
           initialMuted
+        />
+      ) : previewMode === 'noc' ? (
+        <NocView
+          key={`noc-${template}`}
+          transport={transport}
+          unidadeId={transport.getUnidadeId()}
+          isRoot={false}
         />
       ) : (
         <MesaView
