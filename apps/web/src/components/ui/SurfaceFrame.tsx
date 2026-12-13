@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type HTMLAttributes, type ReactNode } from 'react';
 import {
   SURFACE_POLICIES,
   resolveSurfaceTheme,
@@ -7,7 +7,7 @@ import {
 } from '../../styles/polarity.js';
 import { useUiStore } from '../../stores/ui-store.js';
 
-export interface SurfaceFrameProps {
+export interface SurfaceFrameProps extends HTMLAttributes<HTMLDivElement> {
   surface: SurfaceId;
   root?: boolean;
   className?: string;
@@ -23,6 +23,7 @@ export function SurfaceFrame({
   root = false,
   className = '',
   children,
+  ...rest
 }: SurfaceFrameProps) {
   const tvThemePreference = useUiStore((s) => s.tvThemePreference);
   const adminThemePreference = useUiStore((s) => s.adminThemePreference);
@@ -57,6 +58,7 @@ export function SurfaceFrame({
 
   return (
     <div
+      {...rest}
       data-surface={surface}
       data-theme={theme}
       data-assistive-surface={String(policy.assistiveSurface)}

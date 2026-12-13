@@ -1,0 +1,162 @@
+import { CURATED_SWATCHES, type CorSwatchKey } from '@qflow/domain';
+import type { TvChamadaItem, TvStreamSnapshot } from '@qflow/contracts';
+import {
+  parseTvMediaSource,
+  type TvMediaSource,
+} from '../../lib/tv-media-ducking.js';
+import type { ThemePolarity } from '../../styles/polarity.js';
+
+export type TvStageMode = 'media' | 'fullscreen';
+
+export interface TvUnitConfigState {
+  midia_tv: boolean;
+  video_propaganda_url: string | null;
+  voz_sintetizada: boolean;
+  modo_privacidade_lgpd: boolean;
+  recepcao_aberta: boolean;
+}
+
+export interface TvViewState {
+  initialized: boolean;
+  history: TvChamadaItem[];
+  displayedCurrent: TvChamadaItem | null;
+  isExpanded: boolean;
+  lastSeq: number;
+  config: TvUnitConfigState;
+  mediaFailed: boolean;
+  localStageOverride: TvStageMode | null;
+}
+
+export function createInitialTvState(): TvViewState {
+  return {
+    initialized: false,
+    history: [],
+    displayedCurrent: null,
+    isExpanded: false,
+    lastSeq: 0,
+    config: {
+      midia_tv: false,
+      video_propaganda_url: null,
+      voz_sintetizada: true,
+      modo_privacidade_lgpd: true,
+      recepcao_aberta: true,
+    },
+    mediaFailed: false,
+    localStageOverride: null,
+  };
+}
+
+export function applyTvSnapshot(
+  state: TvViewState,
+  snapshot: TvStreamSnapshot,
+): TvViewState {
+  const urlChanged =
+    snapshot.video_propaganda_url !== state.config.video_propaganda_url;
+  const current = snapshot.ultimas_chamadas[0] ?? null;
+
+  return {
+    ...state,
+    initialized: true,
+    history: [...snapshot.ultimas_chamadas],
+    displayedCurrent: current,
+    isExpanded: false,
+    lastSeq: snapshot.last_seq,
+    config: {
+      midia_tv: snapshot.midia_tv,
+      video_propaganda_url: snapshot.video_propaganda_url,
+      voz_sintetizada: snapshot.voz_sintetizada,
+      modo_privacidade_lgpd: snapshot.modo_privacidade_lgpd,
+      recepcao_aberta: snapshot.recepcao_aberta,
+    },
+    mediaFailed: urlChanged ? false : state.mediaFailed,
+  };
+}
+
+export function applyTvUnitConfig(
+  state: TvViewState,
+  config: TvUnitConfigState,
+): TvViewState {
+  const urlChanged =
+    config.video_propaganda_url !== state.config.video_propaganda_url;
+  return {
+    ...state,
+    config: { ...config },
+    mediaFailed: urlChanged ? false : state.mediaFailed,
+  };
+}
+
+export function resolveEffectiveStageMode(state: TvViewState): {
+  mode: TvStageMode;
+  mediaSource: TvMediaSource | null;
+  canUseMedia: boolean;
+} {
+  const mediaSource = state.config.midia_tv
+    ? parseTvMediaSource(state.config.video_propaganda_url)
+    : null;
+  const canUseMedia = mediaSource !== null && !state.mediaFailed;
+
+  if (!canUseMedia) {
+    return {
+      mode: 'fullscreen',
+      mediaSource: null,
+      canUseMedia: false,
+    };
+  }
+
+  const mode: TvStageMode =
+    state.localStageOverride === 'fullscreen' ? 'fullscreen' : 'media';
+
+  return {
+    mode,
+    mediaSource,
+    canUseMedia: true,
+  };
+}
+
+/**
+ * Resolves a WCAG 2.1 AAA accent color calibrated for the active TV polarity.
+ * - Dark theme (`#18181b` card): uses `dark_accent` (`>= 8.25:1`)
+ * - Light theme (`#ffffff` card): uses `light_bg` (`>= 7.10:1`)
+ */
+export function getTvSwatchAccent(
+  key: CorSwatchKey,
+  theme: ThemePolarity,
+): string {
+  const swatch = CURATED_SWATCHES[key] ?? CURATED_SWATCHES.emerald;
+  return theme === 'dark' ? swatch.dark_accent : swatch.light_bg;
+}
+
+export function formatTvServerTime(serverNowMs: number): {
+  clock: string;
+  dateLabel: string;
+} {
+  const date = new Date(serverNowMs);
+  if (Number.isNaN(date.getTime())) {
+    return { clock: '--:--', dateLabel: '' };
+  }
+  const clock = new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+  const dateLabel = new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  })
+    .format(date)
+    .replace(/\.$/, '');
+  return { clock, dateLabel };
+}
+
+export function formatTvCallTime(isoTimestamp: string): string {
+  const ms = Date.parse(isoTimestamp);
+  if (Number.isNaN(ms)) {
+    return '--:--';
+  }
+  return new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ms));
+}

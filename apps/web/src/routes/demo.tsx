@@ -9,6 +9,7 @@ import {
   SurfaceFrame,
 } from '../components/ui/index.js';
 import { MesaView } from '../features/mesa/index.js';
+import { TvView } from '../features/tv/index.js';
 import { LocalDemoTransport } from '../transports/local-demo-transport.js';
 
 const TEMPLATE_OPTIONS: readonly { value: TemplateNichoKey; label: string }[] = [
@@ -17,12 +18,18 @@ const TEMPLATE_OPTIONS: readonly { value: TemplateNichoKey; label: string }[] = 
   { value: 'direto', label: 'Direto' },
 ];
 
-type DemoSurfacePreview = 'mesa_pin' | 'mesa_etapa1' | 'mesa_etapa2' | 'resumo';
+type DemoSurfacePreview =
+  | 'mesa_pin'
+  | 'mesa_etapa1'
+  | 'mesa_etapa2'
+  | 'tv'
+  | 'resumo';
 
 const SURFACE_OPTIONS: readonly { value: DemoSurfacePreview; label: string }[] = [
   { value: 'mesa_etapa1', label: 'Mesa etapa 1' },
   { value: 'mesa_etapa2', label: 'Mesa etapa 2+' },
   { value: 'mesa_pin', label: 'Entrada por PIN' },
+  { value: 'tv', label: 'TV de salão' },
   { value: 'resumo', label: 'Resumo' },
 ];
 
@@ -172,6 +179,14 @@ export default function DemoRoute() {
             </p>
           </section>
         </main>
+      ) : previewMode === 'tv' ? (
+        <TvView
+          key={`tv-${template}`}
+          transport={transport}
+          unidadeId={transport.getUnidadeId()}
+          isRoot={false}
+          initialMuted
+        />
       ) : (
         <MesaView
           key={`etapa1-${template}-${etapa1Mesa?.id ?? 'none'}`}

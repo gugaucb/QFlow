@@ -7,6 +7,7 @@ import { ParearRoute } from './routes/parear.js';
 import { STokenRoute } from './routes/s-token.js';
 import { SurfaceShell } from './routes/surface-shells.js';
 import { TotemRoute } from './routes/totem.js';
+import { TvRoute } from './routes/tv.js';
 import { USlugRoute } from './routes/u-slug.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
@@ -23,16 +24,7 @@ export function AppRoutes() {
       <Route path="/s/:token" element={<STokenRoute />} />
       <Route path="/u/:slug" element={<USlugRoute />} />
       <Route path="/mesa" element={<MesaRoute />} />
-      <Route
-        path="/tv"
-        element={
-          <SurfaceShell
-            surface="tv"
-            title="TV de salão"
-            description="Painel público de chamadas."
-          />
-        }
-      />
+      <Route path="/tv" element={<TvRoute />} />
       <Route
         path="/noc"
         element={

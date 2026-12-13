@@ -1,0 +1,131 @@
+import { useEffect, useId, useRef } from 'react';
+import type {
+  TvMediaDuckingController,
+  TvMediaSource,
+  YouTubePlayerLike,
+} from '../../lib/tv-media-ducking.js';
+
+interface WindowWithYT {
+  YT?: {
+    Player?: new (
+      elementId: string,
+      options: {
+        events?: {
+          onReady?: (event: { target: YouTubePlayerLike }) => void;
+          onError?: () => void;
+        };
+      },
+    ) => YouTubePlayerLike;
+  };
+}
+
+export interface TvMediaStageProps {
+  source: TvMediaSource;
+  muted: boolean;
+  duckingController: TvMediaDuckingController;
+  onMediaError: () => void;
+}
+
+/**
+ * Institutional video stage supporting HTML5 MP4/WebM (`crossorigin="anonymous"`
+ * for Web Audio `GainNode` ducking) and best-effort `YT.Player` embeds.
+ * Any load/playback error silently notifies `onMediaError` to fall back to Fullscreen.
+ */
+export function TvMediaStage({
+  source,
+  muted,
+  duckingController,
+  onMediaError,
+}: TvMediaStageProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeId = useId();
+
+  useEffect(() => {
+    if (source.kind !== 'video') {
+      duckingController.attachVideoElement(null);
+      return;
+    }
+    const el = videoRef.current;
+    duckingController.attachVideoElement(el);
+    return () => {
+      duckingController.attachVideoElement(null);
+    };
+  }, [source, duckingController]);
+
+  useEffect(() => {
+    if (source.kind !== 'youtube') {
+      duckingController.attachYouTubePlayer(null);
+      return;
+    }
+
+    const win =
+      typeof window !== 'undefined'
+        ? (window as unknown as WindowWithYT)
+        : undefined;
+    const PlayerCtor = win?.YT?.Player;
+    if (!PlayerCtor) {
+      return;
+    }
+
+    let player: YouTubePlayerLike | null = null;
+    try {
+      player = new PlayerCtor(iframeId, {
+        events: {
+          onReady: (event) => {
+            duckingController.attachYouTubePlayer(event.target);
+          },
+          onError: () => {
+            onMediaError();
+          },
+        },
+      });
+    } catch {
+      // Best-effort YT.Player binding
+    }
+
+    return () => {
+      duckingController.attachYouTubePlayer(null);
+      try {
+        player?.destroy?.();
+      } catch {
+        // Ignore cleanup failures
+      }
+    };
+  }, [source, iframeId, duckingController, onMediaError]);
+
+  if (source.kind === 'youtube') {
+    return (
+      <div
+        data-testid="tv-media-youtube"
+        className="relative h-full w-full overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-black"
+      >
+        <iframe
+          id={iframeId}
+          src={source.embedUrl}
+          title="Mídia institucional"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+          onError={onMediaError}
+          className="h-full w-full border-0"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-black">
+      <video
+        ref={videoRef}
+        data-testid="tv-media-video"
+        src={source.src}
+        crossOrigin="anonymous"
+        autoPlay
+        loop
+        playsInline
+        muted={muted}
+        onError={onMediaError}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  );
+}
