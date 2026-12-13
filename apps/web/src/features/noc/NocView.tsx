@@ -164,15 +164,24 @@ export function NocView({
     [nocState, selectedEtapaId, nowMs],
   );
 
-  const hourlySeries = useMemo(
-    () =>
-      selectNocHourlySeries(
-        nocState,
-        selectedEtapaId,
-        currentUnidade?.timezone ?? 'UTC',
-      ),
-    [nocState, selectedEtapaId, currentUnidade?.timezone],
-  );
+  const effectiveTimeZone =
+    currentUnidade?.timezone ??
+    (typeof Intl !== 'undefined'
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : 'UTC');
+
+  const hourlySeries = useMemo(() => {
+    if (
+      selectedEtapaId === 'all' &&
+      !currentUnidade &&
+      nocState.rawSeriesHorarias.length > 0
+    ) {
+      return [...nocState.rawSeriesHorarias].sort((a, b) =>
+        a.hora.localeCompare(b.hora),
+      );
+    }
+    return selectNocHourlySeries(nocState, selectedEtapaId, effectiveTimeZone);
+  }, [nocState, selectedEtapaId, currentUnidade, effectiveTimeZone]);
 
   const filaDistribution = useMemo(
     () => selectNocFilaDistribution(nocState, selectedEtapaId),
@@ -198,7 +207,7 @@ export function NocView({
               className="hidden h-5 w-px bg-[var(--qf-border-strong)] sm:inline-block"
               aria-hidden="true"
             />
-            <h1 className="text-[length:var(--qf-text-body-lg)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
+            <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]">
               NOC gerencial
             </h1>
             {showUnitSelector && unidades ? (
@@ -284,7 +293,7 @@ export function NocView({
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
               Fila agora
             </h2>
-            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+            <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
               {kpis.filaAgora}
             </p>
             <p
@@ -303,7 +312,7 @@ export function NocView({
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
               Em atendimento
             </h2>
-            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+            <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
               {kpis.emAtendimento} / {kpis.mesasAbertas} abertas
             </p>
             <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
@@ -318,7 +327,7 @@ export function NocView({
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
               TMA
             </h2>
-            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+            <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
               {formatDurationPtBr(kpis.tmaSegundos)}
             </p>
             <p
@@ -341,7 +350,7 @@ export function NocView({
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
               Taxa de conclusão
             </h2>
-            <p className="qf-tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
+            <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
               {formatPercentPtBr(kpis.taxaConclusao)}
             </p>
             <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">

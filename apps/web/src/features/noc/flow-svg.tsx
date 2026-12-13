@@ -118,7 +118,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
               y={24}
               textAnchor="middle"
               fill="#a1a7b3"
-              fontSize={13}
+              fontSize={13.5}
               fontWeight={600}
               fontFamily="var(--qf-font-sans)"
             >
@@ -233,11 +233,9 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                       ? '#f59e0b'
                       : isChamando
                         ? '#34d399'
-                        : isClosedOrPaused
-                          ? '#a1a7b3'
-                          : '#a1a7b3'
+                        : '#a1a7b3'
                   }
-                  fontSize={13}
+                  fontSize={13.5}
                   fontWeight={isAlert || isChamando ? 600 : 500}
                   fontFamily="var(--qf-font-sans)"
                 >
@@ -247,11 +245,11 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                 <text
                   x={node.x + 14}
                   y={node.y + node.height - 12}
-                  fill={node.activeTicketCode ? '#f5f6f8' : '#cbd5e1'}
-                  fontSize={13}
-                  fontWeight={node.activeTicketCode ? 700 : 500}
+                  fill={node.activeSenhaCodigo ? '#f5f6f8' : '#cbd5e1'}
+                  fontSize={13.5}
+                  fontWeight={node.activeSenhaCodigo ? 700 : 500}
                   fontFamily={
-                    node.activeTicketCode
+                    node.activeSenhaCodigo
                       ? 'var(--qf-font-mono)'
                       : 'var(--qf-font-sans)'
                   }
@@ -265,15 +263,15 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
         </svg>
       </div>
 
-      {/* Strictly read-only inspection popover */}
+      {/* Strictly read-only inspection drawer separated by 1px hairline (zero nested card cage) */}
       {selectedNode ? (
         <div
           role="dialog"
           aria-label={`Detalhes de ${selectedNode.title}`}
           data-testid="noc-node-popover"
-          className="qf-transition-enter mt-4 rounded-2xl border border-[#3f3f46] bg-[#09090b] p-4"
+          className="qf-transition-enter -mx-5 -mb-5 mt-5 rounded-b-[24px] border-t border-[var(--qf-border)] bg-[var(--qf-surface-recessed)]/60 px-5 py-4 md:-mx-6 md:-mb-6 md:px-6"
         >
-          <div className="flex items-center justify-between gap-4 border-b border-[#27272a] pb-3">
+          <div className="flex items-center justify-between gap-4 border-b border-[var(--qf-border-strong)]/60 pb-3">
             <div>
               <h3 className="text-[length:var(--qf-text-body-base)] font-semibold text-[#f5f6f8]">
                 {selectedNode.title}
@@ -296,7 +294,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
             {selectedNode.details.map((row) => (
               <div
                 key={row.label}
-                className="flex items-baseline justify-between gap-3 border-b border-[#27272a] py-1.5"
+                className="flex items-baseline justify-between gap-3 border-b border-[var(--qf-border)] py-1.5"
               >
                 <dt className="text-[length:var(--qf-text-body-sm)] text-[#a1a7b3]">
                   {row.label}

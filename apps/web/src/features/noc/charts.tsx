@@ -70,13 +70,13 @@ const DARK_TOOLTIP_STYLE = {
   border: '1px solid #3f3f46',
   borderRadius: '12px',
   color: '#f5f6f8',
-  fontSize: '13px',
+  fontSize: '13.5px',
   fontFamily: 'var(--qf-font-sans)',
 } as const;
 
 const DARK_TOOLTIP_ITEM_STYLE = {
   color: '#f5f6f8',
-  fontSize: '13px',
+  fontSize: '13.5px',
   fontVariantNumeric: 'tabular-nums',
 } as const;
 
@@ -150,12 +150,12 @@ export function NocCharts({
                   <XAxis
                     dataKey="hora"
                     stroke="#3f3f46"
-                    tick={{ fill: '#a1a7b3', fontSize: 13 }}
+                    tick={{ fill: '#a1a7b3', fontSize: 13.5 }}
                   />
                   <YAxis
                     allowDecimals={false}
                     stroke="#3f3f46"
-                    tick={{ fill: '#a1a7b3', fontSize: 13 }}
+                    tick={{ fill: '#a1a7b3', fontSize: 13.5 }}
                   />
                   <Tooltip
                     contentStyle={DARK_TOOLTIP_STYLE}
@@ -306,14 +306,14 @@ export function NocCharts({
                       `${Number(value).toFixed(1).replace(/\.0$/, '')} min`
                     }
                     stroke="#3f3f46"
-                    tick={{ fill: '#a1a7b3', fontSize: 13 }}
+                    tick={{ fill: '#a1a7b3', fontSize: 13.5 }}
                   />
                   <YAxis
                     type="category"
                     dataKey="mesaNome"
                     width={112}
                     stroke="#3f3f46"
-                    tick={{ fill: '#f5f6f8', fontSize: 13 }}
+                    tick={{ fill: '#f5f6f8', fontSize: 13.5 }}
                   />
                   <Tooltip
                     contentStyle={DARK_TOOLTIP_STYLE}
@@ -329,7 +329,7 @@ export function NocCharts({
                       label={{
                         value: 'Média',
                         fill: '#a1a7b3',
-                        fontSize: 13,
+                        fontSize: 13.5,
                         position: 'top',
                       }}
                     />
@@ -342,7 +342,7 @@ export function NocCharts({
                       label={{
                         value: 'Meta TMA',
                         fill: '#f59e0b',
-                        fontSize: 13,
+                        fontSize: 13.5,
                         position: 'top',
                       }}
                     />

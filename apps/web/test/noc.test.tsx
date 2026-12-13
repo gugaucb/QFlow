@@ -431,6 +431,19 @@ describe('Seam 1: NOC state, scoped KPIs, strict SLA vs TMA, and 4/5-col flow pr
     const e2Graph = buildNocFlowGraph(state, ETAPA_2_ID, nowMs);
     expect(e2Graph.columnCount).toBe(4);
     expect(e2Graph.nodes.some((n) => n.kind === 'destino' && n.id === `destino:${DEST_2_ID}`)).toBe(true);
+
+    // 5-col graph includes Etapa 1 -> Desfecho edges when Etapa 1 has completions and avoids backward same-column paths
+    expect(
+      multiGraph.edges.some(
+        (e) => e.fromId === `mesa:${MESA_1_ID}` && e.toId === 'desfecho:concluidas',
+      ),
+    ).toBe(true);
+    const sameColEdge = multiGraph.edges.find(
+      (e) => e.fromId === `destino:${DEST_2_ID}` && e.toId === `mesa:${MESA_4_ID}`,
+    );
+    expect(sameColEdge).toBeDefined();
+    const destNode = multiGraph.nodes.find((n) => n.id === `destino:${DEST_2_ID}`)!;
+    expect(sameColEdge!.path.startsWith(`M ${destNode.x} `)).toBe(true);
   });
 
   it('filters charts synchronously by Etapa, omits Ocioso slice, and never uses SLA in TMA by Mesa', () => {

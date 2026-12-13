@@ -109,6 +109,7 @@ export type NocFlowNodeKind = 'entrada' | 'fila' | 'destino' | 'mesa' | 'desfech
 
 export interface NocFlowNode {
   id: string;
+  entityId: string;
   kind: NocFlowNodeKind;
   columnIndex: number;
   x: number;
@@ -118,11 +119,12 @@ export interface NocFlowNode {
   title: string;
   subtitle: string;
   countLabel: string;
+  waitingCount?: number;
   accentColor: string;
   slaAlert: boolean;
   tmaAlert: boolean;
   mesaVisualState?: NocMesaVisualState;
-  activeTicketCode?: string | null;
+  activeSenhaCodigo?: string | null;
   details: readonly { label: string; value: string }[];
 }
 
@@ -769,6 +771,15 @@ function computeMesaTmaAndAlert(
 }
 
 function buildCubicBezierPath(from: NocFlowNode, to: NocFlowNode): string {
+  // When connecting nodes stacked in the same column (e.g. Etapa 2+ Destino -> Mesa),
+  // arc smoothly through the left inter-column gutter rather than backward through cards.
+  if (from.columnIndex === to.columnIndex) {
+    const x1 = from.x;
+    const y1 = from.y + from.height / 2;
+    const x2 = to.x;
+    const y2 = to.y + to.height / 2;
+    return `M ${x1} ${y1} C ${x1 - 24} ${y1}, ${x2 - 24} ${y2}, ${x2} ${y2}`;
+  }
   const x1 = from.x + from.width;
   const y1 = from.y + from.height / 2;
   const x2 = to.x;
@@ -780,7 +791,7 @@ function buildCubicBezierPath(from: NocFlowNode, to: NocFlowNode): string {
 function mesaStateLabel(visualState: NocMesaVisualState): string {
   switch (visualState) {
     case 'aberta_livre':
-      return 'Aberta / Livre';
+      return 'Aberta / livre';
     case 'ocupada':
       return 'Ocupada';
     case 'chamando':
@@ -813,6 +824,150 @@ function mesaStateStroke(
   }
 }
 
+function buildDestinoFlowNode(params: {
+  destino: DestinoDto;
+  columnIndex: number;
+  x: number;
+  width: number;
+  allPassagens: readonly PassagemDto[];
+  etapasById: Map<string, EtapaDto>;
+  filasById: Map<string, FilaDto>;
+  destinosById: Map<string, DestinoDto>;
+  nowMs: number;
+}): NocFlowNode {
+  const {
+    destino,
+    columnIndex,
+    x,
+    width,
+    allPassagens,
+    etapasById,
+    filasById,
+    destinosById,
+    nowMs,
+  } = params;
+  const waiting = allPassagens.filter(
+    (p) => p.destino_id === destino.id && p.estado === 'esperando',
+  );
+  const blown = waiting.filter((p) =>
+    isPassagemSlaExceeded(p, etapasById, filasById, destinosById, nowMs),
+  );
+  const slaAlert = destino.sla_minutos !== null && blown.length > 0;
+  return {
+    id: `destino:${destino.id}`,
+    entityId: destino.id,
+    kind: 'destino',
+    columnIndex,
+    x,
+    y: 0,
+    width,
+    height: 70,
+    title: destino.nome,
+    subtitle: slaAlert
+      ? `SLA excedido (${blown.length})`
+      : destino.sla_minutos !== null
+        ? `SLA ${destino.sla_minutos} min`
+        : 'Sem SLA',
+    countLabel: `${waiting.length} aguardando`,
+    waitingCount: waiting.length,
+    accentColor: slaAlert ? '#f59e0b' : '#2dd4bf',
+    slaAlert,
+    tmaAlert: false,
+    details: [
+      { label: 'Destino', value: destino.nome },
+      { label: 'Aguardando', value: String(waiting.length) },
+      {
+        label: 'SLA configurado',
+        value:
+          destino.sla_minutos !== null ? `${destino.sla_minutos} min` : 'Sem SLA',
+      },
+      { label: 'Acima do SLA', value: String(blown.length) },
+    ],
+  };
+}
+
+function buildMesaFlowNode(params: {
+  mesa: MesaDto;
+  columnIndex: number;
+  x: number;
+  width: number;
+  allPassagens: readonly PassagemDto[];
+  activeByMesa: Map<string, PassagemDto>;
+  etapasById: Map<string, EtapaDto>;
+  callingMesaUntilMs: Record<string, number>;
+  nowMs: number;
+}): NocFlowNode {
+  const {
+    mesa,
+    columnIndex,
+    x,
+    width,
+    allPassagens,
+    activeByMesa,
+    etapasById,
+    callingMesaUntilMs,
+    nowMs,
+  } = params;
+  const activeP = activeByMesa.get(mesa.id);
+  const visualState = selectNocMesaVisualState(
+    mesa,
+    activeP,
+    callingMesaUntilMs[mesa.id],
+    nowMs,
+  );
+  const mesaEtapa = etapasById.get(mesa.etapa_id);
+  const mesaPassagens = allPassagens.filter((p) => p.mesa_id === mesa.id);
+  const { tmaSegundos, tmaAlert } = computeMesaTmaAndAlert(
+    mesa,
+    mesaEtapa,
+    mesaPassagens,
+    activeP,
+    nowMs,
+  );
+
+  return {
+    id: `mesa:${mesa.id}`,
+    entityId: mesa.id,
+    kind: 'mesa',
+    columnIndex,
+    x,
+    y: 0,
+    width,
+    height: 70,
+    title: mesa.nome,
+    subtitle: tmaAlert ? 'TMA acima da meta' : mesaStateLabel(visualState),
+    countLabel: activeP
+      ? activeP.codigo
+      : (mesa.atendente_atual_nome ?? 'Disponível'),
+    accentColor: mesaStateStroke(visualState, tmaAlert),
+    slaAlert: false,
+    tmaAlert,
+    mesaVisualState: visualState,
+    activeSenhaCodigo: activeP?.codigo ?? null,
+    details: [
+      { label: 'Mesa', value: mesa.nome },
+      { label: 'Estado', value: mesaStateLabel(visualState) },
+      {
+        label: 'Atendente',
+        value: mesa.atendente_atual_nome ?? 'Sem atendente',
+      },
+      {
+        label: 'Senha em atendimento',
+        value: activeP ? activeP.codigo : 'Nenhuma',
+      },
+      { label: 'TMA da mesa', value: formatDurationPtBr(tmaSegundos) },
+      {
+        label: 'Meta TMA da etapa',
+        value:
+          mesaEtapa?.meta_tma_minutos !== null &&
+          mesaEtapa?.meta_tma_minutos !== undefined
+            ? `${mesaEtapa.meta_tma_minutos} min`
+            : 'Sem meta',
+      },
+    ],
+  };
+}
+
 export function buildNocFlowGraph(
   state: NocViewState,
   selectedEtapaId: NocEtapaScope,
@@ -824,6 +979,7 @@ export function buildNocFlowGraph(
   const etapasById = new Map(state.etapas.map((e) => [e.id, e]));
   const filasById = new Map(state.filas.map((f) => [f.id, f]));
   const destinosById = new Map(state.destinos.map((d) => [d.id, d]));
+  const mesasById = new Map(state.mesas.map((m) => [m.id, m]));
   const allPassagens = Object.values(state.passagensById);
 
   const isMultiAll = activeEtapas.length > 1 && selectedEtapaId === 'all';
@@ -879,6 +1035,7 @@ export function buildNocFlowGraph(
 
   nodesByCol[0]!.push({
     id: 'entrada',
+    entityId: 'entrada',
     kind: 'entrada',
     columnIndex: 0,
     x: colX(0),
@@ -888,6 +1045,7 @@ export function buildNocFlowGraph(
     title: isEtapa2PlusOnly ? 'Encaminhadas' : 'Recepção / Totem',
     subtitle: `${totalEntered} no expediente`,
     countLabel: `${totalWaiting} em espera`,
+    waitingCount: totalWaiting,
     accentColor: '#93c5fd',
     slaAlert: false,
     tmaAlert: false,
@@ -905,41 +1063,19 @@ export function buildNocFlowGraph(
       (d) => d.ativo && d.etapa_id === targetEtapa.id,
     );
     for (const dest of etapaDestinos) {
-      const waiting = allPassagens.filter(
-        (p) => p.destino_id === dest.id && p.estado === 'esperando',
+      nodesByCol[1]!.push(
+        buildDestinoFlowNode({
+          destino: dest,
+          columnIndex: 1,
+          x: colX(1),
+          width: colWidth,
+          allPassagens,
+          etapasById,
+          filasById,
+          destinosById,
+          nowMs,
+        }),
       );
-      const blown = waiting.filter((p) =>
-        isPassagemSlaExceeded(p, etapasById, filasById, destinosById, nowMs),
-      );
-      const slaAlert = dest.sla_minutos !== null && blown.length > 0;
-      nodesByCol[1]!.push({
-        id: `destino:${dest.id}`,
-        kind: 'destino',
-        columnIndex: 1,
-        x: colX(1),
-        y: 0,
-        width: colWidth,
-        height: 70,
-        title: dest.nome,
-        subtitle: slaAlert
-          ? `SLA excedido (${blown.length})`
-          : dest.sla_minutos !== null
-            ? `SLA ${dest.sla_minutos} min`
-            : 'Sem SLA',
-        countLabel: `${waiting.length} na fila`,
-        accentColor: slaAlert ? '#f59e0b' : '#2dd4bf',
-        slaAlert,
-        tmaAlert: false,
-        details: [
-          { label: 'Destino', value: dest.nome },
-          { label: 'Aguardando', value: String(waiting.length) },
-          {
-            label: 'SLA configurado',
-            value: dest.sla_minutos !== null ? `${dest.sla_minutos} min` : 'Sem SLA',
-          },
-          { label: 'Acima do SLA', value: String(blown.length) },
-        ],
-      });
     }
   } else {
     const activeFilas = [...state.filas]
@@ -962,6 +1098,7 @@ export function buildNocFlowGraph(
 
       nodesByCol[1]!.push({
         id: `fila:${fila.id}`,
+        entityId: fila.id,
         kind: 'fila',
         columnIndex: 1,
         x: colX(1),
@@ -975,6 +1112,7 @@ export function buildNocFlowGraph(
             ? `SLA ${fila.sla_minutos} min`
             : 'Sem SLA',
         countLabel: `${waiting.length} aguardando`,
+        waitingCount: waiting.length,
         accentColor: slaAlert ? '#f59e0b' : swatch.dark_accent,
         slaAlert,
         tmaAlert: false,
@@ -997,66 +1135,19 @@ export function buildNocFlowGraph(
     (m) => m.ativo && (!col2Etapa || m.etapa_id === col2Etapa.id),
   );
   for (const mesa of col2Mesas) {
-    const activeP = activeByMesa.get(mesa.id);
-    const visualState = selectNocMesaVisualState(
-      mesa,
-      activeP,
-      state.callingMesaUntilMs[mesa.id],
-      nowMs,
+    nodesByCol[2]!.push(
+      buildMesaFlowNode({
+        mesa,
+        columnIndex: 2,
+        x: colX(2),
+        width: colWidth,
+        allPassagens,
+        activeByMesa,
+        etapasById,
+        callingMesaUntilMs: state.callingMesaUntilMs,
+        nowMs,
+      }),
     );
-    const mesaEtapa = etapasById.get(mesa.etapa_id);
-    const mesaPassagens = allPassagens.filter((p) => p.mesa_id === mesa.id);
-    const { tmaSegundos, tmaAlert } = computeMesaTmaAndAlert(
-      mesa,
-      mesaEtapa,
-      mesaPassagens,
-      activeP,
-      nowMs,
-    );
-
-    nodesByCol[2]!.push({
-      id: `mesa:${mesa.id}`,
-      kind: 'mesa',
-      columnIndex: 2,
-      x: colX(2),
-      y: 0,
-      width: colWidth,
-      height: 70,
-      title: mesa.nome,
-      subtitle: tmaAlert
-        ? 'TMA acima da meta'
-        : mesaStateLabel(visualState),
-      countLabel: activeP ? activeP.codigo : mesa.atendente_atual_nome ?? 'Disponível',
-      accentColor: mesaStateStroke(visualState, tmaAlert),
-      slaAlert: false,
-      tmaAlert,
-      mesaVisualState: visualState,
-      activeTicketCode: activeP?.codigo ?? null,
-      details: [
-        { label: 'Mesa', value: mesa.nome },
-        { label: 'Estado', value: mesaStateLabel(visualState) },
-        {
-          label: 'Atendente',
-          value: mesa.atendente_atual_nome ?? 'Sem atendente',
-        },
-        {
-          label: 'Senha em atendimento',
-          value: activeP ? activeP.codigo : 'Nenhuma',
-        },
-        {
-          label: 'TMA da mesa',
-          value: formatDurationPtBr(tmaSegundos),
-        },
-        {
-          label: 'Meta TMA da etapa',
-          value:
-            mesaEtapa?.meta_tma_minutos !== null &&
-            mesaEtapa?.meta_tma_minutos !== undefined
-              ? `${mesaEtapa.meta_tma_minutos} min`
-              : 'Sem meta',
-        },
-      ],
-    });
   }
 
   // Column 3 in 5-column Multi-Etapa: Etapa 2+ Destinos & Mesas
@@ -1068,97 +1159,38 @@ export function buildNocFlowGraph(
       (d) => d.ativo && etapa2PlusIds.has(d.etapa_id),
     );
     for (const dest of dest2Plus) {
-      const waiting = allPassagens.filter(
-        (p) => p.destino_id === dest.id && p.estado === 'esperando',
+      nodesByCol[3]!.push(
+        buildDestinoFlowNode({
+          destino: dest,
+          columnIndex: 3,
+          x: colX(3),
+          width: colWidth,
+          allPassagens,
+          etapasById,
+          filasById,
+          destinosById,
+          nowMs,
+        }),
       );
-      const blown = waiting.filter((p) =>
-        isPassagemSlaExceeded(p, etapasById, filasById, destinosById, nowMs),
-      );
-      const slaAlert = dest.sla_minutos !== null && blown.length > 0;
-      nodesByCol[3]!.push({
-        id: `destino:${dest.id}`,
-        kind: 'destino',
-        columnIndex: 3,
-        x: colX(3),
-        y: 0,
-        width: colWidth,
-        height: 70,
-        title: dest.nome,
-        subtitle: slaAlert
-          ? `SLA excedido (${blown.length})`
-          : dest.sla_minutos !== null
-            ? `SLA ${dest.sla_minutos} min`
-            : 'Sem SLA',
-        countLabel: `${waiting.length} aguardando`,
-        accentColor: slaAlert ? '#f59e0b' : '#2dd4bf',
-        slaAlert,
-        tmaAlert: false,
-        details: [
-          { label: 'Destino', value: dest.nome },
-          { label: 'Aguardando', value: String(waiting.length) },
-          {
-            label: 'SLA configurado',
-            value: dest.sla_minutos !== null ? `${dest.sla_minutos} min` : 'Sem SLA',
-          },
-          { label: 'Acima do SLA', value: String(blown.length) },
-        ],
-      });
     }
 
     const mesas2Plus = state.mesas.filter(
       (m) => m.ativo && etapa2PlusIds.has(m.etapa_id),
     );
     for (const mesa of mesas2Plus) {
-      const activeP = activeByMesa.get(mesa.id);
-      const visualState = selectNocMesaVisualState(
-        mesa,
-        activeP,
-        state.callingMesaUntilMs[mesa.id],
-        nowMs,
+      nodesByCol[3]!.push(
+        buildMesaFlowNode({
+          mesa,
+          columnIndex: 3,
+          x: colX(3),
+          width: colWidth,
+          allPassagens,
+          activeByMesa,
+          etapasById,
+          callingMesaUntilMs: state.callingMesaUntilMs,
+          nowMs,
+        }),
       );
-      const mesaEtapa = etapasById.get(mesa.etapa_id);
-      const mesaPassagens = allPassagens.filter((p) => p.mesa_id === mesa.id);
-      const { tmaSegundos, tmaAlert } = computeMesaTmaAndAlert(
-        mesa,
-        mesaEtapa,
-        mesaPassagens,
-        activeP,
-        nowMs,
-      );
-      nodesByCol[3]!.push({
-        id: `mesa:${mesa.id}`,
-        kind: 'mesa',
-        columnIndex: 3,
-        x: colX(3),
-        y: 0,
-        width: colWidth,
-        height: 70,
-        title: mesa.nome,
-        subtitle: tmaAlert ? 'TMA acima da meta' : mesaStateLabel(visualState),
-        countLabel: activeP ? activeP.codigo : mesa.atendente_atual_nome ?? 'Disponível',
-        accentColor: mesaStateStroke(visualState, tmaAlert),
-        slaAlert: false,
-        tmaAlert,
-        mesaVisualState: visualState,
-        activeTicketCode: activeP?.codigo ?? null,
-        details: [
-          { label: 'Mesa', value: mesa.nome },
-          { label: 'Estado', value: mesaStateLabel(visualState) },
-          {
-            label: 'Senha em atendimento',
-            value: activeP ? activeP.codigo : 'Nenhuma',
-          },
-          { label: 'TMA da mesa', value: formatDurationPtBr(tmaSegundos) },
-          {
-            label: 'Meta TMA da etapa',
-            value:
-              mesaEtapa?.meta_tma_minutos !== null &&
-              mesaEtapa?.meta_tma_minutos !== undefined
-                ? `${mesaEtapa.meta_tma_minutos} min`
-                : 'Sem meta',
-          },
-        ],
-      });
     }
   }
 
@@ -1174,6 +1206,7 @@ export function buildNocFlowGraph(
   nodesByCol[lastCol]!.push(
     {
       id: 'desfecho:concluidas',
+      entityId: 'concluidas',
       kind: 'desfecho',
       columnIndex: lastCol,
       x: colX(lastCol),
@@ -1193,6 +1226,7 @@ export function buildNocFlowGraph(
     },
     {
       id: 'desfecho:puladas',
+      entityId: 'puladas',
       kind: 'desfecho',
       columnIndex: lastCol,
       x: colX(lastCol),
@@ -1259,24 +1293,33 @@ export function buildNocFlowGraph(
     });
   };
 
+  const pushDesfechoEdges = (
+    mesaNode: NocFlowNode,
+    hasActiveFlow: boolean,
+    hasSkipped: boolean,
+  ) => {
+    pushEdge(mesaNode.id, 'desfecho:concluidas', hasActiveFlow, '#34d399');
+    if (hasSkipped) {
+      pushEdge(mesaNode.id, 'desfecho:puladas', false, '#52525b');
+    }
+  };
+
   // Connect Col 0 -> Col 1
   for (const col1Node of nodesByCol[1]!) {
-    const hasWaiting = !col1Node.countLabel.startsWith('0 ');
+    const hasWaiting = (col1Node.waitingCount ?? 0) > 0;
     pushEdge('entrada', col1Node.id, hasWaiting, col1Node.accentColor);
   }
 
   // Connect Col 1 -> Col 2 (Mesas)
   for (const col1Node of nodesByCol[1]!) {
     for (const mesaNode of nodesByCol[2]!) {
-      const mesaId = mesaNode.id.replace('mesa:', '');
-      const mesaObj = state.mesas.find((m) => m.id === mesaId);
+      const mesaObj = mesasById.get(mesaNode.entityId);
       if (!mesaObj) continue;
-      if (col1Node.kind === 'fila') {
-        const filaId = col1Node.id.replace('fila:', '');
-        if (!mesaObj.fila_ids.includes(filaId)) continue;
-      } else if (col1Node.kind === 'destino') {
-        const destId = col1Node.id.replace('destino:', '');
-        if (mesaObj.destino_id !== destId) continue;
+      if (col1Node.kind === 'fila' && !mesaObj.fila_ids.includes(col1Node.entityId)) {
+        continue;
+      }
+      if (col1Node.kind === 'destino' && mesaObj.destino_id !== col1Node.entityId) {
+        continue;
       }
       const isActive =
         mesaNode.mesaVisualState === 'ocupada' ||
@@ -1294,10 +1337,18 @@ export function buildNocFlowGraph(
   if (isMultiAll) {
     const col3Destinos = nodesByCol[3]!.filter((n) => n.kind === 'destino');
     const col3Mesas = nodesByCol[3]!.filter((n) => n.kind === 'mesa');
+    const hasEtapa1DirectOutcomes =
+      state.filas.some((f) => f.ativo && !f.encaminha_por_padrao) ||
+      allPassagens.some(
+        (p) =>
+          etapa1 &&
+          p.etapa_id === etapa1.id &&
+          (p.estado === 'concluida' || p.estado === 'pulada'),
+      );
 
     for (const mesa1Node of nodesByCol[2]!) {
       for (const dest2Node of col3Destinos) {
-        const hasWaiting = !dest2Node.countLabel.startsWith('0 ');
+        const hasWaiting = (dest2Node.waitingCount ?? 0) > 0;
         pushEdge(
           mesa1Node.id,
           dest2Node.id,
@@ -1305,17 +1356,18 @@ export function buildNocFlowGraph(
           hasWaiting ? dest2Node.accentColor : '#3f3f46',
         );
       }
-      if (col3Destinos.length === 0) {
-        pushEdge(mesa1Node.id, 'desfecho:concluidas', concluidasCount > 0, '#34d399');
+      if (col3Destinos.length === 0 || hasEtapa1DirectOutcomes) {
+        const isActive =
+          mesa1Node.mesaVisualState === 'ocupada' ||
+          mesa1Node.mesaVisualState === 'chamando';
+        pushDesfechoEdges(mesa1Node, isActive, puladasCount > 0);
       }
     }
 
     for (const dest2Node of col3Destinos) {
-      const destId = dest2Node.id.replace('destino:', '');
-      const matchingMesas = col3Mesas.filter((mn) => {
-        const m = state.mesas.find((item) => item.id === mn.id.replace('mesa:', ''));
-        return m?.destino_id === destId;
-      });
+      const matchingMesas = col3Mesas.filter(
+        (mn) => mesasById.get(mn.entityId)?.destino_id === dest2Node.entityId,
+      );
       for (const mesa2Node of matchingMesas) {
         const isActive =
           mesa2Node.mesaVisualState === 'ocupada' ||
@@ -1334,20 +1386,14 @@ export function buildNocFlowGraph(
         mesa2Node.mesaVisualState === 'ocupada' ||
         mesa2Node.mesaVisualState === 'chamando' ||
         concluidasCount > 0;
-      pushEdge(mesa2Node.id, 'desfecho:concluidas', hasFlow, '#34d399');
-      if (puladasCount > 0) {
-        pushEdge(mesa2Node.id, 'desfecho:puladas', false, '#52525b');
-      }
+      pushDesfechoEdges(mesa2Node, hasFlow, puladasCount > 0);
     }
   } else {
     for (const mesaNode of nodesByCol[2]!) {
       const hasFlow =
         mesaNode.mesaVisualState === 'ocupada' ||
         mesaNode.mesaVisualState === 'chamando';
-      pushEdge(mesaNode.id, 'desfecho:concluidas', hasFlow, '#34d399');
-      if (puladasCount > 0) {
-        pushEdge(mesaNode.id, 'desfecho:puladas', false, '#52525b');
-      }
+      pushDesfechoEdges(mesaNode, hasFlow, puladasCount > 0);
     }
   }
 
