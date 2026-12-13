@@ -50,6 +50,7 @@ import {
   formatElapsedDuration,
   selectMesaViewModel,
   type MesaStreamState,
+  type MesaViewModel,
   type RemoteAdminNotice,
 } from './mesa-state.js';
 
@@ -85,7 +86,7 @@ function extractErrorInfo(err: unknown): {
   }
   return {
     code: null,
-    message: 'Sem conexão — reconectando...',
+    message: 'Sem conexão. Reconectando...',
   };
 }
 
@@ -117,6 +118,182 @@ function applyMesaLocally(
     server_now: prev.serverNow,
     data: { mesa },
   });
+}
+
+function MesaStatusBanners({
+  actionError,
+  remoteNotice,
+  lembrarPular,
+  activePassagem,
+  onDismissRemoteNotice,
+}: {
+  readonly actionError: string | null;
+  readonly remoteNotice: RemoteAdminNotice | null;
+  readonly lembrarPular: boolean;
+  readonly activePassagem: PassagemDto | null;
+  readonly onDismissRemoteNotice: () => void;
+}) {
+  return (
+    <>
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
+        >
+          <AlertTriangle size={20} strokeWidth={2.25} aria-hidden="true" />
+          <span>{actionError}</span>
+        </div>
+      ) : null}
+
+      {remoteNotice ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--qf-action-recall)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
+        >
+          <div className="flex items-center gap-2.5">
+            <Info
+              size={20}
+              strokeWidth={2.25}
+              className="shrink-0 text-[var(--qf-action-recall)]"
+              aria-hidden="true"
+            />
+            <span>{remoteNotice.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissRemoteNotice}
+            className="shrink-0 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer"
+          >
+            Dispensar
+          </button>
+        </div>
+      ) : null}
+
+      {lembrarPular && activePassagem ? (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-action-skip-lip)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
+        >
+          <Info
+            size={20}
+            strokeWidth={2.25}
+            className="shrink-0 text-[var(--qf-action-skip-text)]"
+            aria-hidden="true"
+          />
+          <span>
+            Esta senha já foi chamada {activePassagem.total_chamadas} vezes. Se a pessoa não compareceu, você pode pular esta senha.
+          </span>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function ActiveSenhaCard({
+  viewModel,
+  nowMs,
+  compact,
+}: {
+  readonly viewModel: MesaViewModel;
+  readonly nowMs: number;
+  readonly compact: boolean;
+}) {
+  const activeSwatch = viewModel.activeFila
+    ? CURATED_SWATCHES[viewModel.activeFila.cor_swatch] ?? CURATED_SWATCHES.emerald
+    : null;
+  const activeSwatchInk = viewModel.activeFila
+    ? getSwatchInkOnWhite(viewModel.activeFila.cor_swatch)
+    : 'var(--qf-ink-muted)';
+
+  return (
+    <div
+      className={`relative overflow-hidden border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] ${
+        compact ? 'rounded-[22px] p-4 sm:p-5' : 'rounded-[24px] p-5'
+      }`}
+    >
+      {activeSwatch ? (
+        <span
+          className="absolute inset-y-0 left-0 w-2"
+          style={{ backgroundColor: activeSwatch.light_bg }}
+          aria-hidden="true"
+        />
+      ) : null}
+
+      {viewModel.activePassagem ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 pl-2">
+          <div className="min-w-0">
+            <p
+              className={`truncate font-semibold ${
+                compact
+                  ? 'text-[length:var(--qf-text-body-sm)]'
+                  : 'text-[length:var(--qf-text-body-base)]'
+              }`}
+              style={{ color: activeSwatchInk }}
+            >
+              {viewModel.activeFila?.nome ?? 'Atendimento atual'}
+              {viewModel.activePassagem.estourou_sla ? ' · Prioridade SLA' : ''}
+            </p>
+            <h1
+              data-testid="active-senha-code"
+              className={`qf-mono mt-1 font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)] ${
+                compact
+                  ? 'text-[clamp(2.75rem,11vw,4.5rem)]'
+                  : 'text-[clamp(3.25rem,6.5vh,5rem)]'
+              }`}
+            >
+              {viewModel.activePassagem.codigo}
+            </h1>
+          </div>
+
+          <div className={compact ? 'text-left sm:text-right' : 'text-right'}>
+            <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+              {compact ? 'Em atendimento' : 'Tempo em atendimento'}
+            </p>
+            <p
+              data-testid="active-service-timer"
+              className={`mt-0.5 inline-flex items-center gap-1.5 font-bold text-[var(--qf-ink)] qf-tabular-nums ${
+                compact
+                  ? 'text-[length:var(--qf-text-body-lg)]'
+                  : 'text-[length:var(--qf-text-page-title)]'
+              }`}
+            >
+              <Clock size={compact ? 18 : 22} strokeWidth={2} aria-hidden="true" />
+              <span>
+                {formatElapsedDuration(viewModel.activePassagem.chamada_em, nowMs)}
+              </span>
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <h1
+            className={`font-bold tracking-[-0.02em] text-[var(--qf-ink)] ${
+              compact
+                ? 'text-[length:var(--qf-text-body-lg)]'
+                : 'text-[length:var(--qf-text-page-title)]'
+            }`}
+          >
+            Aguardando próxima chamada
+          </h1>
+          <p
+            className={`mt-1 text-[var(--qf-ink-muted)] qf-tabular-nums ${
+              compact
+                ? 'text-[length:var(--qf-text-body-sm)]'
+                : 'text-[length:var(--qf-text-body-base)]'
+            }`}
+          >
+            {viewModel.hasWaitingInScope
+              ? compact
+                ? `${viewModel.totalWaitingInScope} aguardando em ${viewModel.destino?.nome ?? 'destino'}.`
+                : `${viewModel.totalWaitingInScope} ${viewModel.totalWaitingInScope === 1 ? 'pessoa aguardando' : 'pessoas aguardando'} na fila.`
+              : compact
+                ? 'Nenhuma pessoa aguardando neste destino.'
+                : 'Nenhuma pessoa aguardando neste momento.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function MesaView({
@@ -213,99 +390,97 @@ export function MesaView({
           setStreamState(next);
 
           const activeMesaId = seatedMesaIdRef.current;
-          if (!activeMesaId) {
+          if (!activeMesaId || localActionInFlightRef.current) {
             return;
           }
 
-          if (!localActionInFlightRef.current) {
-            const prevActive = prev.passagensAtivas.find(
-              (p) => p.mesa_id === activeMesaId && p.estado === 'em_atendimento',
-            );
+          const prevActive = prev.passagensAtivas.find(
+            (p) => p.mesa_id === activeMesaId && p.estado === 'em_atendimento',
+          );
 
-            if (event.type === 'passagem_updated' && prevActive) {
-              const updated = event.data.passagem;
-              if (updated.id === prevActive.id) {
-                if (
-                  event.data.tipo_evento === 'devolucao_pausa' ||
-                  (updated.estado === 'esperando' && updated.mesa_id === null)
-                ) {
-                  remotePauseOutcomeRef.current = {
-                    kind: 'devolver_espera',
-                    codigo: prevActive.codigo,
-                  };
-                } else if (updated.estado === 'concluida') {
-                  remotePauseOutcomeRef.current = {
-                    kind: 'concluir',
-                    codigo: prevActive.codigo,
-                    senhaId: prevActive.senha_id,
-                  };
-                }
-              }
-            }
-
-            if (event.type === 'passagem_created') {
-              const created = event.data.passagem;
-              const pending = remotePauseOutcomeRef.current;
+          if (event.type === 'passagem_updated' && prevActive) {
+            const updated = event.data.passagem;
+            if (updated.id === prevActive.id) {
               if (
-                pending &&
-                pending.kind === 'concluir' &&
-                created.senha_id === pending.senhaId &&
-                created.ordem > 1
+                event.data.tipo_evento === 'devolucao_pausa' ||
+                (updated.estado === 'esperando' && updated.mesa_id === null)
               ) {
-                const dest = next.destinos.find((d) => d.id === created.destino_id);
                 remotePauseOutcomeRef.current = {
-                  kind: 'encaminhar',
-                  codigo: pending.codigo,
-                  destinoNome: dest?.nome ?? 'outro destino',
+                  kind: 'devolver_espera',
+                  codigo: prevActive.codigo,
+                };
+              } else if (updated.estado === 'concluida') {
+                remotePauseOutcomeRef.current = {
+                  kind: 'concluir',
+                  codigo: prevActive.codigo,
+                  senhaId: prevActive.senha_id,
                 };
               }
             }
+          }
 
-            if (event.type === 'mesa_updated' && event.data.mesa.id === activeMesaId) {
-              const prevMesa = prev.mesas.find((m) => m.id === activeMesaId);
-              const nextMesa = event.data.mesa;
-              if (prevMesa && prevMesa.status !== 'pausa' && nextMesa.status === 'pausa') {
-                const outcome = remotePauseOutcomeRef.current;
-                remotePauseOutcomeRef.current = null;
-                let message = 'Pausa aplicada pela gestão da Unidade.';
-                if (outcome?.kind === 'devolver_espera') {
-                  message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi devolvida ao topo da fila.`;
-                } else if (outcome?.kind === 'encaminhar') {
-                  message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi concluída e encaminhada para ${outcome.destinoNome}.`;
-                } else if (outcome?.kind === 'concluir') {
-                  message = `Pausa aplicada pela gestão: o atendimento da senha ${outcome.codigo} foi concluído.`;
-                }
-                setRemoteNotice({ kind: 'forced_pause', message });
-                setPauseModalOpen(false);
-                setSkipModalOpen(false);
-                setSpecificModalOpen(false);
-                setForwardModalState(null);
-              } else if (
-                prevMesa &&
-                nextMesa.status === 'aberta' &&
-                prevMesa.status === 'pausa'
-              ) {
-                setRemoteNotice((curr) =>
-                  curr?.kind === 'forced_pause' ? null : curr,
-                );
-              } else if (
-                prevMesa &&
-                !localEntryInFlightRef.current &&
-                prevMesa.atendente_atual_id &&
-                nextMesa.atendente_atual_id &&
-                prevMesa.atendente_atual_id !== nextMesa.atendente_atual_id
-              ) {
-                const novoNome = nextMesa.atendente_atual_nome ?? 'outro atendente';
-                const currentActive = next.passagensAtivas.find(
-                  (p) => p.mesa_id === activeMesaId && p.estado === 'em_atendimento',
-                );
-                setRemoteNotice({
-                  kind: 'attendant_swapped',
-                  message: currentActive
-                    ? `Atendente alterado pela gestão para ${novoNome}. O atendimento da senha ${currentActive.codigo} continua ativo.`
-                    : `Atendente alterado pela gestão para ${novoNome}.`,
-                });
+          if (event.type === 'passagem_created') {
+            const created = event.data.passagem;
+            const pending = remotePauseOutcomeRef.current;
+            if (
+              pending &&
+              pending.kind === 'concluir' &&
+              created.senha_id === pending.senhaId &&
+              created.ordem > 1
+            ) {
+              const dest = next.destinos.find((d) => d.id === created.destino_id);
+              remotePauseOutcomeRef.current = {
+                kind: 'encaminhar',
+                codigo: pending.codigo,
+                destinoNome: dest?.nome ?? 'outro destino',
+              };
+            }
+          }
+
+          if (event.type === 'mesa_updated' && event.data.mesa.id === activeMesaId) {
+            const prevMesa = prev.mesas.find((m) => m.id === activeMesaId);
+            const nextMesa = event.data.mesa;
+            if (prevMesa && prevMesa.status !== 'pausa' && nextMesa.status === 'pausa') {
+              const outcome = remotePauseOutcomeRef.current;
+              remotePauseOutcomeRef.current = null;
+              let message = 'Pausa aplicada pela gestão da Unidade.';
+              if (outcome?.kind === 'devolver_espera') {
+                message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi devolvida ao topo da fila.`;
+              } else if (outcome?.kind === 'encaminhar') {
+                message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi concluída e encaminhada para ${outcome.destinoNome}.`;
+              } else if (outcome?.kind === 'concluir') {
+                message = `Pausa aplicada pela gestão: o atendimento da senha ${outcome.codigo} foi concluído.`;
               }
+              setRemoteNotice({ kind: 'forced_pause', message });
+              setPauseModalOpen(false);
+              setSkipModalOpen(false);
+              setSpecificModalOpen(false);
+              setForwardModalState(null);
+            } else if (
+              prevMesa &&
+              nextMesa.status === 'aberta' &&
+              prevMesa.status === 'pausa'
+            ) {
+              setRemoteNotice((curr) =>
+                curr?.kind === 'forced_pause' ? null : curr,
+              );
+            } else if (
+              prevMesa &&
+              !localEntryInFlightRef.current &&
+              prevMesa.atendente_atual_id &&
+              nextMesa.atendente_atual_id &&
+              prevMesa.atendente_atual_id !== nextMesa.atendente_atual_id
+            ) {
+              const novoNome = nextMesa.atendente_atual_nome ?? 'outro atendente';
+              const currentActive = next.passagensAtivas.find(
+                (p) => p.mesa_id === activeMesaId && p.estado === 'em_atendimento',
+              );
+              setRemoteNotice({
+                kind: 'attendant_swapped',
+                message: currentActive
+                  ? `Atendente alterado pela gestão para ${novoNome}. O atendimento da senha ${currentActive.codigo} continua ativo.`
+                  : `Atendente alterado pela gestão para ${novoNome}.`,
+              });
             }
           }
         },
@@ -390,6 +565,33 @@ export function MesaView({
     return () => clearInterval(timer);
   }, [isPostCallLocked, isRecallCoolingDown]);
 
+  const handleEntryError = useCallback(
+    (err: unknown, mesaId: string, pin?: string) => {
+      const parsed = extractErrorInfo(err);
+      if (parsed.code === 'MESA_OCCUPIED_CONFIRM_REQUIRED') {
+        const mesa = streamState?.mesas.find((m) => m.id === mesaId);
+        setOccupiedConfirmMesa({
+          mesaId,
+          mesaNome: mesa?.nome ?? 'Mesa',
+          ocupanteNome: mesa?.atendente_atual_nome ?? null,
+          ...(pin !== undefined ? { pin } : {}),
+        });
+        return;
+      }
+      if (parsed.code === 'PIN_INVALID') {
+        const remaining = parsed.details?.tentativas_restantes;
+        setEntryError(
+          typeof remaining === 'number'
+            ? `PIN incorreto. ${remaining} ${remaining === 1 ? 'tentativa restante' : 'tentativas restantes'}.`
+            : 'PIN incorreto.',
+        );
+        return;
+      }
+      setEntryError(parsed.message);
+    },
+    [streamState?.mesas],
+  );
+
   const handleSubmitPin = useCallback(
     async (mesaId: string, pin: string, confirmarAssumir: boolean) => {
       setEntrySubmitting(true);
@@ -406,33 +608,13 @@ export function MesaView({
         setSeatedMesaId(res.mesa.id);
         commitStreamState((prev) => applyMesaLocally(prev, res.mesa));
       } catch (err) {
-        const parsed = extractErrorInfo(err);
-        if (parsed.code === 'MESA_OCCUPIED_CONFIRM_REQUIRED') {
-          const mesa = streamState?.mesas.find((m) => m.id === mesaId);
-          setOccupiedConfirmMesa({
-            mesaId,
-            mesaNome: mesa?.nome ?? 'Mesa',
-            ocupanteNome: mesa?.atendente_atual_nome ?? null,
-            pin,
-          });
-          return;
-        }
-        if (parsed.code === 'PIN_INVALID') {
-          const remaining = parsed.details?.tentativas_restantes;
-          setEntryError(
-            typeof remaining === 'number'
-              ? `PIN incorreto. ${remaining} ${remaining === 1 ? 'tentativa restante' : 'tentativas restantes'}.`
-              : 'PIN incorreto.',
-          );
-          return;
-        }
-        setEntryError(parsed.message);
+        handleEntryError(err, mesaId, pin);
       } finally {
         localEntryInFlightRef.current = false;
         setEntrySubmitting(false);
       }
     },
-    [transport, unidadeId, streamState?.mesas, commitStreamState],
+    [transport, unidadeId, commitStreamState, handleEntryError],
   );
 
   const handleEnterIndividual = useCallback(
@@ -454,23 +636,13 @@ export function MesaView({
         setSeatedMesaId(res.mesa.id);
         commitStreamState((prev) => applyMesaLocally(prev, res.mesa));
       } catch (err) {
-        const parsed = extractErrorInfo(err);
-        if (parsed.code === 'MESA_OCCUPIED_CONFIRM_REQUIRED') {
-          const mesa = streamState?.mesas.find((m) => m.id === mesaId);
-          setOccupiedConfirmMesa({
-            mesaId,
-            mesaNome: mesa?.nome ?? 'Mesa',
-            ocupanteNome: mesa?.atendente_atual_nome ?? null,
-          });
-          return;
-        }
-        setEntryError(parsed.message);
+        handleEntryError(err, mesaId);
       } finally {
         localEntryInFlightRef.current = false;
         setEntrySubmitting(false);
       }
     },
-    [transport, unidadeId, streamState?.mesas, commitStreamState],
+    [transport, unidadeId, commitStreamState, handleEntryError],
   );
 
   const destinosNameMap = useMemo(() => {
@@ -605,7 +777,7 @@ export function MesaView({
 
   const handleCallSpecific = useCallback(
     async (passagemId: string) => {
-      if (!viewModel || actionBusy) {
+      if (!viewModel || actionBusy || isPostCallLocked) {
         return;
       }
       await withLocalAction(async () => {
@@ -635,6 +807,7 @@ export function MesaView({
     [
       viewModel,
       actionBusy,
+      isPostCallLocked,
       withLocalAction,
       transport,
       unidadeId,
@@ -800,13 +973,6 @@ export function MesaView({
     }
   }, [viewModel, transport, unidadeId, onLeaveToLogin]);
 
-  const activeSwatch = viewModel?.activeFila
-    ? CURATED_SWATCHES[viewModel.activeFila.cor_swatch] ?? CURATED_SWATCHES.emerald
-    : null;
-  const activeSwatchInk = viewModel?.activeFila
-    ? getSwatchInkOnWhite(viewModel.activeFila.cor_swatch)
-    : 'var(--qf-ink-muted)';
-
   const primaryButtonLabel = (() => {
     if (!viewModel) {
       return 'Chamar próxima pessoa';
@@ -947,115 +1113,15 @@ export function MesaView({
             data-testid="mesa-etapa2-compact"
             className="mx-auto w-full max-w-lg min-w-0 space-y-3"
           >
-            {actionError ? (
-              <div
-                role="alert"
-                className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
-              >
-                <AlertTriangle size={20} strokeWidth={2.25} aria-hidden="true" />
-                <span>{actionError}</span>
-              </div>
-            ) : null}
+            <MesaStatusBanners
+              actionError={actionError}
+              remoteNotice={remoteNotice}
+              lembrarPular={lembrarPular}
+              activePassagem={viewModel.activePassagem}
+              onDismissRemoteNotice={() => setRemoteNotice(null)}
+            />
 
-            {remoteNotice ? (
-              <div
-                role="status"
-                className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--qf-action-recall)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Info
-                    size={20}
-                    strokeWidth={2.25}
-                    className="shrink-0 text-[var(--qf-action-recall)]"
-                    aria-hidden="true"
-                  />
-                  <span>{remoteNotice.message}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRemoteNotice(null)}
-                  className="shrink-0 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer"
-                >
-                  Dispensar
-                </button>
-              </div>
-            ) : null}
-
-            {lembrarPular && viewModel.activePassagem ? (
-              <div
-                role="status"
-                className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-action-skip-lip)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
-              >
-                <Info
-                  size={20}
-                  strokeWidth={2.25}
-                  className="shrink-0 text-[#78350f]"
-                  aria-hidden="true"
-                />
-                <span>
-                  Esta senha já foi chamada {viewModel.activePassagem.total_chamadas} vezes. Se a pessoa não compareceu, você pode pular esta senha.
-                </span>
-              </div>
-            ) : null}
-
-            <div className="relative overflow-hidden rounded-[22px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-4 sm:p-5">
-              {activeSwatch ? (
-                <span
-                  className="absolute inset-y-0 left-0 w-2"
-                  style={{ backgroundColor: activeSwatch.light_bg }}
-                  aria-hidden="true"
-                />
-              ) : null}
-
-              {viewModel.activePassagem ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 pl-2">
-                  <div className="min-w-0">
-                    <p
-                      className="truncate text-[length:var(--qf-text-body-sm)] font-semibold"
-                      style={{ color: activeSwatchInk }}
-                    >
-                      {viewModel.activeFila?.nome ?? 'Em atendimento'}
-                      {viewModel.activePassagem.estourou_sla ? ' · Prioridade SLA' : ''}
-                    </p>
-                    <h1
-                      data-testid="active-senha-code"
-                      className="qf-mono mt-1 text-[clamp(2.75rem,11vw,4.5rem)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]"
-                    >
-                      {viewModel.activePassagem.codigo}
-                    </h1>
-                  </div>
-
-                  <div className="text-left sm:text-right">
-                    <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-                      Em atendimento
-                    </p>
-                    <p
-                      data-testid="active-service-timer"
-                      className="mt-0.5 inline-flex items-center gap-1.5 text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums"
-                    >
-                      <Clock size={18} strokeWidth={2} aria-hidden="true" />
-                      <span>
-                        {formatElapsedDuration(
-                          viewModel.activePassagem.chamada_em,
-                          nowMs,
-                        )}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <h1 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-                    Aguardando próxima chamada
-                  </h1>
-                  <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                    {viewModel.hasWaitingInScope
-                      ? `${viewModel.proximos.length} aguardando em ${viewModel.destino?.nome ?? 'destino'}.`
-                      : 'Nenhuma pessoa aguardando neste destino.'}
-                  </p>
-                </div>
-              )}
-            </div>
+            <ActiveSenhaCard viewModel={viewModel} nowMs={nowMs} compact />
 
             <div className="space-y-2.5">
               <TactileButton
@@ -1066,9 +1132,9 @@ export function MesaView({
                 className="w-full"
                 icon={
                   viewModel.primaryActionMode === 'forward' ? (
-                    <ArrowRight size={28} strokeWidth={2} />
+                    <ArrowRight size={32} strokeWidth={2} />
                   ) : (
-                    <Megaphone size={28} strokeWidth={2} />
+                    <Megaphone size={32} strokeWidth={2} />
                   )
                 }
               >
@@ -1084,7 +1150,7 @@ export function MesaView({
                   }
                   onClick={() => void handleRecall()}
                   className="w-full qf-tabular-nums"
-                  icon={<Volume2 size={28} strokeWidth={2} />}
+                  icon={<Volume2 size={32} strokeWidth={2} />}
                 >
                   {isRecallCoolingDown && viewModel.activePassagem
                     ? `Chamar de novo (${recallCooldownSeconds}s)`
@@ -1098,7 +1164,7 @@ export function MesaView({
                   }
                   onClick={() => setSkipModalOpen(true)}
                   className="w-full"
-                  icon={<SkipForward size={28} strokeWidth={2} />}
+                  icon={<SkipForward size={32} strokeWidth={2} />}
                 >
                   Pular
                 </TactileButton>
@@ -1108,7 +1174,7 @@ export function MesaView({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
-                disabled={actionBusy}
+                disabled={actionBusy || isPostCallLocked}
                 onClick={() => setSpecificModalOpen(true)}
                 className="rounded-lg px-1 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-action-specific)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
               >
@@ -1140,6 +1206,7 @@ export function MesaView({
 
             <MesaCompactQueueDrawer
               destinoNome={viewModel.destino?.nome ?? 'Destino'}
+              totalWaitingCount={viewModel.totalWaitingInScope}
               proximos={viewModel.proximos}
               nowMs={nowMs}
             />
@@ -1147,117 +1214,15 @@ export function MesaView({
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-start">
             <section data-testid="mesa-command-zone" className="space-y-3">
-              {actionError ? (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
-                >
-                  <AlertTriangle size={20} strokeWidth={2.25} aria-hidden="true" />
-                  <span>{actionError}</span>
-                </div>
-              ) : null}
+              <MesaStatusBanners
+                actionError={actionError}
+                remoteNotice={remoteNotice}
+                lembrarPular={lembrarPular}
+                activePassagem={viewModel.activePassagem}
+                onDismissRemoteNotice={() => setRemoteNotice(null)}
+              />
 
-              {remoteNotice ? (
-                <div
-                  role="status"
-                  className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--qf-action-recall)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Info
-                      size={20}
-                      strokeWidth={2.25}
-                      className="shrink-0 text-[var(--qf-action-recall)]"
-                      aria-hidden="true"
-                    />
-                    <span>{remoteNotice.message}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRemoteNotice(null)}
-                    className="shrink-0 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer"
-                  >
-                    Dispensar
-                  </button>
-                </div>
-              ) : null}
-
-              {lembrarPular && viewModel.activePassagem ? (
-                <div
-                  role="status"
-                  className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-action-skip-lip)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
-                >
-                  <Info
-                    size={20}
-                    strokeWidth={2.25}
-                    className="shrink-0 text-[#78350f]"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    Esta senha já foi chamada {viewModel.activePassagem.total_chamadas} vezes. Se a pessoa não compareceu, você pode pular esta senha.
-                  </span>
-                </div>
-              ) : null}
-
-              <div className="relative overflow-hidden rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-5">
-                {activeSwatch ? (
-                  <span
-                    className="absolute inset-y-0 left-0 w-2"
-                    style={{ backgroundColor: activeSwatch.light_bg }}
-                    aria-hidden="true"
-                  />
-                ) : null}
-
-                {viewModel.activePassagem ? (
-                  <div className="flex flex-wrap items-center justify-between gap-4 pl-2">
-                    <div className="min-w-0">
-                      <p
-                        className="text-[length:var(--qf-text-body-base)] font-semibold"
-                        style={{ color: activeSwatchInk }}
-                      >
-                        {viewModel.activeFila?.nome ?? 'Atendimento atual'}
-                        {viewModel.activePassagem.estourou_sla ? ' · Prioridade SLA' : ''}
-                      </p>
-                      <h1
-                        data-testid="active-senha-code"
-                        className="qf-mono mt-1 text-[clamp(3.25rem,6.5vh,5rem)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]"
-                      >
-                        {viewModel.activePassagem.codigo}
-                      </h1>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-                        Tempo em atendimento
-                      </p>
-                      <p
-                        data-testid="active-service-timer"
-                        className="mt-0.5 inline-flex items-center gap-2 text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)] qf-tabular-nums"
-                      >
-                        <Clock size={22} strokeWidth={2} aria-hidden="true" />
-                        <span>
-                          {formatElapsedDuration(
-                            viewModel.activePassagem.chamada_em,
-                            nowMs,
-                          )}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-                        Aguardando próxima chamada
-                      </h1>
-                      <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                        {viewModel.hasWaitingInScope
-                          ? `${viewModel.proximos.length} ${viewModel.proximos.length === 1 ? 'pessoa aguardando' : 'pessoas aguardando'} na fila.`
-                          : 'Nenhuma pessoa aguardando neste momento.'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <ActiveSenhaCard viewModel={viewModel} nowMs={nowMs} compact={false} />
 
               <div className="space-y-2.5">
                 <TactileButton
@@ -1308,7 +1273,7 @@ export function MesaView({
                 <TactileButton
                   data-testid="mesa-tactile-btn"
                   variant="specific"
-                  disabled={actionBusy}
+                  disabled={actionBusy || isPostCallLocked}
                   onClick={() => setSpecificModalOpen(true)}
                   className="w-full"
                   icon={<Search size={32} strokeWidth={2} />}
@@ -1342,14 +1307,16 @@ export function MesaView({
                       >
                         Encaminhar para outro destino
                       </button>
-                      <button
-                        type="button"
-                        disabled={actionBusy || isPostCallLocked}
-                        onClick={() => void handleConcludeActive()}
-                        className="rounded-lg px-2 py-1 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
-                      >
-                        Concluir sem chamar próxima
-                      </button>
+                      {viewModel.primaryActionMode !== 'conclude_only' ? (
+                        <button
+                          type="button"
+                          disabled={actionBusy || isPostCallLocked}
+                          onClick={() => void handleConcludeActive()}
+                          className="rounded-lg px-2 py-1 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
+                        >
+                          Concluir sem chamar próxima
+                        </button>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
@@ -1375,7 +1342,7 @@ export function MesaView({
             open={forwardModalState !== null}
             title={
               forwardModalState?.mode === 'reforward'
-                ? `Reencaminhar destino — ${forwardModalState.passagem.codigo}`
+                ? `Reencaminhar destino: ${forwardModalState.passagem.codigo}`
                 : 'Encaminhar atendimento'
             }
             subtitle={

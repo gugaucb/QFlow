@@ -20,9 +20,9 @@ const TEMPLATE_OPTIONS: readonly { value: TemplateNichoKey; label: string }[] = 
 type DemoSurfacePreview = 'mesa_pin' | 'mesa_etapa1' | 'mesa_etapa2' | 'resumo';
 
 const SURFACE_OPTIONS: readonly { value: DemoSurfacePreview; label: string }[] = [
-  { value: 'mesa_etapa1', label: 'Mesa Etapa 1' },
-  { value: 'mesa_etapa2', label: 'Mesa Etapa 2+' },
-  { value: 'mesa_pin', label: 'Entrada PIN' },
+  { value: 'mesa_etapa1', label: 'Mesa etapa 1' },
+  { value: 'mesa_etapa2', label: 'Mesa etapa 2+' },
+  { value: 'mesa_pin', label: 'Entrada por PIN' },
   { value: 'resumo', label: 'Resumo' },
 ];
 

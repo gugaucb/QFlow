@@ -806,11 +806,13 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
     });
     expect(mock.chamarProximoMock).toHaveBeenCalledTimes(1);
 
-    // During 2s post-call lock, primary button & skip are disabled
+    // During 2s post-call lock, primary button, skip, and specific call are disabled
     const forwardBtn = screen.getByRole('button', { name: 'Concluir e encaminhar' });
     const skipBtn = screen.getByRole('button', { name: 'Pular esta senha' });
+    const specificBtn = screen.getByRole('button', { name: 'Chamar senha específica' });
     expect(forwardBtn).toBeDisabled();
     expect(skipBtn).toBeDisabled();
+    expect(specificBtn).toBeDisabled();
 
     // Recall is also in 5s cooldown
     const recallBtnDuringCooldown = screen.getByRole('button', { name: /Chamar de novo/i });
@@ -858,15 +860,15 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
     });
     expect(mock.pularPassagemMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_1_ID, undefined);
 
-    // Open CallSpecific modal -> dynamic prefixes E, P, R
+    // Open CallSpecific modal -> dynamic prefixes E, P, R via connected SegmentedControl
     fireEvent.click(screen.getByRole('button', { name: 'Chamar senha específica' }));
     const specificDialog = screen.getByRole('dialog', { name: /Chamar senha específica/i });
-    expect(within(specificDialog).getByRole('button', { name: 'E' })).toBeInTheDocument();
-    expect(within(specificDialog).getByRole('button', { name: 'P' })).toBeInTheDocument();
-    expect(within(specificDialog).getByRole('button', { name: 'R' })).toBeInTheDocument();
+    expect(within(specificDialog).getByRole('tab', { name: 'E' })).toBeInTheDocument();
+    expect(within(specificDialog).getByRole('tab', { name: 'P' })).toBeInTheDocument();
+    expect(within(specificDialog).getByRole('tab', { name: 'R' })).toBeInTheDocument();
 
     // Type E-009 via physical keyboard while modal is open -> blocked because em_atendimento in another Mesa
-    fireEvent.click(within(specificDialog).getByRole('button', { name: 'E' }));
+    fireEvent.click(within(specificDialog).getByRole('tab', { name: 'E' }));
     fireEvent.keyDown(window, { key: '0' });
     fireEvent.keyDown(window, { key: '0' });
     fireEvent.keyDown(window, { key: '9' });
@@ -883,7 +885,7 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
     ).toBeDisabled();
 
     // Select R and type 008 -> allowed as out-of-filter exception with warning
-    fireEvent.click(within(specificDialog).getByRole('button', { name: 'R' }));
+    fireEvent.click(within(specificDialog).getByRole('tab', { name: 'R' }));
     fireEvent.keyDown(window, { key: 'Backspace' });
     fireEvent.keyDown(window, { key: 'Backspace' });
     fireEvent.keyDown(window, { key: 'Backspace' });
@@ -1330,5 +1332,118 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
       expect(screen.getByRole('heading', { name: /Guichê 01/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Trocar de Guichê/i })).toBeInTheDocument();
+  });
+
+  it('supports physical keyboard PIN entry, 2-char queue prefix in CallSpecific, avoids duplicate conclude link when queue is empty, and keeps 1366x768 XL mode clean', async () => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 1366,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      writable: true,
+      value: 768,
+    });
+    window.dispatchEvent(new Event('resize'));
+
+    const mock = new MockStationTransport();
+    const base = makeBaseSnapshot();
+    const filaAP = makeFila(4, 'AP', 'Atendimento Preferencial', false);
+    const activeAP = makePassagem(50, 'AP-007', filaAP.id, {
+      estado: 'em_atendimento',
+      mesa_id: MESA_1_ID,
+      atendente_id: ATENDENTE_1_ID,
+      chamada_em: '2026-12-13T14:55:00.000Z',
+      ultima_chamada_em: '2026-12-13T14:55:00.000Z',
+      total_chamadas: 1,
+    });
+
+    const snap: StationStreamSnapshot = {
+      ...base,
+      filas: [...base.filas, filaAP],
+      mesas: [
+        makeMesa({
+          id: MESA_1_ID,
+          nome: 'Guichê 01',
+          status: 'fechada',
+          fila_ids: [...base.filas.map((f) => f.id), filaAP.id],
+        }),
+        base.mesas[1]!,
+        base.mesas[2]!,
+      ],
+      passagens_ativas: [activeAP],
+    };
+
+    mock.entrarPinMesaMock.mockResolvedValueOnce({
+      mesa: {
+        ...snap.mesas[0]!,
+        status: 'aberta',
+        atendente_atual_id: ATENDENTE_1_ID,
+        atendente_atual_nome: 'Ana Paula Silva',
+      },
+      atendente: makeAtendente(),
+    });
+    mock.previewSenhaMock.mockResolvedValueOnce({
+      passagem: makePassagem(51, 'AP-012', filaAP.id, { estado: 'esperando' }),
+      chamavel: true,
+      fora_do_filtro_mesa: false,
+      motivo_bloqueio: null,
+    });
+
+    render(
+      <MesaView
+        transport={mock.asQueueTransport()}
+        unidadeId={UNIDADE_ID}
+        entryMode="station"
+        mesaPadraoId={MESA_1_ID}
+      />,
+    );
+
+    act(() => {
+      mock.pushSnapshot(snap);
+    });
+
+    // Physical keyboard directly enters PIN on pre-fixed desk
+    fireEvent.keyDown(window, { key: '2' });
+    fireEvent.keyDown(window, { key: '5' });
+    fireEvent.keyDown(window, { key: '8' });
+    fireEvent.keyDown(window, { key: '0' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(mock.entrarPinMesaMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_1_ID, {
+        pin: '2580',
+        confirmar_assumir: false,
+      });
+    });
+
+    // Empty queue + encaminha_por_padrao = false -> Concluir atendimento + Encaminhar para outro destino (NO duplicate Concluir sem chamar próxima)
+    expect(screen.getByRole('button', { name: 'Concluir atendimento' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Encaminhar para outro destino/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Concluir sem chamar próxima/i })).toBeNull();
+
+    // Activate Fonte Extra Grande on 1366x768
+    fireEvent.click(screen.getByRole('button', { name: /Fonte extra grande/i }));
+    expect(document.querySelector('[data-surface="mesa"]')).toHaveAttribute(
+      'data-text-scale',
+      'xl',
+    );
+    expect(screen.getByTestId('mesa-command-zone')).toBeInTheDocument();
+
+    // CallSpecific modal supports 2-char prefix "AP" via physical keyboard
+    fireEvent.click(screen.getByRole('button', { name: 'Chamar senha específica' }));
+    const specificDialog = screen.getByRole('dialog', { name: /Chamar senha específica/i });
+    expect(within(specificDialog).getByRole('tab', { name: 'AP' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: 'p' });
+    fireEvent.keyDown(window, { key: '0' });
+    fireEvent.keyDown(window, { key: '1' });
+    fireEvent.keyDown(window, { key: '2' });
+
+    await waitFor(() => {
+      expect(mock.previewSenhaMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_1_ID, 'AP-012');
+    });
   });
 });

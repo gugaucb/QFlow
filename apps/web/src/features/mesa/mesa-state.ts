@@ -9,6 +9,7 @@ import type {
   SwrrScopeDto,
 } from '@qflow/contracts';
 import {
+  listarPassagensElegiveisParaMesa,
   projetarProximosNaFila,
   type ExpedienteStatus,
   type Passagem,
@@ -66,6 +67,7 @@ export interface MesaViewModel {
   readonly isEtapa2Plus: boolean;
   readonly hasLaterEtapas: boolean;
   readonly proximos: readonly ProximoFilaViewItem[];
+  readonly totalWaitingInScope: number;
   readonly hasWaitingInScope: boolean;
   readonly puladasEscopo: readonly PassagemDto[];
   readonly encaminhados: readonly PassagemDto[];
@@ -339,7 +341,21 @@ export function selectMesaViewModel(
   );
 
   const proximos = projectProximosNaFila(state, mesaId, serverNowIso, 8);
-  const hasWaitingInScope = proximos.length > 0;
+  const totalWaitingInScope = listarPassagensElegiveisParaMesa(
+    buildDomainProjectionState(state, mesa),
+    {
+      id: mesa.id,
+      unidade_id: mesa.unidade_id,
+      etapa_id: mesa.etapa_id,
+      destino_id: mesa.destino_id,
+      nome: mesa.nome,
+      status: mesa.status,
+      atendente_atual_id: mesa.atendente_atual_id,
+      fila_ids: [...mesa.fila_ids],
+      ativo: mesa.ativo,
+    },
+  ).length;
+  const hasWaitingInScope = totalWaitingInScope > 0;
 
   const puladasEscopo = [...state.passagensPuladas]
     .filter(
@@ -422,6 +438,7 @@ export function selectMesaViewModel(
     isEtapa2Plus,
     hasLaterEtapas,
     proximos,
+    totalWaitingInScope,
     hasWaitingInScope,
     puladasEscopo,
     encaminhados,
@@ -455,87 +472,4 @@ export function formatElapsedDuration(
 export interface RemoteAdminNotice {
   readonly kind: 'forced_pause' | 'attendant_swapped';
   readonly message: string;
-}
-
-export function detectRemoteAdminNotice(params: {
-  prevState: MesaStreamState;
-  nextState: MesaStreamState;
-  mesaId: string;
-  event: StationStreamEvent;
-  localActionInFlight: boolean;
-}): RemoteAdminNotice | null {
-  const { prevState, nextState, mesaId, event, localActionInFlight } = params;
-  if (localActionInFlight) {
-    return null;
-  }
-
-  const prevMesa = prevState.mesas.find((m) => m.id === mesaId);
-  const nextMesa = nextState.mesas.find((m) => m.id === mesaId);
-  if (!prevMesa || !nextMesa) {
-    return null;
-  }
-
-  const prevActive = prevState.passagensAtivas.find(
-    (p) => p.mesa_id === mesaId && p.estado === 'em_atendimento',
-  );
-
-  if (
-    event.type === 'mesa_updated' &&
-    event.data.mesa.id === mesaId &&
-    prevMesa.status !== 'pausa' &&
-    nextMesa.status === 'pausa'
-  ) {
-    if (!prevActive) {
-      return {
-        kind: 'forced_pause',
-        message: 'Pausa aplicada pela gestão da Unidade.',
-      };
-    }
-
-    const updatedPrev = nextState.passagensAtivas.find(
-      (p) => p.id === prevActive.id,
-    );
-    if (updatedPrev?.estado === 'esperando' && updatedPrev.mesa_id === null) {
-      return {
-        kind: 'forced_pause',
-        message: `Pausa aplicada pela gestão: a senha ${prevActive.codigo} foi devolvida ao topo da fila.`,
-      };
-    }
-
-    const forwardedChild = nextState.encaminhadosRecentes.find(
-      (p) => p.senha_id === prevActive.senha_id && p.ordem > prevActive.ordem,
-    );
-    if (forwardedChild) {
-      const dest = nextState.destinos.find(
-        (d) => d.id === forwardedChild.destino_id,
-      );
-      return {
-        kind: 'forced_pause',
-        message: `Pausa aplicada pela gestão: a senha ${prevActive.codigo} foi concluída e encaminhada para ${dest?.nome ?? 'outro destino'}.`,
-      };
-    }
-
-    return {
-      kind: 'forced_pause',
-      message: `Pausa aplicada pela gestão: o atendimento da senha ${prevActive.codigo} foi concluído.`,
-    };
-  }
-
-  if (
-    event.type === 'mesa_updated' &&
-    event.data.mesa.id === mesaId &&
-    prevMesa.atendente_atual_id &&
-    nextMesa.atendente_atual_id &&
-    prevMesa.atendente_atual_id !== nextMesa.atendente_atual_id
-  ) {
-    const novoNome = nextMesa.atendente_atual_nome ?? 'outro atendente';
-    return {
-      kind: 'attendant_swapped',
-      message: prevActive
-        ? `Atendente alterado pela gestão para ${novoNome}. O atendimento da senha ${prevActive.codigo} continua ativo.`
-        : `Atendente alterado pela gestão para ${novoNome}.`,
-    };
-  }
-
-  return null;
 }

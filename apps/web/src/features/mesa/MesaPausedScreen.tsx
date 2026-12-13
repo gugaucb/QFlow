@@ -41,7 +41,7 @@ export function MesaPausedScreen({
           <Info
             size={20}
             strokeWidth={2.25}
-            className="mt-0.5 shrink-0 text-[#78350f]"
+            className="mt-0.5 shrink-0 text-[var(--qf-action-skip-text)]"
             aria-hidden="true"
           />
           <span>{remoteNotice.message}</span>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowRightLeft, Clock } from 'lucide-react';
+import { ArrowRightLeft } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { PassagemDto } from '@qflow/contracts';
 import { SegmentedControl } from '../../components/ui/index.js';
 import { getSwatchInkOnWhite } from '../../styles/swatches.js';
-import { formatElapsedDuration, type MesaViewModel } from './mesa-state.js';
+import { MesaQueueList } from './MesaQueueList.js';
+import type { MesaViewModel } from './mesa-state.js';
 
 export interface MesaSidebarProps {
   readonly viewModel: MesaViewModel;
@@ -38,7 +39,7 @@ export function MesaSidebar({
             options={[
               {
                 value: 'proximos',
-                label: `Próximos (${viewModel.proximos.length})`,
+                label: 'Próximos na fila',
               },
               {
                 value: 'encaminhados',
@@ -53,70 +54,18 @@ export function MesaSidebar({
             Próximos na fila
           </h2>
           <span className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-            {viewModel.proximos.length} aguardando
+            {viewModel.totalWaitingInScope} aguardando
           </span>
         </div>
       )}
 
       {currentTab === 'proximos' ? (
-        <div
-          data-testid="proximos-fila-list"
-          className="divide-y divide-[var(--qf-border)]"
-        >
-          {viewModel.proximos.length === 0 ? (
-            <p className="py-6 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Nenhuma pessoa aguardando neste escopo.
-            </p>
-          ) : (
-            viewModel.proximos.map((item, idx) => {
-              const swatchKey = item.fila?.cor_swatch ?? 'emerald';
-              const swatch = CURATED_SWATCHES[swatchKey] ?? CURATED_SWATCHES.emerald;
-              const inkColor = getSwatchInkOnWhite(swatchKey);
-              return (
-                <div
-                  key={item.passagem_id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="h-8 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: swatch.light_bg }}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="qf-mono text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-                          {item.codigo}
-                        </span>
-                        <span className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-                          #{idx + 1}
-                        </span>
-                      </div>
-                      <p
-                        className="truncate text-[length:var(--qf-text-body-sm)] font-semibold"
-                        style={{ color: inkColor }}
-                      >
-                        {item.fila?.nome ?? 'Fila'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <span className="inline-flex items-center gap-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-                      <Clock size={14} strokeWidth={2} aria-hidden="true" />
-                      {formatElapsedDuration(item.entrada_em, nowMs)}
-                    </span>
-                    {item.estourou_sla ? (
-                      <p className="text-[length:var(--qf-text-body-sm)] font-semibold text-[#78350f]">
-                        Prioridade SLA
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <MesaQueueList
+          items={viewModel.proximos}
+          nowMs={nowMs}
+          emptyMessage="Nenhuma pessoa aguardando neste escopo."
+          testId="proximos-fila-list"
+        />
       ) : (
         <div
           data-testid="encaminhados-list"

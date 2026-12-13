@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  Delete,
   KeyRound,
   Lock,
   UserCheck,
 } from 'lucide-react';
 import type { MesaDto } from '@qflow/contracts';
 import { PillButton } from '../../components/ui/index.js';
+import { NumericKeypad } from './NumericKeypad.js';
 import { formatElapsedDuration, type MesaStreamState } from './mesa-state.js';
 
 export type MesaEntryMode = 'station' | 'individual';
@@ -39,8 +39,6 @@ export interface MesaEntryGateProps {
   readonly onCancelOccupiedConfirm: () => void;
   readonly onClearError: () => void;
 }
-
-const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export function MesaEntryGate({
   state,
@@ -143,15 +141,56 @@ export function MesaEntryGate({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }, [selectedMesa?.pin_bloqueada_ate, nowMs]);
 
-  const handleDigit = (digit: string) => {
-    onClearError();
-    setPin((prev) => (prev.length >= 4 ? prev : `${prev}${digit}`));
-  };
+  const handleDigit = useCallback(
+    (digit: string) => {
+      onClearError();
+      setPin((prev) => (prev.length >= 4 ? prev : `${prev}${digit}`));
+    },
+    [onClearError],
+  );
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     onClearError();
     setPin((prev) => prev.slice(0, -1));
-  };
+  }, [onClearError]);
+
+  const handleClearPin = useCallback(() => {
+    onClearError();
+    setPin('');
+  }, [onClearError]);
+
+  useEffect(() => {
+    if (entryMode !== 'station' || !selectedMesa || occupiedConfirmMesa) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if (/^[0-9]$/.test(e.key) && !submitting) {
+        e.preventDefault();
+        handleDigit(e.key);
+      } else if (e.key === 'Backspace' && !submitting) {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === 'Enter' && pin.length === 4 && !submitting) {
+        e.preventDefault();
+        void onSubmitPin(selectedMesa.id, pin, false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    entryMode,
+    selectedMesa,
+    occupiedConfirmMesa,
+    submitting,
+    pin,
+    handleDigit,
+    handleBackspace,
+    onSubmitPin,
+  ]);
 
   const handlePinSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -265,13 +304,11 @@ export function MesaEntryGate({
         {isSelectedMesaLocked ? (
           <div
             role="alert"
-            className="mt-5 flex items-start gap-3 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-3.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
+            className="mt-4 flex items-start gap-3 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-3 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
           >
             <Lock size={22} strokeWidth={2.25} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <p>
-                Mesa bloqueada após 5 tentativas inválidas de PIN.
-              </p>
+              <p>Mesa bloqueada após 5 tentativas inválidas de PIN.</p>
               {lockoutRemaining ? (
                 <p className="mt-1 text-[length:var(--qf-text-body-sm)] qf-tabular-nums">
                   Liberação automática em {lockoutRemaining} ou via destrave do gestor.
@@ -284,7 +321,7 @@ export function MesaEntryGate({
         {errorMessage && !isSelectedMesaLocked ? (
           <div
             role="alert"
-            className="mt-5 flex items-start gap-3 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-3 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
+            className="mt-4 flex items-start gap-3 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-3 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
           >
             <AlertTriangle size={20} strokeWidth={2.25} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{errorMessage}</span>
@@ -335,46 +372,14 @@ export function MesaEntryGate({
             className="sr-only"
           />
 
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            {KEYPAD_DIGITS.map((digit) => (
-              <button
-                key={digit}
-                type="button"
-                disabled={submitting}
-                onClick={() => handleDigit(digit)}
-                className="qf-transition-transform qf-mono flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] border-b-4 bg-[var(--qf-surface)] text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] active:translate-y-[1px]"
-              >
-                {digit}
-              </button>
-            ))}
-            <button
-              type="button"
-              disabled={submitting || pin.length === 0}
-              onClick={() => {
-                onClearError();
-                setPin('');
-              }}
-              className="qf-transition-transform flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface-low)] text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
-            >
-              Limpar
-            </button>
-            <button
-              type="button"
+          <div className="mt-4">
+            <NumericKeypad
               disabled={submitting}
-              onClick={() => handleDigit('0')}
-              className="qf-transition-transform qf-mono flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] border-b-4 bg-[var(--qf-surface)] text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] active:translate-y-[1px]"
-            >
-              0
-            </button>
-            <button
-              type="button"
-              disabled={submitting || pin.length === 0}
-              onClick={handleBackspace}
-              aria-label="Apagar dígito"
-              className="qf-transition-transform flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface-low)] text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
-            >
-              <Delete size={20} strokeWidth={2} aria-hidden="true" />
-            </button>
+              disableClear={pin.length === 0}
+              onDigit={handleDigit}
+              onClear={handleClearPin}
+              onBackspace={handleBackspace}
+            />
           </div>
 
           <button
