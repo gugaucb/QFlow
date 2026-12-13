@@ -1,0 +1,202 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-qf-bg: var(--qf-bg);
+  --color-qf-surface: var(--qf-surface);
+  --color-qf-surface-low: var(--qf-surface-low);
+  --color-qf-surface-recessed: var(--qf-surface-recessed);
+  --color-qf-surface-hover: var(--qf-surface-hover);
+  --color-qf-ink: var(--qf-ink);
+  --color-qf-ink-muted: var(--qf-ink-muted);
+  --color-qf-border: var(--qf-border);
+  --color-qf-border-strong: var(--qf-border-strong);
+  --color-qf-border-assistive: var(--qf-border-assistive);
+  --color-qf-focus: var(--qf-focus);
+  --color-qf-primary: var(--qf-primary);
+  --color-qf-on-primary: var(--qf-on-primary);
+  --color-qf-error: var(--qf-error);
+  --color-qf-on-error: var(--qf-on-error);
+  --color-qf-error-container: var(--qf-error-container);
+}
+
+:root {
+  /* Light Editorial & Assistive Canvas (WCAG 2.1 AAA >= 7:1) */
+  --qf-bg: #eef0f3;
+  --qf-surface: #ffffff;
+  --qf-surface-low: #f6f7f9;
+  --qf-surface-recessed: #eef0f4;
+  --qf-surface-hover: #f3f5f8;
+  --qf-ink: #111318;
+  --qf-ink-muted: #525866;
+  --qf-border: #e6e8ee;
+  --qf-border-strong: #d5d9e2;
+  --qf-border-assistive: #cbd5e1;
+  --qf-border-assistive-lip: #94a3b8;
+  --qf-focus: #4f6bff;
+  --qf-primary: #111318;
+  --qf-on-primary: #ffffff;
+  --qf-error: #991b1b;
+  --qf-on-error: #ffffff;
+  --qf-error-container: #fef2f2;
+
+  /* Tactile AAA Action Buttons (4px solid bottom lip) */
+  --qf-action-next: #065f46;
+  --qf-on-action-next: #ffffff;
+  --qf-action-next-lip: #022c22;
+
+  --qf-action-recall: #1e40af;
+  --qf-on-action-recall: #ffffff;
+  --qf-action-recall-lip: #172554;
+
+  --qf-action-skip: #f59e0b;
+  --qf-action-skip-ink: #111318;
+  --qf-action-skip-lip: #b45309;
+
+  --qf-action-specific: #6d28d9;
+  --qf-on-action-specific: #ffffff;
+  --qf-action-specific-lip: #4c1d95;
+
+  --qf-action-forward: #111318;
+  --qf-on-action-forward: #ffffff;
+  --qf-action-forward-lip: #000000;
+
+  /* Alert "Chegou a sua vez" */
+  --qf-alert-turn-bg: #ecfdf5;
+  --qf-alert-turn-border: #065f46;
+  --qf-alert-turn-ink: #111318;
+  --qf-alert-turn-accent: #065f46;
+
+  /* 8 Curated AAA Queue Swatches */
+  --qf-swatch-crimson-bg: #991b1b;
+  --qf-swatch-crimson-ink: #ffffff;
+  --qf-swatch-crimson-dark: #fca5a5;
+
+  --qf-swatch-cobalt-bg: #1e40af;
+  --qf-swatch-cobalt-ink: #ffffff;
+  --qf-swatch-cobalt-dark: #93c5fd;
+
+  --qf-swatch-emerald-bg: #065f46;
+  --qf-swatch-emerald-ink: #ffffff;
+  --qf-swatch-emerald-dark: #34d399;
+
+  --qf-swatch-teal-bg: #115e59;
+  --qf-swatch-teal-ink: #ffffff;
+  --qf-swatch-teal-dark: #2dd4bf;
+
+  --qf-swatch-amber-bg: #f59e0b;
+  --qf-swatch-amber-ink: #111318;
+  --qf-swatch-amber-dark: #f59e0b;
+
+  --qf-swatch-violet-bg: #6d28d9;
+  --qf-swatch-violet-ink: #ffffff;
+  --qf-swatch-violet-dark: #c4b5fd;
+
+  --qf-swatch-rose-bg: #9f1239;
+  --qf-swatch-rose-ink: #ffffff;
+  --qf-swatch-rose-dark: #fda4af;
+
+  --qf-swatch-slate-bg: #334155;
+  --qf-swatch-slate-ink: #ffffff;
+  --qf-swatch-slate-dark: #cbd5e1;
+
+  /* Strict 2-Family Typography & Scale (hard floor >= 13px) */
+  --qf-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --qf-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --qf-text-ticket-display: 5rem;
+  --qf-text-page-title: 1.625rem;
+  --qf-text-body-lg: 1.125rem;
+  --qf-text-body-base: 0.9375rem;
+  --qf-text-body-sm: 0.84375rem;
+  --qf-text-table-compact: 0.8125rem;
+  --qf-text-code-ticket: 1rem;
+
+  /* Touch targets */
+  --qf-target-assistive-card: 84px;
+  --qf-target-tactile-btn: 76px;
+  --qf-target-pill-cta: 42px;
+
+  /* Motion (140ms-240ms, explicit properties only) */
+  --qf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --qf-duration-fast: 140ms;
+  --qf-duration-base: 180ms;
+  --qf-duration-slow: 240ms;
+}
+
+/* Sober Dark (TV de Salao & NOC Gerencial & Admin optional dark) */
+[data-theme="dark"] {
+  --qf-bg: #09090b;
+  --qf-surface: #18181b;
+  --qf-surface-low: #18181b;
+  --qf-surface-recessed: #27272a;
+  --qf-surface-hover: #27272a;
+  --qf-ink: #f5f6f8;
+  --qf-ink-muted: #a1a7b3;
+  --qf-border: #27272a;
+  --qf-border-strong: #3f3f46;
+}
+
+/* Fonte Extra Grande strictly scoped to assistive surfaces (Totem, Celular, Painel da Mesa) */
+[data-assistive-surface="true"][data-text-scale="xl"] {
+  --qf-text-page-title: clamp(1.95rem, 1.95rem + 0.3vw, 2.03125rem);
+  --qf-text-body-lg: clamp(1.35rem, 1.35rem + 0.2vw, 1.40625rem);
+  --qf-text-body-base: clamp(1.125rem, 1.125rem + 0.15vw, 1.171875rem);
+  --qf-text-body-sm: clamp(1.0125rem, 1.0125rem + 0.1vw, 1.055rem);
+  --qf-text-code-ticket: clamp(1.2rem, 1.2rem + 0.15vw, 1.25rem);
+  --qf-target-assistive-card: 104px;
+  --qf-target-tactile-btn: 94px;
+}
+
+html,
+body {
+  font-family: var(--qf-font-sans);
+  font-size: 16px;
+  background-color: var(--qf-bg);
+  color: var(--qf-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 3px solid var(--qf-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(79, 107, 255, 0.25);
+}
+
+.qf-tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.qf-mono {
+  font-family: var(--qf-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.qf-transition-transform {
+  transition-property: transform, opacity;
+  transition-duration: var(--qf-duration-base);
+  transition-timing-function: var(--qf-ease);
+}
+
+.qf-transition-enter {
+  transition-property: transform, opacity, clip-path;
+  transition-duration: var(--qf-duration-slow);
+  transition-timing-function: var(--qf-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qf-transition-transform,
+  .qf-transition-enter {
+    transition-duration: 1ms;
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .qf-transition-transform,
+[data-reduced-motion="true"] .qf-transition-enter {
+  transition-duration: 1ms;
+  animation: none;
+}
