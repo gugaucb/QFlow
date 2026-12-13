@@ -629,6 +629,18 @@ export class ApiRealtimeTransport implements QueueTransport {
     });
   }
 
+  entrarMesa(
+    unidadeId: string,
+    mesaId: string,
+    input?: { confirmar_assumir?: boolean },
+  ): Promise<{ mesa: MesaDto; atendente: AtendenteDto }> {
+    return this.requestJson({
+      method: 'POST',
+      path: `/api/v1/unidades/${encodeURIComponent(unidadeId)}/mesas/${encodeURIComponent(mesaId)}/entrar`,
+      body: input ?? {},
+    });
+  }
+
   sairMesa(unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
     return this.requestJson({
       method: 'POST',

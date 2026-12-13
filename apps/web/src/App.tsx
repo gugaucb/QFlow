@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
+import { MesaRoute } from './routes/mesa.js';
 import { ParearRoute } from './routes/parear.js';
 import { STokenRoute } from './routes/s-token.js';
 import { SurfaceShell } from './routes/surface-shells.js';
@@ -21,16 +22,7 @@ export function AppRoutes() {
       <Route path="/totem" element={<TotemRoute />} />
       <Route path="/s/:token" element={<STokenRoute />} />
       <Route path="/u/:slug" element={<USlugRoute />} />
-      <Route
-        path="/mesa"
-        element={
-          <SurfaceShell
-            surface="mesa"
-            title="Painel da mesa"
-            description="Operação da mesa de atendimento."
-          />
-        }
-      />
+      <Route path="/mesa" element={<MesaRoute />} />
       <Route
         path="/tv"
         element={

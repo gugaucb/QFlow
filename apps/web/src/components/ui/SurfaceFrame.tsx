@@ -62,7 +62,7 @@ export function SurfaceFrame({
       data-assistive-surface={String(policy.assistiveSurface)}
       data-text-scale={textScale}
       data-reduced-motion={String(reducedMotion)}
-      className={`min-h-screen bg-[var(--qf-bg)] text-[var(--qf-ink)] ${className}`}
+      className={`${root ? 'min-h-screen' : 'flex-1'} bg-[var(--qf-bg)] text-[var(--qf-ink)] ${className}`}
     >
       {children}
     </div>

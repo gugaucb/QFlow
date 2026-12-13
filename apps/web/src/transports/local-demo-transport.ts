@@ -398,10 +398,14 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       seq: next.seq + 1,
     };
     this.writeToStorage();
-    this.channel?.postMessage({
-      type: 'state_sync',
-      state: this.state,
-    } satisfies DemoBroadcastMessage);
+    try {
+      this.channel?.postMessage({
+        type: 'state_sync',
+        state: this.state,
+      } satisfies DemoBroadcastMessage);
+    } catch {
+      // Ignore BroadcastChannel InvalidStateError if disposed during StrictMode remount
+    }
     this.pushSnapshotsToAll();
     if (hints) {
       this.pushEventsToAll(hints);
@@ -1082,6 +1086,51 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     return { mesa: this.mapMesaDto(updatedMesa), atendente: atendenteDto };
   }
 
+  async entrarMesa(
+    _unidadeId: string,
+    mesaId: string,
+    input?: { confirmar_assumir?: boolean },
+  ): Promise<{ mesa: MesaDto; atendente: AtendenteDto }> {
+    const mesa = this.state.domainState.mesas.find((m) => m.id === mesaId);
+    if (!mesa) {
+      throw new DomainError('NOT_FOUND', 'Mesa não encontrada.');
+    }
+    if (!mesa.ativo) {
+      throw new DomainError('VALIDATION_ERROR', `Mesa ${mesa.nome} está inativa.`);
+    }
+    const atendente = this.state.atendentes.find((a) => a.ativo);
+    if (!atendente) {
+      throw new DomainError('FORBIDDEN', 'Nenhum atendente ativo disponível.');
+    }
+    if (
+      mesa.status !== 'fechada' &&
+      mesa.atendente_atual_id &&
+      mesa.atendente_atual_id !== atendente.id &&
+      !input?.confirmar_assumir
+    ) {
+      throw new DomainError(
+        'MESA_OCCUPIED_CONFIRM_REQUIRED',
+        'Mesa ocupada por outro Atendente. Confirme para assumir o posto.',
+      );
+    }
+
+    const nextMesas = this.state.domainState.mesas.map((m) =>
+      m.id === mesaId
+        ? { ...m, status: 'aberta' as const, atendente_atual_id: atendente.id }
+        : m,
+    );
+    this.commitState(
+      {
+        ...this.state,
+        domainState: { ...this.state.domainState, mesas: nextMesas },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
+    const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
+    const { pin: _pin, ...atendenteDto } = atendente;
+    return { mesa: this.mapMesaDto(updatedMesa), atendente: atendenteDto };
+  }
+
   async sairMesa(_unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
     const hasActive = this.state.domainState.passagens.some(
       (p) => p.mesa_id === mesaId && p.estado === 'em_atendimento',
@@ -1149,16 +1198,28 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       throw new DomainError('NOT_FOUND', 'Senha não encontrada.');
     }
     const etapa = this.state.domainState.etapas.find((e) => e.id === mesa.etapa_id);
-    const chamavel =
-      (passagem.estado === 'esperando' || passagem.estado === 'pulada') &&
-      passagem.etapa_id === mesa.etapa_id &&
-      passagem.destino_id === mesa.destino_id;
+    let chamavel = false;
+    let motivoBloqueio: string | null = null;
+    if (this.state.domainState.expediente.status === 'encerrado') {
+      motivoBloqueio = 'Expediente encerrado.';
+    } else if (passagem.estado === 'em_atendimento') {
+      motivoBloqueio = 'Senha já está em atendimento em uma Mesa.';
+    } else if (passagem.estado === 'concluida' || passagem.estado === 'expirada') {
+      motivoBloqueio = `Passagem já finalizada (${passagem.estado}).`;
+    } else if (
+      passagem.etapa_id !== mesa.etapa_id ||
+      passagem.destino_id !== mesa.destino_id
+    ) {
+      motivoBloqueio = 'Passagem pertence a outro Destino ou Etapa.';
+    } else {
+      chamavel = true;
+    }
     return {
       passagem: this.mapPassagemDto(passagem),
       chamavel,
       fora_do_filtro_mesa:
         etapa?.ordem === 1 ? !mesa.fila_ids.includes(passagem.fila_id) : false,
-      motivo_bloqueio: chamavel ? null : 'Passagem indisponível para chamada.',
+      motivo_bloqueio: motivoBloqueio,
     };
   }
 

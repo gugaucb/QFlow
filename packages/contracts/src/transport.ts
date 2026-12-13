@@ -69,6 +69,12 @@ export interface QueueTransport {
     input: EntrarPinInput,
   ): Promise<{ mesa: MesaDto; atendente: AtendenteDto }>;
 
+  entrarMesa?(
+    unidadeId: string,
+    mesaId: string,
+    input?: { confirmar_assumir?: boolean },
+  ): Promise<{ mesa: MesaDto; atendente: AtendenteDto }>;
+
   sairMesa(unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }>;
 
   chamarProximo(
