@@ -192,16 +192,24 @@ body {
   transition-timing-function: var(--qf-ease);
 }
 
+.qf-transition-width {
+  transition-property: width;
+  transition-duration: var(--qf-duration-slow);
+  transition-timing-function: var(--qf-ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qf-transition-transform,
-  .qf-transition-enter {
+  .qf-transition-enter,
+  .qf-transition-width {
     transition-duration: 1ms;
     animation: none;
   }
 }
 
 [data-reduced-motion="true"] .qf-transition-transform,
-[data-reduced-motion="true"] .qf-transition-enter {
+[data-reduced-motion="true"] .qf-transition-enter,
+[data-reduced-motion="true"] .qf-transition-width {
   transition-duration: 1ms;
   animation: none;
 }

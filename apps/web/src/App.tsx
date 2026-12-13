@@ -3,8 +3,10 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
 import { ParearRoute } from './routes/parear.js';
+import { STokenRoute } from './routes/s-token.js';
 import { SurfaceShell } from './routes/surface-shells.js';
 import { TotemRoute } from './routes/totem.js';
+import { USlugRoute } from './routes/u-slug.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
 
@@ -17,26 +19,8 @@ export function AppRoutes() {
       <Route path="/convites/:token" element={<ConvitesRoute />} />
 
       <Route path="/totem" element={<TotemRoute />} />
-      <Route
-        path="/s/:token"
-        element={
-          <SurfaceShell
-            surface="celular"
-            title="Meu acompanhamento"
-            description="Acompanhe a posição da sua senha em tempo real."
-          />
-        }
-      />
-      <Route
-        path="/u/:slug"
-        element={
-          <SurfaceShell
-            surface="celular"
-            title="Consultar senha"
-            description="Informe sua senha e código verificador para acompanhar o atendimento."
-          />
-        }
-      />
+      <Route path="/s/:token" element={<STokenRoute />} />
+      <Route path="/u/:slug" element={<USlugRoute />} />
       <Route
         path="/mesa"
         element={

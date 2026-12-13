@@ -1,0 +1,88 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
+import { CelularView } from '../features/celular/CelularView.js';
+import { useConnectionStore } from '../stores/connection-store.js';
+import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
+import { buscarSenhaPublica } from '../transports/publico-api.js';
+import { ApiTransportError } from '../transports/transport-error.js';
+
+interface STokenLocationState {
+  unidadeNome?: string;
+  unidadeSlug?: string;
+}
+
+export function STokenRoute() {
+  const { token = '' } = useParams<{ token: string }>();
+  const location = useLocation();
+  const routeState = (location.state as STokenLocationState | null) ?? null;
+
+  const setConnectionStatus = useConnectionStore((s) => s.setStatus);
+  const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+
+  const [unidadeNome, setUnidadeNome] = useState<string | undefined>(
+    routeState?.unidadeNome,
+  );
+  const [unidadeSlug, setUnidadeSlug] = useState<string | undefined>(
+    routeState?.unidadeSlug,
+  );
+  const [initialExpiredMotivo, setInitialExpiredMotivo] = useState<
+    'expirado' | null
+  >(null);
+
+  const transport = useMemo(
+    () =>
+      new ApiRealtimeTransport({
+        onStatusChange: (status) => setConnectionStatus(status),
+        onClockSync: (_offset, serverNow) => syncFromServerNow(serverNow),
+      }),
+    [setConnectionStatus, syncFromServerNow],
+  );
+
+  useEffect(() => {
+    return () => {
+      transport.dispose();
+    };
+  }, [transport]);
+
+  useEffect(() => {
+    if (!token) {
+      setInitialExpiredMotivo('expirado');
+      return;
+    }
+
+    let cancelled = false;
+    setInitialExpiredMotivo(null);
+
+    void buscarSenhaPublica(token, { onClockSync: syncFromServerNow })
+      .then((res) => {
+        if (!cancelled) {
+          setUnidadeNome(res.unidade_nome);
+          setUnidadeSlug(res.unidade_slug);
+        }
+      })
+      .catch((err) => {
+        if (
+          !cancelled &&
+          err instanceof ApiTransportError &&
+          (err.code === 'TOKEN_EXPIRED' || err.status === 410)
+        ) {
+          setInitialExpiredMotivo('expirado');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, syncFromServerNow]);
+
+  return (
+    <CelularView
+      transport={transport}
+      token={token}
+      isRoot
+      {...(unidadeNome ? { unidadeNome } : {})}
+      {...(unidadeSlug ? { unidadeSlug } : {})}
+      initialExpiredMotivo={initialExpiredMotivo}
+    />
+  );
+}

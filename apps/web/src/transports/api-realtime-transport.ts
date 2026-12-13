@@ -500,14 +500,32 @@ export class ApiRealtimeTransport implements QueueTransport {
 
         if (!response.ok) {
           let errCode: ApiErrorCode = 'INTERNAL_ERROR';
+          let errServerNow: string | undefined;
           try {
             const errBody = (await response.json()) as ApiErrorEnvelope;
             errCode = errBody.error?.code ?? errCode;
+            if (typeof errBody.server_now === 'string') {
+              errServerNow = errBody.server_now;
+              this.syncClock(errServerNow);
+            }
           } catch {
             // ignore non-JSON error body
           }
           if (errCode === 'DEVICE_REVOKED') {
             this.triggerRevocation();
+            return;
+          }
+          if (
+            stream === 'ticket' &&
+            (errCode === 'TOKEN_EXPIRED' || response.status === 410)
+          ) {
+            const expiredEvent: StreamEventMap['ticket'] = {
+              type: 'token_expired',
+              seq: lastSeq + 1,
+              server_now: errServerNow ?? new Date().toISOString(),
+              data: { motivo: 'expirado' },
+            };
+            (handlers as StreamHandlers<'ticket'>).onEvent(expiredEvent);
             return;
           }
           scheduleReconnect();
