@@ -6,6 +6,7 @@ import type {
   EmitirSenhaInput,
   EmitirSenhaResponse,
   EntrarPinInput,
+  IdempotentMutationOptions,
   MesaDto,
   PassagemDto,
   PreviewSenhaResponse,
@@ -263,8 +264,11 @@ export class ApiRealtimeTransport implements QueueTransport {
     path: string;
     body?: unknown;
     idempotent?: boolean;
+    idempotencyKey?: string;
   }): Promise<T> {
-    const idempotencyKey = params.idempotent ? this.generateIdempotencyKey() : null;
+    const idempotencyKey = params.idempotent
+      ? (params.idempotencyKey ?? this.generateIdempotencyKey())
+      : null;
     const maxAttempts = params.idempotent ? 1 + this.maxTransientRetries : 1;
 
     let lastError: unknown;
@@ -581,12 +585,17 @@ export class ApiRealtimeTransport implements QueueTransport {
 
   // --- QueueTransport REST Methods ---
 
-  emitirSenha(unidadeId: string, input: EmitirSenhaInput): Promise<EmitirSenhaResponse> {
+  emitirSenha(
+    unidadeId: string,
+    input: EmitirSenhaInput,
+    options?: IdempotentMutationOptions,
+  ): Promise<EmitirSenhaResponse> {
     return this.requestJson({
       method: 'POST',
       path: `/api/v1/unidades/${encodeURIComponent(unidadeId)}/senhas`,
       body: input,
       idempotent: true,
+      ...(options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     });
   }
 

@@ -60,6 +60,7 @@ export const totemStreamSnapshotSchema = z.object({
     nome: z.string(),
     slug: z.string(),
     recepcao_aberta: z.boolean(),
+    horario_funcionamento: z.string().max(240).optional(),
     fonte_extra_grande_padrao: z.boolean(),
     impressao_termica: z.boolean(),
     dicionario_rotulos: dicionarioRotulosSchema,
@@ -77,6 +78,7 @@ export const totemStreamEventSchema = z.discriminatedUnion('type', [
     'unit_config_updated',
     z.object({
       recepcao_aberta: z.boolean(),
+      horario_funcionamento: z.string().max(240).optional(),
       fonte_extra_grande_padrao: z.boolean(),
       impressao_termica: z.boolean(),
       dicionario_rotulos: dicionarioRotulosSchema,

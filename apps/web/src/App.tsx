@@ -4,6 +4,7 @@ import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
 import { ParearRoute } from './routes/parear.js';
 import { SurfaceShell } from './routes/surface-shells.js';
+import { TotemRoute } from './routes/totem.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
 
@@ -15,16 +16,7 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/convites/:token" element={<ConvitesRoute />} />
 
-      <Route
-        path="/totem"
-        element={
-          <SurfaceShell
-            surface="totem"
-            title="Totem de autoatendimento"
-            description="Escolha sua fila para retirar sua senha."
-          />
-        }
-      />
+      <Route path="/totem" element={<TotemRoute />} />
       <Route
         path="/s/:token"
         element={

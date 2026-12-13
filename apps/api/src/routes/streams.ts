@@ -364,6 +364,7 @@ export async function registerStreamsRoutes(
               nome: ctx.unidade.nome,
               slug: ctx.unidade.slug,
               recepcao_aberta: ctx.unidade.recepcao_aberta,
+              horario_funcionamento: ctx.unidade.horario_funcionamento,
               fonte_extra_grande_padrao: ctx.unidade.fonte_extra_grande_padrao,
               impressao_termica: ctx.unidade.impressao_termica,
               dicionario_rotulos: ctx.unidade.dicionario_rotulos,
@@ -428,6 +429,7 @@ export async function registerStreamsRoutes(
                   server_now: serverNow,
                   data: {
                     recepcao_aberta: ctx.unidade.recepcao_aberta,
+                    horario_funcionamento: ctx.unidade.horario_funcionamento,
                     fonte_extra_grande_padrao: ctx.unidade.fonte_extra_grande_padrao,
                     impressao_termica: ctx.unidade.impressao_termica,
                     dicionario_rotulos: ctx.unidade.dicionario_rotulos,

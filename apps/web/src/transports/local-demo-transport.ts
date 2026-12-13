@@ -6,6 +6,7 @@ import type {
   EntrarPinInput,
   EtapaDto,
   FilaDto,
+  IdempotentMutationOptions,
   KpiExpedienteDto,
   MesaDto,
   NocStreamEvent,
@@ -618,6 +619,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
           nome: this.state.unidade.nome,
           slug: this.state.unidade.slug,
           recepcao_aberta: d.recepcao_aberta,
+          horario_funcionamento: this.state.unidade.horario_funcionamento,
           fonte_extra_grande_padrao: this.state.unidade.fonte_extra_grande_padrao,
           impressao_termica: this.state.unidade.impressao_termica,
           dicionario_rotulos: this.state.unidade.dicionario_rotulos,
@@ -731,6 +733,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
             server_now: serverNow,
             data: {
               recepcao_aberta: d.recepcao_aberta,
+              horario_funcionamento: this.state.unidade.horario_funcionamento,
               fonte_extra_grande_padrao: this.state.unidade.fonte_extra_grande_padrao,
               impressao_termica: this.state.unidade.impressao_termica,
               dicionario_rotulos: this.state.unidade.dicionario_rotulos,
@@ -950,6 +953,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   async emitirSenha(
     _unidadeId: string,
     input: EmitirSenhaInput,
+    _options?: IdempotentMutationOptions,
   ): Promise<EmitirSenhaResponse> {
     const nowIso = this.nowIso();
     const senhaId = this.nextUuid();

@@ -41,6 +41,10 @@ export interface StreamSubscription {
   close: () => void;
 }
 
+export interface IdempotentMutationOptions {
+  idempotencyKey?: string;
+}
+
 /**
  * Shared production transport interface implemented identically by
  * `ApiRealtimeTransport` (REST + SSE) and `LocalDemoTransport` (`/demo`).
@@ -53,7 +57,11 @@ export interface QueueTransport {
     handlers: StreamHandlers<K>,
   ): StreamSubscription;
 
-  emitirSenha(unidadeId: string, input: EmitirSenhaInput): Promise<EmitirSenhaResponse>;
+  emitirSenha(
+    unidadeId: string,
+    input: EmitirSenhaInput,
+    options?: IdempotentMutationOptions,
+  ): Promise<EmitirSenhaResponse>;
 
   entrarPinMesa(
     unidadeId: string,
