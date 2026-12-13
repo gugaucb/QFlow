@@ -470,7 +470,7 @@ describe('Slice 2: CelularView, Monotonic Progress, Multi-Etapa & Turn Alert', (
     const surface = document.querySelector('[data-surface="celular"]');
     expect(surface).toHaveAttribute('data-theme', 'light');
     expect(surface).toHaveAttribute('data-assistive-surface', 'true');
-    expect(screen.getByTestId('celular-ticket-code')).toHaveTextContent('G-019');
+    expect(screen.getByTestId('celular-senha-code')).toHaveTextContent('G-019');
     expect(screen.getByText('Faltam 4 pessoas antes da sua vez')).toBeInTheDocument();
     expect(
       screen.getByText(/A posição pode variar se chegar atendimento prioritário por lei/i),
@@ -573,7 +573,7 @@ describe('Slice 2: CelularView, Monotonic Progress, Multi-Etapa & Turn Alert', (
       harness.pushStatus('offline');
     });
     expect(screen.getByText('Sem conexão — reconectando...')).toBeInTheDocument();
-    expect(screen.getByTestId('celular-ticket-code')).toHaveTextContent('P-042');
+    expect(screen.getByTestId('celular-senha-code')).toHaveTextContent('P-042');
     expect(screen.getByText('Você é a próxima pessoa')).toBeInTheDocument();
 
     act(() => {
@@ -622,7 +622,7 @@ describe('Slice 2: CelularView, Monotonic Progress, Multi-Etapa & Turn Alert', (
     expect(
       screen.getByRole('heading', { name: 'Sua senha foi chamada e pulada' }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('celular-ticket-code')).toHaveTextContent('P-042');
+    expect(screen.getByTestId('celular-senha-code')).toHaveTextContent('P-042');
 
     // Concluida
     act(() => {
@@ -741,10 +741,13 @@ describe('Slice 2: CelularView, Monotonic Progress, Multi-Etapa & Turn Alert', (
     });
 
     const alertEl = screen.getByTestId('celular-turn-alert');
+    const surfaceShell = document.querySelector('[data-surface="celular"]')!;
+    expect(surfaceShell.className).toContain('bg-[var(--qf-alert-turn-bg)]');
+    expect(surfaceShell.className).toContain('border-[var(--qf-alert-turn-border)]');
     expect(alertEl.className).toContain('bg-[var(--qf-alert-turn-bg)]');
     expect(alertEl.className).toContain('border-[var(--qf-alert-turn-border)]');
     expect(screen.getByRole('heading', { name: 'Chegou a sua vez' })).toBeInTheDocument();
-    expect(screen.getByTestId('celular-ticket-code')).toHaveTextContent('E-007');
+    expect(screen.getByTestId('celular-senha-code')).toHaveTextContent('E-007');
     expect(screen.getByText('Consultório 04')).toBeInTheDocument();
 
     // Audio chime + vibration + pt-BR speech triggered
@@ -958,7 +961,7 @@ describe('Slice 3: ApiRealtimeTransport 410 TOKEN_EXPIRED & Public Routes (/u/:s
       expect(
         screen.getByRole('heading', { name: 'Meu acompanhamento' }),
       ).toBeInTheDocument();
-      expect(screen.getByTestId('celular-ticket-code')).toHaveTextContent('P-042');
+      expect(screen.getByTestId('celular-senha-code')).toHaveTextContent('P-042');
     });
     expect(screen.getByText('Faltam 2 pessoas antes da sua vez')).toBeInTheDocument();
   });

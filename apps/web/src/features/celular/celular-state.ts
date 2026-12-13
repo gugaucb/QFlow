@@ -84,11 +84,6 @@ export function applyTicketProjection(
         ? 100
         : computeWaitingProgress(next.pessoas_a_frente, baselineAhead);
 
-    const specialNotice: CelularSpecialNotice | null =
-      next.estado === 'esperando' && next.total_chamadas > 0 && next.chamada_em === null
-        ? { kind: 'devolucao_pausa' }
-        : null;
-
     const alertSignature =
       next.estado === 'em_atendimento'
         ? `1::${next.chamada_em ?? ''}::${next.total_chamadas}`
@@ -99,7 +94,7 @@ export function applyTicketProjection(
       passagemIndex: 1,
       baselineAhead,
       highWaterMark,
-      specialNotice,
+      specialNotice: null,
       lastAlertSignature: alertSignature,
       alertTriggerCount: alertSignature ? 1 : 0,
       tokenExpiredMotivo: null,

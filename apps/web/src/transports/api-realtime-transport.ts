@@ -490,7 +490,7 @@ export class ApiRealtimeTransport implements QueueTransport {
         const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
           method: 'GET',
           headers: this.buildHeaders({ Accept: 'text/event-stream' }),
-          credentials: 'include',
+          credentials: stream === 'ticket' ? 'omit' : 'include',
           signal: abortController.signal,
         });
 

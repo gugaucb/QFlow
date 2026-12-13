@@ -157,6 +157,18 @@ export function formatCodigoParaFalaPtBr(codigo: string): string {
   return rest ? `${prefix} ${zeros.join(' ')} ${rest}` : `${prefix} ${zeros.join(' ')}`;
 }
 
+export function resolveTurnDestination(params: {
+  mesaAtual: string | null;
+  destinoAtual: string;
+  etapaAtual: string;
+}): string {
+  return (
+    params.mesaAtual?.trim() ||
+    params.destinoAtual.trim() ||
+    params.etapaAtual.trim()
+  );
+}
+
 export function buildTurnSpeechText(params: {
   codigo: string;
   mesaAtual: string | null;
@@ -164,8 +176,7 @@ export function buildTurnSpeechText(params: {
   etapaAtual: string;
 }): string {
   const codigoFalado = formatCodigoParaFalaPtBr(params.codigo);
-  const localDestino =
-    params.mesaAtual?.trim() || params.destinoAtual.trim() || params.etapaAtual.trim();
+  const localDestino = resolveTurnDestination(params);
   if (localDestino) {
     return `Chegou a sua vez. Senha ${codigoFalado}. Dirija-se para ${localDestino}.`;
   }

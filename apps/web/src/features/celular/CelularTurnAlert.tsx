@@ -1,6 +1,7 @@
-import { BellRing, MapPin, Volume2, VolumeX } from 'lucide-react';
+import { BellRing, MapPin } from 'lucide-react';
 import type { TicketPublicProjection } from '@qflow/contracts';
-import { PillButton, TactileButton } from '../../components/ui/index.js';
+import { resolveTurnDestination } from '../../lib/speech-ptbr.js';
+import { CelularAudioControls } from './CelularAudioControls.js';
 
 export interface CelularTurnAlertProps {
   projection: TicketPublicProjection;
@@ -22,10 +23,11 @@ export function CelularTurnAlert({
   onActivateAudio,
   onToggleMute,
 }: CelularTurnAlertProps) {
-  const localDestino =
-    projection.mesa_atual?.trim() ||
-    projection.destino_atual.trim() ||
-    projection.etapa_atual.trim();
+  const localDestino = resolveTurnDestination({
+    mesaAtual: projection.mesa_atual,
+    destinoAtual: projection.destino_atual,
+    etapaAtual: projection.etapa_atual,
+  });
 
   const showEtapaContext =
     Boolean(projection.etapa_atual.trim()) &&
@@ -55,7 +57,7 @@ export function CelularTurnAlert({
           Sua senha
         </p>
         <div
-          data-testid="celular-ticket-code"
+          data-testid="celular-senha-code"
           className="qf-mono mt-1 text-[clamp(3.75rem,14vw,5.25rem)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-alert-turn-accent)]"
         >
           {projection.codigo}
@@ -84,46 +86,16 @@ export function CelularTurnAlert({
             ) : null}
           </div>
         </div>
-
-        {projection.total_chamadas > 1 ? (
-          <p className="qf-tabular-nums mt-4 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-alert-turn-accent)]">
-            Chamada nº {projection.total_chamadas}
-          </p>
-        ) : null}
       </div>
 
       <div className="mt-6 border-t-2 border-[var(--qf-alert-turn-border)]/25 pt-5">
-        {!audioUnlocked ? (
-          <TactileButton
-            variant="next"
-            className="w-full"
-            icon={<Volume2 size={28} strokeWidth={2.25} />}
-            onClick={onActivateAudio}
-          >
-            Ativar aviso de voz e som
-          </TactileButton>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-alert-turn-ink)]">
-              {muted
-                ? 'Aviso sonoro silenciado nesta tela.'
-                : 'Mantenha esta tela visível até chegar ao atendimento.'}
-            </p>
-            <PillButton
-              variant="secondary"
-              icon={
-                muted ? (
-                  <Volume2 size={18} strokeWidth={2.25} />
-                ) : (
-                  <VolumeX size={18} strokeWidth={2.25} />
-                )
-              }
-              onClick={onToggleMute}
-            >
-              {muted ? 'Reativar som' : 'Silenciar som'}
-            </PillButton>
-          </div>
-        )}
+        <CelularAudioControls
+          variant="turn-alert"
+          audioUnlocked={audioUnlocked}
+          muted={muted}
+          onActivateAudio={onActivateAudio}
+          onToggleMute={onToggleMute}
+        />
       </div>
     </section>
   );

@@ -141,7 +141,7 @@ export function CelularStatusScreen({
               Senha
             </p>
             <div
-              data-testid="celular-ticket-code"
+              data-testid="celular-senha-code"
               className="qf-mono mt-1 text-[clamp(3rem,12vw,4.5rem)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]"
             >
               {projection.codigo}
@@ -153,7 +153,7 @@ export function CelularStatusScreen({
           {copy.body}
         </p>
 
-        {unidadeSlug ? (
+        {unidadeSlug && (kind === 'token_expired' || kind === 'expirada') ? (
           <div className="mt-6 border-t border-[var(--qf-border)] pt-5">
             <Link
               to={`/u/${encodeURIComponent(unidadeSlug)}`}

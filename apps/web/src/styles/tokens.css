@@ -180,6 +180,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes qf-enter-once {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .qf-transition-transform {
   transition-property: transform, opacity;
   transition-duration: var(--qf-duration-base);
@@ -187,6 +198,7 @@ body {
 }
 
 .qf-transition-enter {
+  animation: qf-enter-once var(--qf-duration-slow) var(--qf-ease) both;
   transition-property: transform, opacity, clip-path;
   transition-duration: var(--qf-duration-slow);
   transition-timing-function: var(--qf-ease);
