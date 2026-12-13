@@ -1,6 +1,6 @@
 export const PRINT_80MM_PAGE_RULE = '@page { size: 80mm 297mm; margin: 0; }';
 
-export interface ThermalTicketPayload {
+export interface ThermalSenhaPayload {
   unidadeNome: string;
   unidadeSlug: string;
   codigo: string;
@@ -30,6 +30,16 @@ export interface ThermalPrintResult {
   error?: string;
 }
 
+export function formatEmitidaEmPtBr(isoTimestamp: string): string {
+  return new Date(isoTimestamp).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function encodeAscii(text: string): number[] {
   const normalized = text
     .normalize('NFD')
@@ -45,16 +55,11 @@ function buildEscPosQrCode(url: string): number[] {
   const pH = (storeLen >>> 8) & 0xff;
 
   return [
-    // Model 2
     0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00,
-    // Module size 6
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x06,
-    // Error correction level M (49 = 0x31)
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31,
-    // Store data in symbol storage area
     0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30,
     ...data,
-    // Print symbol
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30,
   ];
 }
@@ -63,33 +68,27 @@ function buildEscPosQrCode(url: string): number[] {
  * Generates an ESC/POS byte buffer for 80mm thermal printers supporting
  * Web Serial direct output.
  */
-export function buildEscPosTicketBytes(payload: ThermalTicketPayload): Uint8Array {
-  const formattedTime = new Date(payload.emitidaEm).toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export function buildEscPosSenhaBytes(payload: ThermalSenhaPayload): Uint8Array {
+  const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
 
   const bytes: number[] = [
-    0x1b, 0x40, // ESC @ (Initialize)
-    0x1b, 0x61, 0x01, // ESC a 1 (Center align)
+    0x1b, 0x40,
+    0x1b, 0x61, 0x01,
     ...encodeAscii(`${payload.unidadeNome}\n`),
     ...encodeAscii('--------------------------------\n\n'),
-    0x1d, 0x21, 0x33, // GS ! 0x33 (4x width, 4x height)
+    0x1d, 0x21, 0x33,
     ...encodeAscii(`${payload.codigo}\n`),
-    0x1d, 0x21, 0x00, // GS ! 0x00 (Normal size)
+    0x1d, 0x21, 0x00,
     ...encodeAscii(`\n${payload.filaNome}\n\n`),
     ...buildEscPosQrCode(payload.urlAcompanhamentoAbsoluta),
     ...encodeAscii('\nAcompanhe pelo celular:\n'),
     ...encodeAscii(`${payload.urlCurtaUnidade}\n`),
-    0x1b, 0x45, 0x01, // Bold on
+    0x1b, 0x45, 0x01,
     ...encodeAscii(`Codigo verificador: ${payload.codigoVerificador}\n`),
-    0x1b, 0x45, 0x00, // Bold off
+    0x1b, 0x45, 0x00,
     ...encodeAscii(`${formattedTime}\n`),
-    0x1b, 0x64, 0x04, // Feed 4 lines
-    0x1d, 0x56, 0x42, 0x00, // GS V 66 0 (Partial cut)
+    0x1b, 0x64, 0x04,
+    0x1d, 0x56, 0x42, 0x00,
   ];
 
   return new Uint8Array(bytes);
@@ -125,8 +124,8 @@ async function tryWriteWebSerial(
  * `@page { size: 80mm 297mm; margin: 0; }` (`--kiosk-printing`) dialog.
  * Never throws so the on-screen confirmation remains visible as fallback.
  */
-export async function printThermalTicket80mm(
-  payload: ThermalTicketPayload,
+export async function printThermalSenha80mm(
+  payload: ThermalSenhaPayload,
   options?: {
     serialPort?: SerialPortLike | null;
     printFn?: () => void;
@@ -144,7 +143,7 @@ export async function printThermalTicket80mm(
 
     if (port) {
       try {
-        const ok = await tryWriteWebSerial(port, buildEscPosTicketBytes(payload));
+        const ok = await tryWriteWebSerial(port, buildEscPosSenhaBytes(payload));
         if (ok) {
           return { method: 'web-serial', ok: true };
         }

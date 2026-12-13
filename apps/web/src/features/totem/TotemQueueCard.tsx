@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { FilaDto } from '@qflow/contracts';
 import { TotemQueueIcon } from './TotemQueueIcon.js';
+import { getSwatchInkOnWhite } from './totem-layout.js';
 
 export interface TotemQueueCardProps {
   fila: FilaDto;
@@ -23,6 +24,7 @@ export function TotemQueueCard({
   onSelect,
 }: TotemQueueCardProps) {
   const swatch = CURATED_SWATCHES[fila.cor_swatch] ?? CURATED_SWATCHES.emerald;
+  const inkOnWhite = getSwatchInkOnWhite(fila.cor_swatch);
 
   return (
     <button
@@ -41,7 +43,7 @@ export function TotemQueueCard({
 
       <div className="flex flex-1 items-center justify-between gap-4 px-5 py-4">
         <div className="flex min-w-0 items-center gap-4">
-          <TotemQueueIcon name={fila.icone} color={swatch.light_bg} />
+          <TotemQueueIcon name={fila.icone} color={inkOnWhite} />
           <div className="min-w-0">
             <span className="block text-[length:var(--qf-text-body-lg)] font-bold leading-snug tracking-[-0.01em] text-[var(--qf-ink)]">
               {fila.nome}
@@ -68,8 +70,8 @@ export function TotemQueueCard({
             />
           )}
           <span
-            className="qf-mono text-[1.75rem] font-bold leading-none"
-            style={{ color: swatch.light_bg }}
+            className="qf-mono text-[length:var(--qf-text-page-title)] font-bold leading-none"
+            style={{ color: inkOnWhite }}
           >
             {fila.prefixo}
           </span>

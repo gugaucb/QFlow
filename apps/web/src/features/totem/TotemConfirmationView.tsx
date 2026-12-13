@@ -1,16 +1,17 @@
 import { Check, Plus, Printer, QrCode } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { EmitirSenhaResponse, FilaDto, TotemStreamSnapshot } from '@qflow/contracts';
-import type { ThermalPrintResult } from '../../lib/print-80mm.js';
+import type { ThermalPrintResult, ThermalSenhaPayload } from '../../lib/print-80mm.js';
 import { TactileButton } from '../../components/ui/index.js';
 import { TotemPrintReceipt } from './TotemPrintReceipt.js';
 import { TotemQrCode } from './TotemQrCode.js';
+import { getSwatchInkOnWhite } from './totem-layout.js';
 
 export interface TotemConfirmationViewProps {
   unidade: TotemStreamSnapshot['unidade'];
   fila: FilaDto;
   issued: EmitirSenhaResponse;
-  trackingUrl: string;
+  receiptPayload: ThermalSenhaPayload;
   remainingSeconds: number;
   printResult: ThermalPrintResult | null;
   onExtendTimer: () => void;
@@ -21,13 +22,14 @@ export function TotemConfirmationView({
   unidade,
   fila,
   issued,
-  trackingUrl,
+  receiptPayload,
   remainingSeconds,
   printResult,
   onExtendTimer,
   onDone,
 }: TotemConfirmationViewProps) {
   const swatch = CURATED_SWATCHES[fila.cor_swatch] ?? CURATED_SWATCHES.emerald;
+  const inkOnWhite = getSwatchInkOnWhite(fila.cor_swatch);
   const codigo = issued.senha.codigo;
 
   return (
@@ -57,7 +59,7 @@ export function TotemConfirmationView({
 
           <p
             className="mt-3 text-[length:var(--qf-text-body-lg)] font-semibold"
-            style={{ color: swatch.light_bg }}
+            style={{ color: inkOnWhite }}
           >
             {fila.nome}
           </p>
@@ -73,7 +75,7 @@ export function TotemConfirmationView({
               <p className="max-w-[50ch] text-[length:var(--qf-text-body-lg)] font-semibold leading-snug text-[var(--qf-ink)]">
                 {printResult && !printResult.ok
                   ? `Comprovante na tela: anote ${codigo} ou aponte a câmera para o código ao lado.`
-                  : `Retire seu comprovante impresso (ou aponte a câmera para o código ao lado).`}
+                  : 'Retire seu comprovante impresso (ou aponte a câmera para o código ao lado).'}
               </p>
             </div>
           ) : (
@@ -90,12 +92,15 @@ export function TotemConfirmationView({
           </div>
 
           <div className="mt-4">
-            <TotemQrCode value={trackingUrl} size={184} />
+            <TotemQrCode value={receiptPayload.urlAcompanhamentoAbsoluta} size={184} />
           </div>
 
           <div className="mt-4 w-full border-t border-[var(--qf-border)] pt-4">
             <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Ou acesse <span className="font-semibold text-[var(--qf-ink)]">/u/{unidade.slug}</span>
+              Ou acesse{' '}
+              <span className="font-semibold text-[var(--qf-ink)]">
+                {receiptPayload.urlCurtaUnidade}
+              </span>
             </p>
             <p className="mt-1.5 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
               Código verificador:{' '}
@@ -139,17 +144,7 @@ export function TotemConfirmationView({
         </p>
       </div>
 
-      {unidade.impressao_termica ? (
-        <TotemPrintReceipt
-          unidadeNome={unidade.nome}
-          unidadeSlug={unidade.slug}
-          codigo={codigo}
-          filaNome={fila.nome}
-          codigoVerificador={issued.codigo_verificador}
-          trackingUrl={trackingUrl}
-          emitidaEm={issued.senha.emitida_em}
-        />
-      ) : null}
+      {unidade.impressao_termica ? <TotemPrintReceipt payload={receiptPayload} /> : null}
     </section>
   );
 }

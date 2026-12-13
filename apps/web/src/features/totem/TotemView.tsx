@@ -14,9 +14,10 @@ import {
   TextScaleToggle,
 } from '../../components/ui/index.js';
 import {
-  printThermalTicket80mm,
+  printThermalSenha80mm,
   type SerialPortLike,
   type ThermalPrintResult,
+  type ThermalSenhaPayload,
 } from '../../lib/print-80mm.js';
 import { playTotemConfirmBeep } from '../../lib/web-audio-beep.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
@@ -45,7 +46,7 @@ export interface TotemViewProps {
 interface IssuedState {
   fila: FilaDto;
   response: EmitirSenhaResponse;
-  trackingUrl: string;
+  receiptPayload: ThermalSenhaPayload;
   printResult: ThermalPrintResult | null;
 }
 
@@ -86,9 +87,21 @@ export function TotemView({
 
   const inFlightRef = useRef(false);
   const pendingIntentRef = useRef<{ filaId: string; idempotencyKey: string } | null>(null);
+  const printedPassagemIdRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const previousDefaultXlRef = useRef<boolean | null>(null);
   const unitDefaultXlRef = useRef<boolean>(false);
+
+  const syncDefaultTextScale = useCallback(
+    (unitDefaultXl: boolean) => {
+      unitDefaultXlRef.current = unitDefaultXl;
+      if (previousDefaultXlRef.current !== unitDefaultXl) {
+        previousDefaultXlRef.current = unitDefaultXl;
+        resetTotemTextScale(unitDefaultXl);
+      }
+    },
+    [resetTotemTextScale],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -107,14 +120,7 @@ export function TotemView({
         onSnapshot: (snap) => {
           setSnapshot(snap);
           syncFromServerNow(snap.server_now);
-          unitDefaultXlRef.current = snap.unidade.fonte_extra_grande_padrao;
-          if (previousDefaultXlRef.current === null) {
-            previousDefaultXlRef.current = snap.unidade.fonte_extra_grande_padrao;
-            resetTotemTextScale(snap.unidade.fonte_extra_grande_padrao);
-          } else if (previousDefaultXlRef.current !== snap.unidade.fonte_extra_grande_padrao) {
-            previousDefaultXlRef.current = snap.unidade.fonte_extra_grande_padrao;
-            resetTotemTextScale(snap.unidade.fonte_extra_grande_padrao);
-          }
+          syncDefaultTextScale(snap.unidade.fonte_extra_grande_padrao);
         },
         onEvent: (event) => {
           syncFromServerNow(event.server_now);
@@ -123,11 +129,7 @@ export function TotemView({
               prev ? { ...prev, filas_ativas: event.data.filas_ativas } : prev,
             );
           } else if (event.type === 'unit_config_updated') {
-            unitDefaultXlRef.current = event.data.fonte_extra_grande_padrao;
-            if (previousDefaultXlRef.current !== event.data.fonte_extra_grande_padrao) {
-              previousDefaultXlRef.current = event.data.fonte_extra_grande_padrao;
-              resetTotemTextScale(event.data.fonte_extra_grande_padrao);
-            }
+            syncDefaultTextScale(event.data.fonte_extra_grande_padrao);
             setSnapshot((prev) =>
               prev
                 ? {
@@ -180,7 +182,7 @@ export function TotemView({
     transport,
     unidadeId,
     onDeviceRevoked,
-    resetTotemTextScale,
+    syncDefaultTextScale,
     setConnectionStatus,
     syncFromServerNow,
     markRevoked,
@@ -190,8 +192,39 @@ export function TotemView({
     setIssuedState(null);
     setRemainingSeconds(0);
     setEmitError(null);
+    printedPassagemIdRef.current = null;
     resetTotemTextScale(unitDefaultXlRef.current);
   }, [resetTotemTextScale]);
+
+  // Dispatch 80mm thermal printing strictly AFTER `<TotemPrintReceipt>` mounts in the DOM
+  useEffect(() => {
+    if (!issuedState || !snapshot?.unidade.impressao_termica) {
+      return;
+    }
+    const passagemId = issuedState.response.passagem.id;
+    if (printedPassagemIdRef.current === passagemId) {
+      return;
+    }
+    printedPassagemIdRef.current = passagemId;
+
+    let cancelled = false;
+    void printThermalSenha80mm(issuedState.receiptPayload, {
+      ...(serialPort !== undefined ? { serialPort } : {}),
+      ...(printFn !== undefined ? { printFn } : {}),
+    }).then((result) => {
+      if (!cancelled) {
+        setIssuedState((prev) =>
+          prev && prev.response.passagem.id === passagemId
+            ? { ...prev, printResult: result }
+            : prev,
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [issuedState, snapshot?.unidade.impressao_termica, serialPort, printFn]);
 
   useEffect(() => {
     if (!issuedState) {
@@ -199,12 +232,7 @@ export function TotemView({
     }
 
     const timer = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          return 0;
-        }
-        return prev - 1;
-      });
+      setRemainingSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1_000);
 
     return () => clearInterval(timer);
@@ -284,27 +312,16 @@ export function TotemView({
 
         const baseOrigin =
           origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
-        const trackingUrl = `${baseOrigin}${res.url_acompanhamento}`;
-
-        let printResult: ThermalPrintResult | null = null;
-        if (snapshot.unidade.impressao_termica) {
-          printResult = await printThermalTicket80mm(
-            {
-              unidadeNome: snapshot.unidade.nome,
-              unidadeSlug: snapshot.unidade.slug,
-              codigo: res.senha.codigo,
-              filaNome: fila.nome,
-              codigoVerificador: res.codigo_verificador,
-              urlAcompanhamentoAbsoluta: trackingUrl,
-              urlCurtaUnidade: `/u/${snapshot.unidade.slug}`,
-              emitidaEm: res.senha.emitida_em,
-            },
-            {
-              ...(serialPort !== undefined ? { serialPort } : {}),
-              ...(printFn !== undefined ? { printFn } : {}),
-            },
-          );
-        }
+        const receiptPayload: ThermalSenhaPayload = {
+          unidadeNome: snapshot.unidade.nome,
+          unidadeSlug: snapshot.unidade.slug,
+          codigo: res.senha.codigo,
+          filaNome: fila.nome,
+          codigoVerificador: res.codigo_verificador,
+          urlAcompanhamentoAbsoluta: `${baseOrigin}${res.url_acompanhamento}`,
+          urlCurtaUnidade: `/u/${snapshot.unidade.slug}`,
+          emitidaEm: res.senha.emitida_em,
+        };
 
         setRemainingSeconds(
           snapshot.unidade.impressao_termica
@@ -314,8 +331,8 @@ export function TotemView({
         setIssuedState({
           fila,
           response: res,
-          trackingUrl,
-          printResult,
+          receiptPayload,
+          printResult: null,
         });
       } catch (err) {
         setEmitError(
@@ -328,16 +345,7 @@ export function TotemView({
         setEmittingFilaId(null);
       }
     },
-    [
-      snapshot,
-      isNetworkBlocked,
-      operationalBlock,
-      transport,
-      unidadeId,
-      origin,
-      serialPort,
-      printFn,
-    ],
+    [snapshot, isNetworkBlocked, operationalBlock, transport, unidadeId, origin],
   );
 
   const handleExtendTimer = useCallback(() => {
@@ -375,7 +383,7 @@ export function TotemView({
               unidade={snapshot.unidade}
               fila={issuedState.fila}
               issued={issuedState.response}
-              trackingUrl={issuedState.trackingUrl}
+              receiptPayload={issuedState.receiptPayload}
               remainingSeconds={remainingSeconds}
               printResult={issuedState.printResult}
               onExtendTimer={handleExtendTimer}

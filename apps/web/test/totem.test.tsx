@@ -15,8 +15,8 @@ import { TotemView } from '../src/features/totem/TotemView.js';
 import { encodeQrMatrix, renderQrSvgPaths } from '../src/lib/qr-code.js';
 import {
   PRINT_80MM_PAGE_RULE,
-  buildEscPosTicketBytes,
-  printThermalTicket80mm,
+  buildEscPosSenhaBytes,
+  printThermalSenha80mm,
 } from '../src/lib/print-80mm.js';
 import { resetTotemAudioContextForTests } from '../src/lib/web-audio-beep.js';
 import { useConnectionStore } from '../src/stores/connection-store.js';
@@ -297,13 +297,28 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
       expect(btn.textContent).not.toMatch(/aguardando|na fila|pessoas?/i);
     }
 
+    // Narrow viewport (< 900px) with 4 queues activates vertical scroll mode
+    setViewportWidth(640);
+    act(() => {
+      mock.pushEvent({
+        type: 'filas_updated',
+        seq: 2,
+        server_now: NOW_ISO,
+        data: { filas_ativas: [fG, fR, fP, fE] },
+      });
+    });
+    expect(grid).toHaveAttribute('data-grid-columns', '1');
+    expect(grid).toHaveAttribute('data-scroll-mode', 'true');
+    expect(screen.getByTestId('totem-scroll-indicator')).toBeInTheDocument();
+
+    setViewportWidth(1280);
     // 5-8 queues in landscape -> 2 columns, E and P stay at top
     const fC = makeFila(5, 'C', 'Coleta laboratorial', { cor_swatch: 'violet' });
     const fV = makeFila(6, 'V', 'Vacinação', { cor_swatch: 'rose' });
     act(() => {
       mock.pushEvent({
         type: 'filas_updated',
-        seq: 2,
+        seq: 3,
         server_now: NOW_ISO,
         data: { filas_ativas: [fC, fG, fV, fP, fR, fE] },
       });
@@ -342,7 +357,7 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
     act(() => {
       mock.pushEvent({
         type: 'filas_updated',
-        seq: 3,
+        seq: 4,
         server_now: NOW_ISO,
         data: { filas_ativas: nineFilas },
       });
@@ -488,7 +503,12 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
       makeEmitResponse(fP, 'P-042', 'tok_abc1234567890123', '9X4K'),
     );
 
-    const printSpy = vi.fn();
+    let receiptMountedWhenPrinted = false;
+    const printSpy = vi.fn(() => {
+      receiptMountedWhenPrinted = Boolean(
+        document.querySelector('[data-testid="totem-print-80mm"]'),
+      );
+    });
 
     render(
       <TotemView
@@ -574,7 +594,12 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
       makeEmitResponse(fG, 'G-018', 'tok_print_1234567890', '3M8P'),
     );
 
-    const printSpy = vi.fn();
+    let receiptMountedWhenPrinted = false;
+    const printSpy = vi.fn(() => {
+      receiptMountedWhenPrinted = Boolean(
+        document.querySelector('[data-testid="totem-print-80mm"]'),
+      );
+    });
 
     render(
       <TotemView
@@ -594,6 +619,7 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
     });
 
     expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(receiptMountedWhenPrinted).toBe(true);
     const receipt = screen.getByTestId('totem-print-80mm');
     expect(receipt).toHaveAttribute('data-page-rule', PRINT_80MM_PAGE_RULE);
     expect(receipt.querySelector('style')?.textContent).toContain(
@@ -617,7 +643,7 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
 
     // Verify ESC/POS Web Serial path directly
     const writtenChunks: Uint8Array[] = [];
-    const serialResult = await printThermalTicket80mm(
+    const serialResult = await printThermalSenha80mm(
       {
         unidadeNome: 'Clínica Central',
         unidadeSlug: 'clinica-central',
@@ -644,7 +670,7 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
 
     expect(serialResult).toEqual({ method: 'web-serial', ok: true });
     expect(writtenChunks).toHaveLength(1);
-    const escBytes = buildEscPosTicketBytes({
+    const escBytes = buildEscPosSenhaBytes({
       unidadeNome: 'Clínica Central',
       unidadeSlug: 'clinica-central',
       codigo: 'G-018',
