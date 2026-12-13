@@ -431,6 +431,7 @@ function createMockDucking(autoplayAllowed = true) {
     unlockAudio: vi.fn(async () => true),
     attachVideoElement: vi.fn(),
     attachYouTubePlayer: vi.fn(),
+    attachYouTubeIframe: vi.fn(),
     setMuted: vi.fn(),
     duck: vi.fn(async () => {
       events.push('duck');
@@ -764,6 +765,25 @@ describe('Seam 3: TvView & TvRoute (LGPD, Media 65/35, Fallback, Controls & Isol
     fireEvent.click(screen.getByRole('button', { name: /Silenciar/i }));
     expect(controller.setMuted).toHaveBeenCalledWith(true);
     expect(speaker.stop).toHaveBeenCalled();
+
+    // SSE reconnect snapshot clears stale active/pending FIFO timers so old pending calls never fire
+    await act(async () => {
+      mock.emitEvent({
+        type: 'call_announced',
+        seq: 8,
+        server_now: '2026-12-13T17:35:30.000Z',
+        data: makeChamadaItem({ passagem_id: 'p-stale-1', codigo: 'G-088', mesa_nome: 'Mesa 01', rotulo_mesa: 'Mesa' }),
+      });
+      mock.emitEvent({
+        type: 'call_announced',
+        seq: 9,
+        server_now: '2026-12-13T17:35:31.000Z',
+        data: makeChamadaItem({ passagem_id: 'p-stale-2', codigo: 'P-099', mesa_nome: 'Mesa 02', rotulo_mesa: 'Mesa' }),
+      });
+      mock.emitSnapshot(makeTvSnapshot({ last_seq: 10, ultimas_chamadas: [] }));
+      await vi.advanceTimersByTimeAsync(TV_MIN_ANNOUNCEMENT_MS);
+    });
+    expect(screen.queryByText('P-099')).toBeNull();
   });
 
   it('redirects /tv to /parear?revoked=1 when device is revoked', async () => {

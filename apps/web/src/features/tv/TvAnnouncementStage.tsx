@@ -45,6 +45,73 @@ function formatPublicSubtitle(
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+interface HeroCallDisplayProps {
+  item: TvChamadaItem;
+  theme: ThemePolarity;
+  modoPrivacidadeLgpd: boolean;
+  variant: 'fullscreen' | 'overlay';
+}
+
+function HeroCallDisplay({
+  item,
+  theme,
+  modoPrivacidadeLgpd,
+  variant,
+}: HeroCallDisplayProps) {
+  const subtitle = formatPublicSubtitle(item, modoPrivacidadeLgpd);
+  const isOverlay = variant === 'overlay';
+
+  return (
+    <div className="flex h-full items-stretch">
+      <div
+        className="w-3.5 shrink-0"
+        style={{
+          backgroundColor: getTvSwatchAccent(item.cor_swatch, theme),
+        }}
+        aria-hidden="true"
+      />
+      <div
+        className={`flex flex-1 flex-col justify-between ${
+          isOverlay ? 'px-8 py-8 lg:px-12 lg:py-10' : 'px-8 py-8 lg:px-12 lg:py-12'
+        }`}
+      >
+        <div className="flex flex-1 items-center">
+          <h1
+            className={`qf-mono font-bold leading-[0.92] tracking-[-0.03em] text-[var(--qf-ink)] ${
+              isOverlay
+                ? 'text-[clamp(4.25rem,11vw,9.5rem)]'
+                : 'text-[clamp(4.75rem,13vw,11.5rem)]'
+            }`}
+          >
+            {item.codigo}
+          </h1>
+        </div>
+
+        <div
+          className={`border-t border-[var(--qf-border)] ${
+            isOverlay ? 'pt-6' : 'pt-6 lg:pt-8'
+          }`}
+        >
+          <p
+            className={`font-bold leading-[1.08] tracking-[-0.02em] text-[var(--qf-ink)] ${
+              isOverlay
+                ? 'text-[clamp(2rem,4vw,3.5rem)]'
+                : 'text-[clamp(2rem,4.4vw,3.75rem)]'
+            }`}
+          >
+            {formatTvMesaLabel(item)}
+          </p>
+          {subtitle ? (
+            <p className="mt-2.5 text-[clamp(1.125rem,1.8vw,1.625rem)] font-medium text-[var(--qf-ink-muted)]">
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface CalmEmptyStageProps {
   recepcaoAberta: boolean;
   clockText: string;
@@ -99,7 +166,7 @@ function CalmEmptyStage({
 /**
  * Renders the 65%/35% TV de Salão stage:
  * - Fullscreen Mode: 65% giant current Senha + Mesa | 35% last 5 calls
- * - Media Mode: 65% video stage (with ~5s transient overlay on new calls) | 35% current + last 4 calls
+ * - Media Mode: 65% video stage (with ~5s smooth 240ms expansion overlay) | 35% current + last 4 calls
  * Strictly redacts queue/destination names when `modoPrivacidadeLgpd = true`.
  */
 export function TvAnnouncementStage({
@@ -139,75 +206,36 @@ export function TvAnnouncementStage({
               onMediaError={onMediaError}
             />
 
-            {isExpanded && currentItem ? (
+            {currentItem ? (
               <div
-                key={`${currentItem.passagem_id}-${currentItem.total_chamadas}`}
-                data-testid="tv-expanded-announcement"
-                className="qf-transition-enter absolute inset-4 z-20 flex items-stretch overflow-hidden rounded-[20px] border border-[var(--qf-border-strong)] bg-[var(--qf-surface)]/95 shadow-2xl backdrop-blur-md"
+                data-testid={isExpanded ? 'tv-expanded-announcement' : undefined}
+                aria-hidden={!isExpanded}
+                className={`qf-transition-slow absolute inset-0 z-20 bg-[var(--qf-surface)]/95 backdrop-blur-md ${
+                  isExpanded
+                    ? 'scale-100 opacity-100 pointer-events-auto'
+                    : 'scale-[0.98] opacity-0 pointer-events-none'
+                }`}
               >
-                <div
-                  className="w-3.5 shrink-0"
-                  style={{
-                    backgroundColor: getTvSwatchAccent(
-                      currentItem.cor_swatch,
-                      theme,
-                    ),
-                  }}
-                  aria-hidden="true"
+                <HeroCallDisplay
+                  item={currentItem}
+                  theme={theme}
+                  modoPrivacidadeLgpd={modoPrivacidadeLgpd}
+                  variant="overlay"
                 />
-                <div className="flex flex-1 flex-col justify-between px-8 py-8 lg:px-12 lg:py-10">
-                  <div>
-                    <h1 className="qf-mono text-[clamp(4.25rem,11vw,9.5rem)] font-bold leading-[0.94] tracking-[-0.03em] text-[var(--qf-ink)]">
-                      {currentItem.codigo}
-                    </h1>
-                  </div>
-                  <div className="border-t border-[var(--qf-border)] pt-6">
-                    <p className="text-[clamp(2rem,4vw,3.5rem)] font-bold leading-[1.1] tracking-[-0.02em] text-[var(--qf-ink)]">
-                      {formatTvMesaLabel(currentItem)}
-                    </p>
-                    {formatPublicSubtitle(currentItem, modoPrivacidadeLgpd) ? (
-                      <p className="mt-2 text-[clamp(1.125rem,1.8vw,1.625rem)] font-medium text-[var(--qf-ink-muted)]">
-                        {formatPublicSubtitle(currentItem, modoPrivacidadeLgpd)}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
               </div>
             ) : null}
           </>
         ) : currentItem ? (
-          <div className="flex h-full items-stretch">
-            <div
-              className="w-3.5 shrink-0"
-              style={{
-                backgroundColor: getTvSwatchAccent(
-                  currentItem.cor_swatch,
-                  theme,
-                ),
-              }}
-              aria-hidden="true"
+          <div
+            key={`${currentItem.passagem_id}-${currentItem.total_chamadas}`}
+            className="qf-transition-enter h-full"
+          >
+            <HeroCallDisplay
+              item={currentItem}
+              theme={theme}
+              modoPrivacidadeLgpd={modoPrivacidadeLgpd}
+              variant="fullscreen"
             />
-            <div
-              key={`${currentItem.passagem_id}-${currentItem.total_chamadas}`}
-              className="qf-transition-enter flex flex-1 flex-col justify-between px-8 py-8 lg:px-12 lg:py-12"
-            >
-              <div className="flex flex-1 items-center">
-                <h1 className="qf-mono text-[clamp(4.75rem,13vw,11.5rem)] font-bold leading-[0.92] tracking-[-0.03em] text-[var(--qf-ink)]">
-                  {currentItem.codigo}
-                </h1>
-              </div>
-
-              <div className="border-t border-[var(--qf-border)] pt-6 lg:pt-8">
-                <p className="text-[clamp(2rem,4.4vw,3.75rem)] font-bold leading-[1.08] tracking-[-0.02em] text-[var(--qf-ink)]">
-                  {formatTvMesaLabel(currentItem)}
-                </p>
-                {formatPublicSubtitle(currentItem, modoPrivacidadeLgpd) ? (
-                  <p className="mt-2.5 text-[clamp(1.125rem,1.8vw,1.625rem)] font-medium text-[var(--qf-ink-muted)]">
-                    {formatPublicSubtitle(currentItem, modoPrivacidadeLgpd)}
-                  </p>
-                ) : null}
-              </div>
-            </div>
           </div>
         ) : (
           <CalmEmptyStage

@@ -28,7 +28,7 @@ export interface TvMediaStageProps {
 
 /**
  * Institutional video stage supporting HTML5 MP4/WebM (`crossorigin="anonymous"`
- * for Web Audio `GainNode` ducking) and best-effort `YT.Player` embeds.
+ * for Web Audio `GainNode` ducking) and best-effort `YT.Player` / IFrame `postMessage` embeds.
  * Any load/playback error silently notifies `onMediaError` to fall back to Fullscreen.
  */
 export function TvMediaStage({
@@ -38,6 +38,7 @@ export function TvMediaStage({
   onMediaError,
 }: TvMediaStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeId = useId();
 
   useEffect(() => {
@@ -55,8 +56,11 @@ export function TvMediaStage({
   useEffect(() => {
     if (source.kind !== 'youtube') {
       duckingController.attachYouTubePlayer(null);
+      duckingController.attachYouTubeIframe?.(null);
       return;
     }
+
+    duckingController.attachYouTubeIframe?.(iframeRef.current);
 
     const win =
       typeof window !== 'undefined'
@@ -64,7 +68,9 @@ export function TvMediaStage({
         : undefined;
     const PlayerCtor = win?.YT?.Player;
     if (!PlayerCtor) {
-      return;
+      return () => {
+        duckingController.attachYouTubeIframe?.(null);
+      };
     }
 
     let player: YouTubePlayerLike | null = null;
@@ -85,6 +91,7 @@ export function TvMediaStage({
 
     return () => {
       duckingController.attachYouTubePlayer(null);
+      duckingController.attachYouTubeIframe?.(null);
       try {
         player?.destroy?.();
       } catch {
@@ -97,9 +104,10 @@ export function TvMediaStage({
     return (
       <div
         data-testid="tv-media-youtube"
-        className="relative h-full w-full overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-black"
+        className="relative h-full w-full bg-black"
       >
         <iframe
+          ref={iframeRef}
           id={iframeId}
           src={source.embedUrl}
           title="Mídia institucional"
@@ -113,7 +121,7 @@ export function TvMediaStage({
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-black">
+    <div className="relative h-full w-full bg-black">
       <video
         ref={videoRef}
         data-testid="tv-media-video"

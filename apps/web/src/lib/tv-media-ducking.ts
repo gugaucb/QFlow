@@ -129,11 +129,30 @@ function clampVolume(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
+function postYouTubeCommand(
+  iframe: HTMLIFrameElement | null,
+  func: string,
+  args: unknown[] = [],
+): void {
+  if (!iframe?.contentWindow) {
+    return;
+  }
+  try {
+    iframe.contentWindow.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      'https://www.youtube-nocookie.com',
+    );
+  } catch {
+    // Best-effort postMessage fallback
+  }
+}
+
 export interface TvMediaDuckingController {
   probeAutoplay: () => Promise<boolean>;
   unlockAudio: () => Promise<boolean>;
   attachVideoElement: (video: HTMLVideoElement | null) => void;
   attachYouTubePlayer: (player: YouTubePlayerLike | null) => void;
+  attachYouTubeIframe?: (iframe: HTMLIFrameElement | null) => void;
   setMuted: (muted: boolean) => void;
   duck: (targetVolume?: number, durationMs?: number) => Promise<void>;
   restore: (targetVolume?: number, durationMs?: number) => Promise<void>;
@@ -149,7 +168,7 @@ export interface TvMediaDuckingOptions {
  * Coordinates TV audio autoplay probing/unlocking, Web Audio 2-tone chimes,
  * and smooth media ducking (15% over 200ms -> chime + speech -> 100% over 300ms)
  * across `<video crossorigin="anonymous">` (`GainNode` or `.volume` fallback)
- * and best-effort `YT.Player`.
+ * and best-effort `YT.Player` / IFrame `postMessage`.
  */
 export function createTvMediaDuckingController(
   options?: TvMediaDuckingOptions,
@@ -157,6 +176,7 @@ export function createTvMediaDuckingController(
   let audioCtx: AudioContext | null = null;
   let currentVideo: HTMLVideoElement | null = null;
   let currentYtPlayer: YouTubePlayerLike | null = null;
+  let currentYtIframe: HTMLIFrameElement | null = null;
   let muted = false;
   let currentTargetVolume = TV_FULL_VOLUME;
   let disposed = false;
@@ -196,6 +216,28 @@ export function createTvMediaDuckingController(
     });
   };
 
+  const syncYouTubeMuteAndVolume = () => {
+    const pct = Math.round(currentTargetVolume * 100);
+    if (currentYtPlayer) {
+      try {
+        if (muted) {
+          currentYtPlayer.mute?.();
+        } else {
+          currentYtPlayer.unMute?.();
+          currentYtPlayer.setVolume?.(pct);
+        }
+      } catch {
+        // Best-effort YT.Player control
+      }
+    }
+    if (currentYtIframe) {
+      postYouTubeCommand(currentYtIframe, muted ? 'mute' : 'unMute');
+      if (!muted) {
+        postYouTubeCommand(currentYtIframe, 'setVolume', [pct]);
+      }
+    }
+  };
+
   const applyVolumeRamp = (target: number, durationMs: number) => {
     const clamped = clampVolume(target);
     currentTargetVolume = clamped;
@@ -232,45 +274,43 @@ export function createTvMediaDuckingController(
       }
     }
 
+    const pct = Math.round(effectiveVolume * 100);
     if (currentYtPlayer) {
       try {
-        currentYtPlayer.setVolume?.(Math.round(effectiveVolume * 100));
+        currentYtPlayer.setVolume?.(pct);
       } catch {
         // Best-effort YT.Player volume control
       }
     }
-  };
-
-  const isRunningAfterResume = async (ctx: AudioContext): Promise<boolean> => {
-    if (ctx.state !== 'running') {
-      await ctx.resume();
+    if (currentYtIframe && !muted) {
+      postYouTubeCommand(currentYtIframe, 'setVolume', [pct]);
     }
-    const afterResumeState = ctx.state as AudioContextState;
-    return afterResumeState === 'running';
   };
 
-  const probeAutoplay = async (): Promise<boolean> => {
+  const ensureAudioContextRunning = async (): Promise<boolean> => {
     const ctx = getOrCreateAudioContext();
     if (!ctx) {
       return true;
     }
     try {
-      return await isRunningAfterResume(ctx);
+      if (ctx.state !== 'running') {
+        await ctx.resume();
+      }
+      const afterResumeState = ctx.state as AudioContextState;
+      return afterResumeState === 'running';
     } catch {
       return false;
     }
   };
+
+  const probeAutoplay = (): Promise<boolean> => ensureAudioContextRunning();
 
   const unlockAudio = async (): Promise<boolean> => {
-    const ctx = getOrCreateAudioContext();
-    if (!ctx) {
-      return true;
+    const ok = await ensureAudioContextRunning();
+    if (currentVideo && currentVideo.paused && typeof currentVideo.play === 'function') {
+      void currentVideo.play().catch(() => {});
     }
-    try {
-      return await isRunningAfterResume(ctx);
-    } catch {
-      return false;
-    }
+    return ok;
   };
 
   const attachVideoElement = (video: HTMLVideoElement | null) => {
@@ -310,18 +350,15 @@ export function createTvMediaDuckingController(
 
   const attachYouTubePlayer = (player: YouTubePlayerLike | null) => {
     currentYtPlayer = player;
-    if (!player) {
-      return;
+    if (player) {
+      syncYouTubeMuteAndVolume();
     }
-    try {
-      if (muted) {
-        player.mute?.();
-      } else {
-        player.unMute?.();
-        player.setVolume?.(Math.round(currentTargetVolume * 100));
-      }
-    } catch {
-      // Best-effort
+  };
+
+  const attachYouTubeIframe = (iframe: HTMLIFrameElement | null) => {
+    currentYtIframe = iframe;
+    if (iframe) {
+      syncYouTubeMuteAndVolume();
     }
   };
 
@@ -334,18 +371,7 @@ export function createTvMediaDuckingController(
         gainNode.gain.value = nextMuted ? 0 : currentTargetVolume;
       }
     }
-    if (currentYtPlayer) {
-      try {
-        if (nextMuted) {
-          currentYtPlayer.mute?.();
-        } else {
-          currentYtPlayer.unMute?.();
-          currentYtPlayer.setVolume?.(Math.round(currentTargetVolume * 100));
-        }
-      } catch {
-        // Best-effort
-      }
-    }
+    syncYouTubeMuteAndVolume();
   };
 
   const duck = async (
@@ -427,6 +453,7 @@ export function createTvMediaDuckingController(
     pendingTimers.clear();
     currentVideo = null;
     currentYtPlayer = null;
+    currentYtIframe = null;
   };
 
   return {
@@ -434,6 +461,7 @@ export function createTvMediaDuckingController(
     unlockAudio,
     attachVideoElement,
     attachYouTubePlayer,
+    attachYouTubeIframe,
     setMuted,
     duck,
     restore,

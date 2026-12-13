@@ -160,26 +160,32 @@ export function TvView({
     };
   }, [ownedDucking, initialMuted]);
 
-  const runCallAudioSequence = useCallback(
-    async (item: TvChamadaItem) => {
-      if (mutedRef.current) {
-        return;
-      }
+  const runDuckedSpeechSequence = useCallback(
+    async (speakText: string | null) => {
       await ownedDucking.duck(TV_DUCK_VOLUME, TV_DUCK_DOWN_MS);
       try {
         await ownedDucking.playTwoToneChime();
-        if (!mutedRef.current && configRef.current.voz_sintetizada) {
-          const speechText = buildTvSpeechText(
-            item,
-            configRef.current.modo_privacidade_lgpd,
-          );
-          await ownedSpeaker.speak(speechText);
+        if (!mutedRef.current && speakText) {
+          await ownedSpeaker.speak(speakText);
         }
       } finally {
         await ownedDucking.restore(TV_FULL_VOLUME, TV_DUCK_UP_MS);
       }
     },
     [ownedDucking, ownedSpeaker],
+  );
+
+  const runCallAudioSequence = useCallback(
+    async (item: TvChamadaItem) => {
+      if (mutedRef.current) {
+        return;
+      }
+      const speechText = configRef.current.voz_sintetizada
+        ? buildTvSpeechText(item, configRef.current.modo_privacidade_lgpd)
+        : null;
+      await runDuckedSpeechSequence(speechText);
+    },
+    [runDuckedSpeechSequence],
   );
 
   const announcementQueue = useMemo(
@@ -233,6 +239,7 @@ export function TvView({
     const handleSnapshot = (snapshot: TvStreamSnapshot) => {
       lastSeqRef.current = snapshot.last_seq;
       syncClock(snapshot.server_now);
+      announcementQueue.clear();
       announcementQueue.seedActivePassagens(
         snapshot.ultimas_chamadas.map((c) => c.passagem_id),
       );
@@ -313,14 +320,8 @@ export function TvView({
     await ownedDucking.unlockAudio();
     setAutoplayBlocked(false);
 
-    await ownedDucking.duck(TV_DUCK_VOLUME, TV_DUCK_DOWN_MS);
-    try {
-      await ownedDucking.playTwoToneChime();
-      await ownedSpeaker.speak('Teste de áudio da TV de salão.');
-    } finally {
-      await ownedDucking.restore(TV_FULL_VOLUME, TV_DUCK_UP_MS);
-    }
-  }, [ownedDucking, ownedSpeaker]);
+    await runDuckedSpeechSequence('Teste de áudio da TV de salão.');
+  }, [ownedDucking, ownedSpeaker, runDuckedSpeechSequence]);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -374,31 +375,33 @@ export function TvView({
             <ConnectionBanner className="py-1.5 text-[length:var(--qf-text-body-sm)]" />
           </div>
 
-          <TvControlBar
-            visible={controlsVisible}
-            stageMode={mode}
-            canUseMedia={canUseMedia}
-            theme={tvTheme}
-            muted={muted}
-            onChangeStageMode={handleChangeStageMode}
-            onToggleTheme={handleToggleTheme}
-            onTestAudio={() => void handleTestAudio()}
-            onToggleMute={handleToggleMute}
-            onInteract={resetControlBarTimer}
-          />
-
-          <div
-            data-testid="tv-server-clock"
-            className="ml-auto flex items-baseline gap-2.5 text-right lg:ml-0"
-          >
-            {dateLabel ? (
-              <span className="hidden text-[length:var(--qf-text-body-base)] font-medium text-[var(--qf-ink-muted)] sm:inline">
-                {dateLabel}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-4">
+            <div
+              data-testid="tv-server-clock"
+              className="flex items-baseline gap-2.5 text-right"
+            >
+              {dateLabel ? (
+                <span className="hidden text-[length:var(--qf-text-body-base)] font-medium text-[var(--qf-ink-muted)] sm:inline">
+                  {dateLabel}
+                </span>
+              ) : null}
+              <span className="qf-tabular-nums text-[length:var(--qf-text-page-title)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]">
+                {clockText}
               </span>
-            ) : null}
-            <span className="qf-tabular-nums text-[length:var(--qf-text-page-title)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]">
-              {clockText}
-            </span>
+            </div>
+
+            <TvControlBar
+              visible={controlsVisible}
+              stageMode={mode}
+              canUseMedia={canUseMedia}
+              theme={tvTheme}
+              muted={muted}
+              onChangeStageMode={handleChangeStageMode}
+              onToggleTheme={handleToggleTheme}
+              onTestAudio={() => void handleTestAudio()}
+              onToggleMute={handleToggleMute}
+              onInteract={resetControlBarTimer}
+            />
           </div>
         </header>
 

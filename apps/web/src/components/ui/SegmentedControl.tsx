@@ -4,6 +4,7 @@ export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   icon?: ReactNode;
+  disabled?: boolean;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -38,11 +39,18 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={selected}
-            onClick={() => onChange(opt.value)}
-            className={`qf-transition-transform inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 min-h-[38px] text-[length:var(--qf-text-body-sm)] font-semibold cursor-pointer ${
-              selected
-                ? 'bg-[var(--qf-primary)] text-[var(--qf-on-primary)]'
-                : 'text-[var(--qf-ink-muted)] hover:text-[var(--qf-ink)]'
+            disabled={opt.disabled}
+            onClick={() => {
+              if (!opt.disabled) {
+                onChange(opt.value);
+              }
+            }}
+            className={`qf-transition-transform inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 min-h-[38px] text-[length:var(--qf-text-body-sm)] font-semibold ${
+              opt.disabled
+                ? 'cursor-not-allowed opacity-45 text-[var(--qf-ink-muted)]'
+                : selected
+                  ? 'cursor-pointer bg-[var(--qf-primary)] text-[var(--qf-on-primary)]'
+                  : 'cursor-pointer text-[var(--qf-ink-muted)] hover:text-[var(--qf-ink)]'
             }`}
           >
             {opt.icon ? (

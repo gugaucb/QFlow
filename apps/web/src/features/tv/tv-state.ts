@@ -17,11 +17,9 @@ export interface TvUnitConfigState {
 }
 
 export interface TvViewState {
-  initialized: boolean;
   history: TvChamadaItem[];
   displayedCurrent: TvChamadaItem | null;
   isExpanded: boolean;
-  lastSeq: number;
   config: TvUnitConfigState;
   mediaFailed: boolean;
   localStageOverride: TvStageMode | null;
@@ -29,11 +27,9 @@ export interface TvViewState {
 
 export function createInitialTvState(): TvViewState {
   return {
-    initialized: false,
     history: [],
     displayedCurrent: null,
     isExpanded: false,
-    lastSeq: 0,
     config: {
       midia_tv: false,
       video_propaganda_url: null,
@@ -56,11 +52,9 @@ export function applyTvSnapshot(
 
   return {
     ...state,
-    initialized: true,
     history: [...snapshot.ultimas_chamadas],
     displayedCurrent: current,
     isExpanded: false,
-    lastSeq: snapshot.last_seq,
     config: {
       midia_tv: snapshot.midia_tv,
       video_propaganda_url: snapshot.video_propaganda_url,

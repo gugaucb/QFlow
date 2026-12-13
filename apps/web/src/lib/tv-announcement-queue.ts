@@ -99,7 +99,6 @@ export interface TvAnnouncementQueue {
   clear: () => void;
   dispose: () => void;
   getPendingCount: () => number;
-  getActiveItem: () => TvChamadaItem | null;
 }
 
 /**
@@ -284,6 +283,5 @@ export function createTvAnnouncementQueue(
     clear,
     dispose,
     getPendingCount: () => pending.length,
-    getActiveItem: () => activeEntry?.item ?? null,
   };
 }

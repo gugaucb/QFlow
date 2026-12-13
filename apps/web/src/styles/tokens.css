@@ -198,6 +198,18 @@ body {
   transition-timing-function: var(--qf-ease);
 }
 
+.qf-transition-slow {
+  transition-property: transform, opacity;
+  transition-duration: var(--qf-duration-slow);
+  transition-timing-function: var(--qf-ease);
+}
+
+.qf-transition-colors {
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--qf-duration-fast);
+  transition-timing-function: var(--qf-ease);
+}
+
 .qf-transition-enter {
   animation: qf-enter-once var(--qf-duration-slow) var(--qf-ease) both;
   transition-property: transform, opacity, clip-path;
@@ -213,6 +225,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .qf-transition-transform,
+  .qf-transition-slow,
+  .qf-transition-colors,
   .qf-transition-enter,
   .qf-transition-width {
     transition-duration: 1ms;
@@ -221,6 +235,8 @@ body {
 }
 
 [data-reduced-motion="true"] .qf-transition-transform,
+[data-reduced-motion="true"] .qf-transition-slow,
+[data-reduced-motion="true"] .qf-transition-colors,
 [data-reduced-motion="true"] .qf-transition-enter,
 [data-reduced-motion="true"] .qf-transition-width {
   transition-duration: 1ms;

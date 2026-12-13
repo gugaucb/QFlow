@@ -18,7 +18,8 @@ export interface TvControlBarProps {
 
 /**
  * Top-right TV control bar that auto-hides smoothly after 5 seconds of inactivity.
- * Sits cleanly inside the header flow so it never occludes the logo, clock, or cards.
+ * Uses borderless recessed controls inside a single toolbar group (zero nested card cages
+ * or button walls) and reduced-motion-aware `.qf-transition-*` utilities.
  */
 export function TvControlBar({
   visible,
@@ -32,18 +33,16 @@ export function TvControlBar({
   onToggleMute,
   onInteract,
 }: TvControlBarProps) {
-  const stageOptions = canUseMedia
-    ? ([
-        { value: 'media', label: 'Modo mídia' },
-        { value: 'fullscreen', label: 'Tela cheia' },
-      ] as const)
-    : ([{ value: 'fullscreen', label: 'Tela cheia' }] as const);
+  const stageOptions = [
+    { value: 'media' as const, label: 'Modo mídia', disabled: !canUseMedia },
+    { value: 'fullscreen' as const, label: 'Tela cheia' },
+  ];
 
   const mutedClasses = muted
     ? theme === 'dark'
-      ? 'border-[#fca5a5]/50 bg-[var(--qf-surface-recessed)] text-[#fca5a5]'
-      : 'border-[var(--qf-error)] bg-[var(--qf-error-container)] text-[var(--qf-error)]'
-    : 'border-[var(--qf-border)] bg-[var(--qf-surface-recessed)] text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]';
+      ? 'bg-[#3f1d24] text-[#fca5a5]'
+      : 'bg-[var(--qf-error-container)] text-[var(--qf-error)]'
+    : 'text-[var(--qf-ink)] hover:bg-[var(--qf-surface)]';
 
   return (
     <div
@@ -51,7 +50,7 @@ export function TvControlBar({
       data-visible={visible ? 'true' : 'false'}
       onPointerMove={onInteract}
       onFocus={onInteract}
-      className={`order-3 flex w-full flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-2.5 py-1.5 transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:order-none lg:ml-auto lg:w-auto ${
+      className={`qf-transition-slow order-3 flex w-full flex-wrap items-center justify-end gap-2 lg:order-none lg:w-auto ${
         visible
           ? 'translate-y-0 opacity-100 pointer-events-auto'
           : '-translate-y-1 opacity-0 pointer-events-none focus-within:translate-y-0 focus-within:opacity-100 focus-within:pointer-events-auto'
@@ -67,60 +66,66 @@ export function TvControlBar({
         }}
       />
 
-      <button
-        type="button"
-        onClick={() => {
-          onInteract();
-          onToggleTheme();
-        }}
-        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[var(--qf-border)] bg-[var(--qf-surface-recessed)] px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] transition-colors duration-[140ms] hover:bg-[var(--qf-surface-hover)]"
+      <div
+        role="group"
+        aria-label="Preferências locais da TV"
+        className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[var(--qf-surface-recessed)] p-1"
       >
-        {theme === 'dark' ? (
-          <>
-            <Sun size={16} strokeWidth={2.25} aria-hidden="true" />
-            <span>Modo claro</span>
-          </>
-        ) : (
-          <>
-            <Moon size={16} strokeWidth={2.25} aria-hidden="true" />
-            <span>Modo escuro</span>
-          </>
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            onInteract();
+            onToggleTheme();
+          }}
+          className="qf-transition-colors inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface)]"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun size={16} strokeWidth={2.25} aria-hidden="true" />
+              <span>Modo claro</span>
+            </>
+          ) : (
+            <>
+              <Moon size={16} strokeWidth={2.25} aria-hidden="true" />
+              <span>Modo escuro</span>
+            </>
+          )}
+        </button>
 
-      <button
-        type="button"
-        onClick={() => {
-          onInteract();
-          onTestAudio();
-        }}
-        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[var(--qf-border)] bg-[var(--qf-surface-recessed)] px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] transition-colors duration-[140ms] hover:bg-[var(--qf-surface-hover)]"
-      >
-        <Volume2 size={16} strokeWidth={2.25} aria-hidden="true" />
-        <span>Testar áudio</span>
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            onInteract();
+            onTestAudio();
+          }}
+          className="qf-transition-colors inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface)]"
+        >
+          <Volume2 size={16} strokeWidth={2.25} aria-hidden="true" />
+          <span>Testar áudio</span>
+        </button>
 
-      <button
-        type="button"
-        aria-pressed={muted}
-        onClick={() => {
-          onInteract();
-          onToggleMute();
-        }}
-        className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold transition-colors duration-[140ms] ${mutedClasses}`}
-      >
-        {muted ? (
-          <>
-            <VolumeX size={16} strokeWidth={2.25} aria-hidden="true" />
-            <span>Ativar som</span>
-          </>
-        ) : (
-          <>
-            <Volume1 size={16} strokeWidth={2.25} aria-hidden="true" />
-            <span>Silenciar</span>
-          </>
-        )}
-      </button>
+        <button
+          type="button"
+          aria-pressed={muted}
+          onClick={() => {
+            onInteract();
+            onToggleMute();
+          }}
+          className={`qf-transition-colors inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold ${mutedClasses}`}
+        >
+          {muted ? (
+            <>
+              <VolumeX size={16} strokeWidth={2.25} aria-hidden="true" />
+              <span>Ativar som</span>
+            </>
+          ) : (
+            <>
+              <Volume1 size={16} strokeWidth={2.25} aria-hidden="true" />
+              <span>Silenciar</span>
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }
