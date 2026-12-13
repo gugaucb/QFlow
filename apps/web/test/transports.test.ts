@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   NocStreamSnapshot,
+  StationStreamEvent,
   StationStreamSnapshot,
   TotemStreamEvent,
   TotemStreamSnapshot,
@@ -607,6 +608,77 @@ describe('LocalDemoTransport', () => {
     tabA.dispose();
     tabB.dispose();
     fetchSpy.mockRestore();
+  });
+
+  it('delivers onEvent updates, guards pausarMesa while serving, and enforces 5-attempt PIN lockout/destrave', async () => {
+    const storage = createMemoryStorage();
+    const bus = new InMemoryBroadcastBus();
+    const demo = new LocalDemoTransport({
+      storage,
+      broadcastChannelFactory: bus.createChannel,
+    });
+
+    const unidadeId = demo.getUnidadeId();
+    const stationEvents: StationStreamEvent[] = [];
+    let latestSnapshot!: StationStreamSnapshot;
+
+    const sub = demo.connect(
+      'station',
+      { unidade_id: unidadeId },
+      {
+        onSnapshot: (s) => {
+          latestSnapshot = s;
+        },
+        onEvent: (e) => {
+          stationEvents.push(e);
+        },
+      },
+    );
+
+    const openMesa = latestSnapshot.mesas.find((m) => m.status === 'aberta')!;
+    await demo.emitirSenhaTeste();
+    expect(stationEvents.some((e) => e.type === 'passagem_created')).toBe(true);
+
+    await demo.chamarProximo(unidadeId, openMesa.id);
+    expect(stationEvents.some((e) => e.type === 'passagem_updated')).toBe(true);
+
+    // Pausing while serving an active Passagem must throw PASSAGEM_INVALID_STATE
+    await expect(demo.pausarMesa(unidadeId, openMesa.id)).rejects.toMatchObject({
+      code: 'PASSAGEM_INVALID_STATE',
+    });
+
+    await demo.concluirPassagem(unidadeId, openMesa.id);
+    const paused = await demo.pausarMesa(unidadeId, openMesa.id);
+    expect(paused.mesa.status).toBe('pausa');
+
+    // 4 invalid PIN attempts -> PIN_INVALID; 5th -> DESK_PIN_LOCKED
+    for (let i = 0; i < 4; i++) {
+      await expect(
+        demo.entrarPinMesa(unidadeId, openMesa.id, {
+          pin: '9999',
+          confirmar_assumir: true,
+        }),
+      ).rejects.toMatchObject({ code: 'PIN_INVALID' });
+    }
+    await expect(
+      demo.entrarPinMesa(unidadeId, openMesa.id, {
+        pin: '9999',
+        confirmar_assumir: true,
+      }),
+    ).rejects.toMatchObject({ code: 'DESK_PIN_LOCKED' });
+
+    const unlocked = await demo.destravarPinMesa(unidadeId, openMesa.id);
+    expect(unlocked.mesa.pin_tentativas_falhas).toBe(0);
+    expect(unlocked.mesa.pin_bloqueada_ate).toBeNull();
+
+    const entered = await demo.entrarPinMesa(unidadeId, openMesa.id, {
+      pin: '2580',
+      confirmar_assumir: true,
+    });
+    expect(entered.mesa.status).toBe('aberta');
+
+    sub.close();
+    demo.dispose();
   });
 });
 

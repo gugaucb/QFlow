@@ -8,26 +8,34 @@ import type {
   FilaDto,
   KpiExpedienteDto,
   MesaDto,
+  NocStreamEvent,
   NocStreamSnapshot,
   PassagemDto,
   PreviewSenhaResponse,
   QueueTransport,
   SerieHorariaDto,
   SseStreamName,
+  StationStreamEvent,
   StationStreamSnapshot,
+  StreamEventMap,
   StreamHandlers,
   StreamParamsMap,
   StreamSnapshotMap,
   StreamSubscription,
+  TicketStreamEvent,
   TicketStreamSnapshot,
+  TotemStreamEvent,
   TotemStreamSnapshot,
   TvChamadaItem,
+  TvStreamEvent,
   TvStreamSnapshot,
   UnidadeDto,
 } from '@qflow/contracts';
 import type { DemoTransportControls } from '@qflow/contracts/demo';
 import {
   DomainError,
+  PIN_BLOQUEIO_MS,
+  PIN_MAX_TENTATIVAS,
   calcularPosicaoSenha,
   calcularTaxaConclusao,
   calcularTmaSegundos,
@@ -45,6 +53,7 @@ import {
   reinserirPassagem,
   resolverSlaMinutosVigente,
   trocarAtendenteMesa,
+  type EventoDominio,
   type ExpedienteEncerramentoModo,
   type ForcarPausaDesfecho,
   type Mesa,
@@ -64,9 +73,14 @@ interface DemoAtendenteRecord extends AtendenteDto {
   pin: string;
 }
 
-interface DemoTicketMeta {
+interface DemoSenhaMeta {
   token_publico: string;
   codigo_verificador: string;
+}
+
+interface DemoMesaLockMeta {
+  pin_tentativas_falhas: number;
+  pin_bloqueada_ate: string | null;
 }
 
 export interface DemoPersistedState {
@@ -75,7 +89,8 @@ export interface DemoPersistedState {
   idCounter: number;
   unidade: UnidadeDto;
   atendentes: DemoAtendenteRecord[];
-  ticketsBySenhaId: Record<string, DemoTicketMeta>;
+  senhasMetaById: Record<string, DemoSenhaMeta>;
+  mesaLockById: Record<string, DemoMesaLockMeta>;
   domainState: UnidadeOperacionalState;
 }
 
@@ -239,7 +254,7 @@ function buildInitialDemoState(
     contadores_por_fila: {},
   };
 
-  const ticketsBySenhaId: Record<string, DemoTicketMeta> = {};
+  const senhasMetaById: Record<string, DemoSenhaMeta> = {};
 
   const filaSequence = [filas[0]!, filas[1]!, filas[2]!, filas[2]!, filas[3]!, filas[1]!];
   for (let i = 0; i < filaSequence.length; i++) {
@@ -254,7 +269,7 @@ function buildInitialDemoState(
       server_now: emitIso,
     });
     domainState = emitted.state;
-    ticketsBySenhaId[senhaId] = {
+    senhasMetaById[senhaId] = {
       token_publico: `demo-token-${senhaId}`,
       codigo_verificador: `${2 + (i % 7)}A${3 + (i % 5)}B`,
     };
@@ -266,7 +281,8 @@ function buildInitialDemoState(
     idCounter: counter,
     unidade,
     atendentes,
-    ticketsBySenhaId,
+    senhasMetaById,
+    mesaLockById: {},
     domainState,
   };
 }
@@ -275,6 +291,13 @@ interface ActiveSub {
   stream: SseStreamName;
   params: StreamParamsMap[SseStreamName];
   handlers: StreamHandlers<SseStreamName>;
+}
+
+interface MutationDispatchHints {
+  eventos?: readonly EventoDominio[];
+  updatedMesaIds?: readonly string[];
+  unitConfigUpdated?: boolean;
+  expedienteStatusChanged?: boolean;
 }
 
 /**
@@ -300,7 +323,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
     const restored = this.readFromStorage();
     if (restored && !options.initialTemplate) {
-      this.state = restored;
+      this.state = {
+        ...restored,
+        mesaLockById: restored.mesaLockById ?? {},
+      };
     } else {
       this.state = buildInitialDemoState(
         options.initialTemplate ?? 'saude',
@@ -321,7 +347,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       this.channel.onmessage = (event: MessageEvent<DemoBroadcastMessage>) => {
         const msg = event.data;
         if (msg && msg.type === 'state_sync' && msg.state) {
-          this.state = msg.state;
+          this.state = {
+            ...msg.state,
+            mesaLockById: msg.state.mesaLockById ?? {},
+          };
           this.pushSnapshotsToAll();
         }
       };
@@ -359,7 +388,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     }
   }
 
-  private commitState(next: DemoPersistedState): void {
+  private commitState(
+    next: DemoPersistedState,
+    hints?: MutationDispatchHints,
+  ): void {
     this.state = {
       ...next,
       seq: next.seq + 1,
@@ -370,6 +402,9 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       state: this.state,
     } satisfies DemoBroadcastMessage);
     this.pushSnapshotsToAll();
+    if (hints) {
+      this.pushEventsToAll(hints);
+    }
   }
 
   private nextUuid(): string {
@@ -412,6 +447,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     const atendente = m.atendente_atual_id
       ? this.state.atendentes.find((a) => a.id === m.atendente_atual_id)
       : undefined;
+    const lockMeta = this.state.mesaLockById[m.id];
     return {
       id: m.id,
       organizacao_id: DEMO_ORG_ID,
@@ -423,8 +459,8 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       atendente_atual_id: m.atendente_atual_id,
       atendente_atual_nome: atendente?.nome ?? null,
       fila_ids: [...m.fila_ids],
-      pin_tentativas_falhas: 0,
-      pin_bloqueada_ate: null,
+      pin_tentativas_falhas: lockMeta?.pin_tentativas_falhas ?? 0,
+      pin_bloqueada_ate: lockMeta?.pin_bloqueada_ate ?? null,
       ativo: m.ativo,
       criado_em: this.state.unidade.criado_em,
       atualizado_em: this.nowIso(),
@@ -453,6 +489,119 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       organizacao_id: DEMO_ORG_ID,
       criado_em: this.state.unidade.criado_em,
     }));
+  }
+
+  private buildTvChamadaItem(p: Passagem, serverNow: string): TvChamadaItem {
+    const d = this.state.domainState;
+    const senha = d.senhas.find((s) => s.id === p.senha_id);
+    const fila = d.filas.find((f) => f.id === p.fila_id);
+    const etapa = d.etapas.find((e) => e.id === p.etapa_id);
+    const destino = d.destinos.find((dest) => dest.id === p.destino_id);
+    const mesa = d.mesas.find((m) => m.id === p.mesa_id);
+    return {
+      passagem_id: p.id,
+      codigo: senha?.codigo ?? '',
+      fila_nome: this.state.unidade.modo_privacidade_lgpd
+        ? null
+        : (fila?.nome ?? null),
+      destino_nome: this.state.unidade.modo_privacidade_lgpd
+        ? null
+        : (destino?.nome ?? null),
+      mesa_nome: mesa?.nome ?? '',
+      rotulo_mesa: etapa?.rotulo_mesa ?? 'Mesa',
+      cor_swatch: fila?.cor_swatch ?? 'emerald',
+      chamada_em: p.chamada_em ?? serverNow,
+      total_chamadas: Math.max(1, p.total_chamadas),
+    };
+  }
+
+  private buildNocAnalytics(serverNow: string): {
+    kpis: KpiExpedienteDto;
+    series: SerieHorariaDto[];
+  } {
+    const d = this.state.domainState;
+    const esperando = d.passagens.filter((p) => p.estado === 'esperando');
+    const nowMs = Date.parse(serverNow);
+    const acimaSla = esperando.filter((p) => {
+      const etapa = d.etapas.find((e) => e.id === p.etapa_id);
+      const fila = d.filas.find((f) => f.id === p.fila_id);
+      const destino = d.destinos.find((dest) => dest.id === p.destino_id);
+      if (!etapa || !fila || !destino) return false;
+      const sla = resolverSlaMinutosVigente(etapa, fila, destino);
+      if (sla === null) return false;
+      return nowMs - Date.parse(p.entrada_em) >= sla * 60_000;
+    }).length;
+
+    const kpis: KpiExpedienteDto = {
+      fila_agora: esperando.length,
+      acima_sla: acimaSla,
+      em_atendimento: d.passagens.filter((p) => p.estado === 'em_atendimento').length,
+      mesas_abertas: d.mesas.filter((m) => m.ativo && m.status === 'aberta').length,
+      mesas_pausa: d.mesas.filter((m) => m.ativo && m.status === 'pausa').length,
+      mesas_fechadas: d.mesas.filter((m) => m.ativo && m.status === 'fechada').length,
+      tma_segundos: calcularTmaSegundos(d.passagens),
+      taxa_conclusao: calcularTaxaConclusao(d.passagens),
+    };
+
+    const seriesMap = new Map<string, SerieHorariaDto>();
+    for (const s of d.senhas) {
+      const hora = `${String(new Date(s.emitida_em).getHours()).padStart(2, '0')}:00`;
+      const current = seriesMap.get(hora) ?? { hora, entradas: 0, concluidas: 0 };
+      current.entradas += 1;
+      seriesMap.set(hora, current);
+    }
+    for (const p of d.passagens) {
+      if (p.estado === 'concluida' && p.finalizada_em) {
+        const hora = `${String(new Date(p.finalizada_em).getHours()).padStart(2, '0')}:00`;
+        const current = seriesMap.get(hora) ?? { hora, entradas: 0, concluidas: 0 };
+        current.concluidas += 1;
+        seriesMap.set(hora, current);
+      }
+    }
+
+    return {
+      kpis,
+      series: [...seriesMap.values()].sort((a, b) => a.hora.localeCompare(b.hora)),
+    };
+  }
+
+  private buildTicketProjection(tokenParam: string, serverNow: string) {
+    const d = this.state.domainState;
+    const entry = Object.entries(this.state.senhasMetaById).find(
+      ([, meta]) => meta.token_publico === tokenParam,
+    );
+    const senhaId = entry?.[0];
+    const senha = senhaId ? d.senhas.find((s) => s.id === senhaId) : undefined;
+    const latestPassagem = senhaId
+      ? d.passagens
+          .filter((p) => p.senha_id === senhaId)
+          .sort((a, b) => b.ordem - a.ordem)[0]
+      : undefined;
+    const fila = senha ? d.filas.find((f) => f.id === senha.fila_id) : undefined;
+    const etapa = latestPassagem
+      ? d.etapas.find((e) => e.id === latestPassagem.etapa_id)
+      : undefined;
+    const destino = latestPassagem
+      ? d.destinos.find((dest) => dest.id === latestPassagem.destino_id)
+      : undefined;
+    const mesa = latestPassagem?.mesa_id
+      ? d.mesas.find((m) => m.id === latestPassagem.mesa_id)
+      : undefined;
+    const proj = senhaId ? calcularPosicaoSenha(d, senhaId, serverNow) : null;
+
+    return {
+      codigo: senha?.codigo ?? '',
+      fila_cor_swatch: fila?.cor_swatch ?? 'emerald',
+      estado: latestPassagem?.estado ?? 'expirada',
+      etapa_atual: etapa?.nome ?? '',
+      destino_atual: destino?.nome ?? '',
+      mesa_atual: mesa?.nome ?? null,
+      pessoas_a_frente: proj?.pessoas_a_frente ?? 0,
+      tem_prioridade_maior: proj?.tem_prioridade_maior ?? false,
+      total_chamadas: latestPassagem?.total_chamadas ?? 0,
+      chamada_em: latestPassagem?.chamada_em ?? null,
+      server_now: serverNow,
+    };
   }
 
   private buildSnapshot<K extends SseStreamName>(
@@ -488,28 +637,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
           (b.ultima_chamada_em ?? '').localeCompare(a.ultima_chamada_em ?? ''),
         )
         .slice(0, 5)
-        .map((p) => {
-          const senha = d.senhas.find((s) => s.id === p.senha_id);
-          const fila = d.filas.find((f) => f.id === p.fila_id);
-          const etapa = d.etapas.find((e) => e.id === p.etapa_id);
-          const destino = d.destinos.find((dest) => dest.id === p.destino_id);
-          const mesa = d.mesas.find((m) => m.id === p.mesa_id);
-          return {
-            passagem_id: p.id,
-            codigo: senha?.codigo ?? '',
-            fila_nome: this.state.unidade.modo_privacidade_lgpd
-              ? null
-              : (fila?.nome ?? null),
-            destino_nome: this.state.unidade.modo_privacidade_lgpd
-              ? null
-              : (destino?.nome ?? null),
-            mesa_nome: mesa?.nome ?? '',
-            rotulo_mesa: etapa?.rotulo_mesa ?? 'Mesa',
-            cor_swatch: fila?.cor_swatch ?? 'emerald',
-            chamada_em: p.chamada_em ?? serverNow,
-            total_chamadas: Math.max(1, p.total_chamadas),
-          };
-        });
+        .map((p) => this.buildTvChamadaItem(p, serverNow));
 
       const snap: TvStreamSnapshot = {
         ultimas_chamadas: chamadas,
@@ -554,45 +682,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     }
 
     if (stream === 'noc') {
-      const esperando = d.passagens.filter((p) => p.estado === 'esperando');
-      const nowMs = Date.parse(serverNow);
-      const acimaSla = esperando.filter((p) => {
-        const etapa = d.etapas.find((e) => e.id === p.etapa_id);
-        const fila = d.filas.find((f) => f.id === p.fila_id);
-        const destino = d.destinos.find((dest) => dest.id === p.destino_id);
-        if (!etapa || !fila || !destino) return false;
-        const sla = resolverSlaMinutosVigente(etapa, fila, destino);
-        if (sla === null) return false;
-        return nowMs - Date.parse(p.entrada_em) >= sla * 60_000;
-      }).length;
-
-      const kpis: KpiExpedienteDto = {
-        fila_agora: esperando.length,
-        acima_sla: acimaSla,
-        em_atendimento: d.passagens.filter((p) => p.estado === 'em_atendimento').length,
-        mesas_abertas: d.mesas.filter((m) => m.ativo && m.status === 'aberta').length,
-        mesas_pausa: d.mesas.filter((m) => m.ativo && m.status === 'pausa').length,
-        mesas_fechadas: d.mesas.filter((m) => m.ativo && m.status === 'fechada').length,
-        tma_segundos: calcularTmaSegundos(d.passagens),
-        taxa_conclusao: calcularTaxaConclusao(d.passagens),
-      };
-
-      const seriesMap = new Map<string, SerieHorariaDto>();
-      for (const s of d.senhas) {
-        const hora = `${String(new Date(s.emitida_em).getHours()).padStart(2, '0')}:00`;
-        const current = seriesMap.get(hora) ?? { hora, entradas: 0, concluidas: 0 };
-        current.entradas += 1;
-        seriesMap.set(hora, current);
-      }
-      for (const p of d.passagens) {
-        if (p.estado === 'concluida' && p.finalizada_em) {
-          const hora = `${String(new Date(p.finalizada_em).getHours()).padStart(2, '0')}:00`;
-          const current = seriesMap.get(hora) ?? { hora, entradas: 0, concluidas: 0 };
-          current.concluidas += 1;
-          seriesMap.set(hora, current);
-        }
-      }
-
+      const { kpis, series } = this.buildNocAnalytics(serverNow);
       const snap: NocStreamSnapshot = {
         mesas: d.mesas.map((m) => this.mapMesaDto(m)),
         filas: this.mapFilasDto(),
@@ -602,9 +692,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
           .filter((p) => p.estado === 'esperando' || p.estado === 'em_atendimento')
           .map((p) => this.mapPassagemDto(p)),
         kpis_expediente: kpis,
-        series_horarias: [...seriesMap.values()].sort((a, b) =>
-          a.hora.localeCompare(b.hora),
-        ),
+        series_horarias: series,
         dispositivos_status: [],
         alertas_ativos: [],
         last_seq: this.state.seq,
@@ -614,40 +702,8 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     }
 
     const tokenParam = (params as StreamParamsMap['ticket']).token;
-    const entry = Object.entries(this.state.ticketsBySenhaId).find(
-      ([, meta]) => meta.token_publico === tokenParam,
-    );
-    const senhaId = entry?.[0];
-    const senha = senhaId ? d.senhas.find((s) => s.id === senhaId) : undefined;
-    const latestPassagem = senhaId
-      ? d.passagens
-          .filter((p) => p.senha_id === senhaId)
-          .sort((a, b) => b.ordem - a.ordem)[0]
-      : undefined;
-    const fila = senha ? d.filas.find((f) => f.id === senha.fila_id) : undefined;
-    const etapa = latestPassagem
-      ? d.etapas.find((e) => e.id === latestPassagem.etapa_id)
-      : undefined;
-    const destino = latestPassagem
-      ? d.destinos.find((dest) => dest.id === latestPassagem.destino_id)
-      : undefined;
-    const mesa = latestPassagem?.mesa_id
-      ? d.mesas.find((m) => m.id === latestPassagem.mesa_id)
-      : undefined;
-    const proj = senhaId ? calcularPosicaoSenha(d, senhaId, serverNow) : null;
-
     const snap: TicketStreamSnapshot = {
-      codigo: senha?.codigo ?? '',
-      fila_cor_swatch: fila?.cor_swatch ?? 'emerald',
-      estado: latestPassagem?.estado ?? 'expirada',
-      etapa_atual: etapa?.nome ?? '',
-      destino_atual: destino?.nome ?? '',
-      mesa_atual: mesa?.nome ?? null,
-      pessoas_a_frente: proj?.pessoas_a_frente ?? 0,
-      tem_prioridade_maior: proj?.tem_prioridade_maior ?? false,
-      total_chamadas: latestPassagem?.total_chamadas ?? 0,
-      chamada_em: latestPassagem?.chamada_em ?? null,
-      server_now: serverNow,
+      ...this.buildTicketProjection(tokenParam, serverNow),
       last_seq: this.state.seq,
     };
     return snap as StreamSnapshotMap[K];
@@ -656,6 +712,191 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   private pushSnapshotsToAll(): void {
     for (const sub of this.subs) {
       sub.handlers.onSnapshot(this.buildSnapshot(sub.stream, sub.params));
+    }
+  }
+
+  private pushEventsToAll(hints: MutationDispatchHints): void {
+    const serverNow = this.nowIso();
+    const seq = this.state.seq;
+    const d = this.state.domainState;
+
+    for (const sub of this.subs) {
+      if (sub.stream === 'totem') {
+        const emitTotem = (ev: TotemStreamEvent) =>
+          (sub.handlers as StreamHandlers<'totem'>).onEvent(ev);
+        if (hints.unitConfigUpdated) {
+          emitTotem({
+            type: 'unit_config_updated',
+            seq,
+            server_now: serverNow,
+            data: {
+              recepcao_aberta: d.recepcao_aberta,
+              fonte_extra_grande_padrao: this.state.unidade.fonte_extra_grande_padrao,
+              impressao_termica: this.state.unidade.impressao_termica,
+              dicionario_rotulos: this.state.unidade.dicionario_rotulos,
+            },
+          });
+        }
+        if (hints.expedienteStatusChanged) {
+          emitTotem({
+            type: 'expediente_status_changed',
+            seq,
+            server_now: serverNow,
+            data: {
+              status: d.expediente.status,
+              recepcao_aberta: d.recepcao_aberta,
+            },
+          });
+        }
+      } else if (sub.stream === 'tv') {
+        const emitTv = (ev: TvStreamEvent) =>
+          (sub.handlers as StreamHandlers<'tv'>).onEvent(ev);
+        for (const ev of hints.eventos ?? []) {
+          if (!ev.passagem_id) continue;
+          const p = d.passagens.find((item) => item.id === ev.passagem_id);
+          if (!p) continue;
+          if (ev.tipo === 'chamada' || ev.tipo === 'rechamada') {
+            emitTv({
+              type: ev.tipo === 'chamada' ? 'call_announced' : 'call_recalled',
+              seq,
+              server_now: serverNow,
+              data: this.buildTvChamadaItem(p, serverNow),
+            });
+          } else if (
+            ev.tipo === 'pulo' ||
+            ev.tipo === 'conclusao' ||
+            ev.tipo === 'expiracao' ||
+            ev.tipo === 'devolucao_pausa' ||
+            ev.tipo === 'encerramento_automatico'
+          ) {
+            emitTv({
+              type: 'passagem_updated',
+              seq,
+              server_now: serverNow,
+              data: { passagem_id: p.id, estado: p.estado },
+            });
+          }
+        }
+        if (hints.unitConfigUpdated || hints.expedienteStatusChanged) {
+          emitTv({
+            type: 'unit_config_updated',
+            seq,
+            server_now: serverNow,
+            data: {
+              midia_tv: this.state.unidade.midia_tv,
+              video_propaganda_url: this.state.unidade.video_propaganda_url,
+              voz_sintetizada: this.state.unidade.voz_sintetizada,
+              modo_privacidade_lgpd: this.state.unidade.modo_privacidade_lgpd,
+              recepcao_aberta: d.recepcao_aberta,
+            },
+          });
+        }
+      } else if (sub.stream === 'station') {
+        const emitStation = (ev: StationStreamEvent) =>
+          (sub.handlers as StreamHandlers<'station'>).onEvent(ev);
+        for (const ev of hints.eventos ?? []) {
+          if (!ev.passagem_id) continue;
+          const p = d.passagens.find((item) => item.id === ev.passagem_id);
+          if (!p) continue;
+          const created = ev.tipo === 'emissao' || ev.tipo === 'encaminhamento';
+          emitStation(
+            created
+              ? {
+                  type: 'passagem_created',
+                  seq,
+                  server_now: serverNow,
+                  data: { passagem: this.mapPassagemDto(p) },
+                }
+              : {
+                  type: 'passagem_updated',
+                  seq,
+                  server_now: serverNow,
+                  data: { passagem: this.mapPassagemDto(p), tipo_evento: ev.tipo },
+                },
+          );
+        }
+        for (const mesaId of hints.updatedMesaIds ?? []) {
+          const mesa = d.mesas.find((m) => m.id === mesaId);
+          if (mesa) {
+            emitStation({
+              type: 'mesa_updated',
+              seq,
+              server_now: serverNow,
+              data: { mesa: this.mapMesaDto(mesa) },
+            });
+          }
+        }
+        if (hints.unitConfigUpdated) {
+          emitStation({
+            type: 'unit_config_updated',
+            seq,
+            server_now: serverNow,
+            data: {
+              recepcao_aberta: d.recepcao_aberta,
+              modo_multi_etapa: d.modo_multi_etapa,
+              dicionario_rotulos: this.state.unidade.dicionario_rotulos,
+            },
+          });
+        }
+        if (hints.expedienteStatusChanged) {
+          emitStation({
+            type: 'expediente_status_changed',
+            seq,
+            server_now: serverNow,
+            data: {
+              status: d.expediente.status,
+              recepcao_aberta: d.recepcao_aberta,
+            },
+          });
+        }
+      } else if (sub.stream === 'noc') {
+        const emitNoc = (ev: NocStreamEvent) =>
+          (sub.handlers as StreamHandlers<'noc'>).onEvent(ev);
+        for (const ev of hints.eventos ?? []) {
+          if (!ev.passagem_id) continue;
+          const p = d.passagens.find((item) => item.id === ev.passagem_id);
+          if (!p) continue;
+          const created = ev.tipo === 'emissao' || ev.tipo === 'encaminhamento';
+          emitNoc({
+            type: created ? 'passagem_created' : 'passagem_updated',
+            seq,
+            server_now: serverNow,
+            data: { passagem: this.mapPassagemDto(p) },
+          });
+        }
+        for (const mesaId of hints.updatedMesaIds ?? []) {
+          const mesa = d.mesas.find((m) => m.id === mesaId);
+          if (mesa) {
+            emitNoc({
+              type: 'mesa_updated',
+              seq,
+              server_now: serverNow,
+              data: { mesa: this.mapMesaDto(mesa) },
+            });
+          }
+        }
+        if ((hints.eventos?.length ?? 0) > 0 || (hints.updatedMesaIds?.length ?? 0) > 0) {
+          const { kpis, series } = this.buildNocAnalytics(serverNow);
+          emitNoc({
+            type: 'kpis_updated',
+            seq,
+            server_now: serverNow,
+            data: { kpis_expediente: kpis, series_horarias: series },
+          });
+        }
+      } else if (sub.stream === 'ticket') {
+        const emitTicket = (ev: TicketStreamEvent) =>
+          (sub.handlers as StreamHandlers<'ticket'>).onEvent(ev);
+        const tokenParam = (sub.params as StreamParamsMap['ticket']).token;
+        if ((hints.eventos?.length ?? 0) > 0) {
+          emitTicket({
+            type: 'ticket_updated',
+            seq,
+            server_now: serverNow,
+            data: this.buildTicketProjection(tokenParam, serverNow),
+          });
+        }
+      }
     }
   }
 
@@ -721,17 +962,20 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     });
     const tokenPublico = `demo-token-${senhaId}`;
     const codigoVerificador = '2B4C';
-    this.commitState({
-      ...this.state,
-      domainState: res.state,
-      ticketsBySenhaId: {
-        ...this.state.ticketsBySenhaId,
-        [senhaId]: {
-          token_publico: tokenPublico,
-          codigo_verificador: codigoVerificador,
+    this.commitState(
+      {
+        ...this.state,
+        domainState: res.state,
+        senhasMetaById: {
+          ...this.state.senhasMetaById,
+          [senhaId]: {
+            token_publico: tokenPublico,
+            codigo_verificador: codigoVerificador,
+          },
         },
       },
-    });
+      { eventos: res.eventos },
+    );
     return {
       senha: {
         ...res.senha,
@@ -749,16 +993,58 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     mesaId: string,
     input: EntrarPinInput,
   ): Promise<{ mesa: MesaDto; atendente: AtendenteDto }> {
-    const atendente = this.state.atendentes.find(
-      (a) => a.ativo && a.pin === input.pin,
-    );
-    if (!atendente) {
-      throw new DomainError('PIN_INVALID', 'PIN incorreto.');
-    }
     const mesa = this.state.domainState.mesas.find((m) => m.id === mesaId);
     if (!mesa) {
       throw new DomainError('NOT_FOUND', 'Mesa não encontrada.');
     }
+
+    const nowMs = this.nowFn();
+    const currentLock = this.state.mesaLockById[mesaId] ?? {
+      pin_tentativas_falhas: 0,
+      pin_bloqueada_ate: null,
+    };
+
+    if (
+      currentLock.pin_bloqueada_ate &&
+      Date.parse(currentLock.pin_bloqueada_ate) > nowMs
+    ) {
+      throw new DomainError(
+        'DESK_PIN_LOCKED',
+        'Mesa temporariamente bloqueada após 5 tentativas inválidas de PIN.',
+      );
+    }
+
+    const atendente = this.state.atendentes.find(
+      (a) => a.ativo && a.pin === input.pin,
+    );
+    if (!atendente) {
+      const nextAttempts = currentLock.pin_tentativas_falhas + 1;
+      const lockedUntil =
+        nextAttempts >= PIN_MAX_TENTATIVAS
+          ? new Date(nowMs + PIN_BLOQUEIO_MS).toISOString()
+          : null;
+      this.commitState(
+        {
+          ...this.state,
+          mesaLockById: {
+            ...this.state.mesaLockById,
+            [mesaId]: {
+              pin_tentativas_falhas: nextAttempts,
+              pin_bloqueada_ate: lockedUntil,
+            },
+          },
+        },
+        { updatedMesaIds: [mesaId] },
+      );
+      if (lockedUntil) {
+        throw new DomainError(
+          'DESK_PIN_LOCKED',
+          'Mesa temporariamente bloqueada após 5 tentativas inválidas de PIN.',
+        );
+      }
+      throw new DomainError('PIN_INVALID', 'PIN incorreto.');
+    }
+
     if (
       mesa.status !== 'fechada' &&
       mesa.atendente_atual_id &&
@@ -770,30 +1056,50 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         'Mesa ocupada por outro Atendente.',
       );
     }
+
     const nextMesas = this.state.domainState.mesas.map((m) =>
       m.id === mesaId
         ? { ...m, status: 'aberta' as const, atendente_atual_id: atendente.id }
         : m,
     );
-    this.commitState({
-      ...this.state,
-      domainState: { ...this.state.domainState, mesas: nextMesas },
-    });
+    this.commitState(
+      {
+        ...this.state,
+        mesaLockById: {
+          ...this.state.mesaLockById,
+          [mesaId]: { pin_tentativas_falhas: 0, pin_bloqueada_ate: null },
+        },
+        domainState: { ...this.state.domainState, mesas: nextMesas },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
     const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
     const { pin: _pin, ...atendenteDto } = atendente;
     return { mesa: this.mapMesaDto(updatedMesa), atendente: atendenteDto };
   }
 
   async sairMesa(_unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
+    const hasActive = this.state.domainState.passagens.some(
+      (p) => p.mesa_id === mesaId && p.estado === 'em_atendimento',
+    );
+    if (hasActive) {
+      throw new DomainError(
+        'PASSAGEM_INVALID_STATE',
+        'Conclua, pule ou encaminhe a Passagem ativa antes de sair da Mesa.',
+      );
+    }
     const nextMesas = this.state.domainState.mesas.map((m) =>
       m.id === mesaId
         ? { ...m, status: 'fechada' as const, atendente_atual_id: null }
         : m,
     );
-    this.commitState({
-      ...this.state,
-      domainState: { ...this.state.domainState, mesas: nextMesas },
-    });
+    this.commitState(
+      {
+        ...this.state,
+        domainState: { ...this.state.domainState, mesas: nextMesas },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
     return { mesa: this.mapMesaDto(nextMesas.find((m) => m.id === mesaId)!) };
   }
 
@@ -809,7 +1115,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       mesa_id: mesaId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return {
       passagem: this.mapPassagemDto(res.passagem),
       passagem_concluida_implicitamente: res.passagem_concluida_implicitamente
@@ -862,7 +1171,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       passagem_id: passagemId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return {
       passagem: this.mapPassagemDto(res.passagem),
       passagem_concluida_implicitamente: res.passagem_concluida_implicitamente
@@ -879,7 +1191,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       mesa_id: mesaId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return {
       passagem: this.mapPassagemDto(res.passagem),
       lembrar_pular: res.lembrar_pular,
@@ -896,7 +1211,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       server_now: this.nowIso(),
       ...(motivo !== undefined ? { motivo } : {}),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return { passagem: this.mapPassagemDto(res.passagem) };
   }
 
@@ -908,7 +1226,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       mesa_id: mesaId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return { passagem: this.mapPassagemDto(res.passagem) };
   }
 
@@ -923,7 +1244,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       nova_passagem_id: this.nextUuid(),
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return {
       passagem_concluida: this.mapPassagemDto(res.passagem_concluida),
       nova_passagem: this.mapPassagemDto(res.nova_passagem),
@@ -940,18 +1264,33 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       novo_destino_id: novoDestinoId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return { passagem: this.mapPassagemDto(res.passagem) };
   }
 
   async pausarMesa(_unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
+    const hasActive = this.state.domainState.passagens.some(
+      (p) => p.mesa_id === mesaId && p.estado === 'em_atendimento',
+    );
+    if (hasActive) {
+      throw new DomainError(
+        'PASSAGEM_INVALID_STATE',
+        'Conclua ou encaminhe a Passagem ativa antes de pausar a Mesa.',
+      );
+    }
     const nextMesas = this.state.domainState.mesas.map((m) =>
       m.id === mesaId ? { ...m, status: 'pausa' as const } : m,
     );
-    this.commitState({
-      ...this.state,
-      domainState: { ...this.state.domainState, mesas: nextMesas },
-    });
+    this.commitState(
+      {
+        ...this.state,
+        domainState: { ...this.state.domainState, mesas: nextMesas },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
     return { mesa: this.mapMesaDto(nextMesas.find((m) => m.id === mesaId)!) };
   }
 
@@ -959,10 +1298,13 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     const nextMesas = this.state.domainState.mesas.map((m) =>
       m.id === mesaId ? { ...m, status: 'aberta' as const } : m,
     );
-    this.commitState({
-      ...this.state,
-      domainState: { ...this.state.domainState, mesas: nextMesas },
-    });
+    this.commitState(
+      {
+        ...this.state,
+        domainState: { ...this.state.domainState, mesas: nextMesas },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
     return { mesa: this.mapMesaDto(nextMesas.find((m) => m.id === mesaId)!) };
   }
 
@@ -975,14 +1317,17 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       recepcao_aberta: recepcaoAberta,
       atualizado_em: this.nowIso(),
     };
-    this.commitState({
-      ...this.state,
-      unidade: nextUnidade,
-      domainState: {
-        ...this.state.domainState,
-        recepcao_aberta: recepcaoAberta,
+    this.commitState(
+      {
+        ...this.state,
+        unidade: nextUnidade,
+        domainState: {
+          ...this.state.domainState,
+          recepcao_aberta: recepcaoAberta,
+        },
       },
-    });
+      { unitConfigUpdated: true },
+    );
     return { unidade: nextUnidade };
   }
 
@@ -994,15 +1339,22 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       modo,
       server_now: this.nowIso(),
     });
-    this.commitState({
-      ...this.state,
-      unidade: {
-        ...this.state.unidade,
-        recepcao_aberta: res.state.recepcao_aberta,
-        atualizado_em: this.nowIso(),
+    this.commitState(
+      {
+        ...this.state,
+        unidade: {
+          ...this.state.unidade,
+          recepcao_aberta: res.state.recepcao_aberta,
+          atualizado_em: this.nowIso(),
+        },
+        domainState: res.state,
       },
-      domainState: res.state,
-    });
+      {
+        eventos: res.eventos,
+        unitConfigUpdated: true,
+        expedienteStatusChanged: true,
+      },
+    );
     return { recepcao_aberta: res.state.recepcao_aberta };
   }
 
@@ -1019,7 +1371,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       nova_passagem_id: this.nextUuid(),
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos, updatedMesaIds: [mesaId] },
+    );
     return {
       mesa: this.mapMesaDto(res.state.mesas.find((m) => m.id === mesaId)!),
     };
@@ -1035,7 +1390,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       novo_atendente_id: novoAtendenteId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos, updatedMesaIds: [mesaId] },
+    );
     return {
       mesa: this.mapMesaDto(res.state.mesas.find((m) => m.id === mesaId)!),
     };
@@ -1049,6 +1407,16 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     if (!mesa) {
       throw new DomainError('NOT_FOUND', 'Mesa não encontrada.');
     }
+    this.commitState(
+      {
+        ...this.state,
+        mesaLockById: {
+          ...this.state.mesaLockById,
+          [mesaId]: { pin_tentativas_falhas: 0, pin_bloqueada_ate: null },
+        },
+      },
+      { updatedMesaIds: [mesaId] },
+    );
     return { mesa: this.mapMesaDto(mesa) };
   }
 
@@ -1060,7 +1428,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       passagem_id: passagemId,
       server_now: this.nowIso(),
     });
-    this.commitState({ ...this.state, domainState: res.state });
+    this.commitState(
+      { ...this.state, domainState: res.state },
+      { eventos: res.eventos },
+    );
     return { passagem: this.mapPassagemDto(res.passagem) };
   }
 

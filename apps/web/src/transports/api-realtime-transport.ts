@@ -21,42 +21,17 @@ import type {
 } from '@qflow/contracts';
 import type { ExpedienteEncerramentoModo, ForcarPausaDesfecho } from '@qflow/domain';
 import { ServerClockOffset } from './clock-offset.js';
+import {
+  ApiTransportError,
+  buildApiTransportError,
+} from './transport-error.js';
+
+export { ApiTransportError };
 
 export const DEVICE_HEARTBEAT_INTERVAL_MS = 20_000;
 export const SSE_SILENCE_TIMEOUT_MS = 30_000;
 export const SSE_BACKOFF_INITIAL_MS = 1_000;
 export const SSE_BACKOFF_MAX_MS = 30_000;
-
-export class ApiTransportError extends Error {
-  readonly status: number;
-  readonly code: ApiErrorCode;
-  readonly details?: Record<string, unknown>;
-  readonly requestId?: string;
-  readonly serverNow?: string;
-
-  constructor(params: {
-    status: number;
-    code: ApiErrorCode;
-    message: string;
-    details?: Record<string, unknown>;
-    requestId?: string;
-    serverNow?: string;
-  }) {
-    super(params.message);
-    this.name = 'ApiTransportError';
-    this.status = params.status;
-    this.code = params.code;
-    if (params.details !== undefined) {
-      this.details = params.details;
-    }
-    if (params.requestId !== undefined) {
-      this.requestId = params.requestId;
-    }
-    if (params.serverNow !== undefined) {
-      this.serverNow = params.serverNow;
-    }
-  }
-}
 
 export interface ApiRealtimeTransportOptions {
   baseUrl?: string;
@@ -330,20 +305,11 @@ export class ApiRealtimeTransport implements QueueTransport {
           ) {
             continue;
           }
-          throw new ApiTransportError({
-            status: response.status,
-            code: errCode,
-            message: errEnvelope.error?.message ?? 'Erro na comunicação com o servidor',
-            ...(errEnvelope.error?.details !== undefined
-              ? { details: errEnvelope.error.details }
-              : {}),
-            ...(errEnvelope.error?.request_id !== undefined
-              ? { requestId: errEnvelope.error.request_id }
-              : {}),
-            ...(errEnvelope.server_now !== undefined
-              ? { serverNow: errEnvelope.server_now }
-              : {}),
-          });
+          throw buildApiTransportError(
+            response.status,
+            errEnvelope,
+            'Erro na comunicação com o servidor',
+          );
         }
 
         return (parsed as ApiSuccessEnvelope<T>).data;

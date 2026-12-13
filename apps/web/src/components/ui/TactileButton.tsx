@@ -40,7 +40,7 @@ export function TactileButton({
   return (
     <button
       type={type}
-      className={`qf-transition-transform inline-flex items-center justify-center gap-3 rounded-2xl px-6 py-4 min-h-[var(--qf-target-tactile-btn)] text-[length:var(--qf-text-body-lg)] font-semibold leading-snug tracking-[-0.01em] cursor-pointer active:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`qf-transition-transform inline-flex items-center justify-center gap-3 rounded-2xl px-6 py-[var(--qf-padding-tactile-y)] min-h-[var(--qf-target-tactile-btn)] text-[length:var(--qf-text-body-lg)] font-semibold leading-snug tracking-[-0.01em] cursor-pointer active:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${className}`}
       {...rest}
     >
       {icon ? (

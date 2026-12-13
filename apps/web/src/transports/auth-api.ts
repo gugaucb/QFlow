@@ -9,7 +9,7 @@ import type {
   UsuarioDto,
 } from '@qflow/contracts';
 import type { PareamentoStatus } from '@qflow/domain';
-import { ApiTransportError } from './api-realtime-transport.js';
+import { buildApiTransportError } from './transport-error.js';
 
 export interface IniciarPareamentoResult {
   codigo: string;
@@ -58,20 +58,11 @@ async function callAuthApi<T>(
 
   if (!response.ok) {
     const errEnvelope = parsed as ApiErrorEnvelope;
-    throw new ApiTransportError({
-      status: response.status,
-      code: errEnvelope.error?.code ?? 'INTERNAL_ERROR',
-      message: errEnvelope.error?.message ?? 'Erro ao autenticar',
-      ...(errEnvelope.error?.details !== undefined
-        ? { details: errEnvelope.error.details }
-        : {}),
-      ...(errEnvelope.error?.request_id !== undefined
-        ? { requestId: errEnvelope.error.request_id }
-        : {}),
-      ...(errEnvelope.server_now !== undefined
-        ? { serverNow: errEnvelope.server_now }
-        : {}),
-    });
+    throw buildApiTransportError(
+      response.status,
+      errEnvelope,
+      'Erro ao autenticar',
+    );
   }
 
   return (parsed as ApiSuccessEnvelope<T>).data;

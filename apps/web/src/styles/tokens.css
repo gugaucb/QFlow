@@ -118,6 +118,7 @@
   --qf-target-assistive-card: 84px;
   --qf-target-tactile-btn: 76px;
   --qf-target-pill-cta: 42px;
+  --qf-padding-tactile-y: 1rem;
 
   /* Motion (140ms-240ms, explicit properties only) */
   --qf-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -137,6 +138,8 @@
   --qf-ink-muted: #a1a7b3;
   --qf-border: #27272a;
   --qf-border-strong: #3f3f46;
+  --qf-primary: #f5f6f8;
+  --qf-on-primary: #09090b;
 }
 
 /* Fonte Extra Grande strictly scoped to assistive surfaces (Totem, Celular, Painel da Mesa) */
@@ -148,6 +151,7 @@
   --qf-text-code-ticket: clamp(1.2rem, 1.2rem + 0.15vw, 1.25rem);
   --qf-target-assistive-card: 104px;
   --qf-target-tactile-btn: 94px;
+  --qf-padding-tactile-y: 1.25rem;
 }
 
 html,

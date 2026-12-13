@@ -1,3 +1,4 @@
+export { AuthPageLayout, type AuthPageLayoutProps } from './AuthPageLayout.js';
 export { ConnectionBanner, type ConnectionBannerProps } from './ConnectionBanner.js';
 export { PillButton, type PillButtonProps, type PillButtonVariant } from './PillButton.js';
 export { QFlowLogo, type QFlowLogoProps } from './QFlowLogo.js';
