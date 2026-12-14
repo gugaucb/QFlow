@@ -9,6 +9,7 @@ export {
   TIMEZONE_OPTIONS_BR,
   canReapplyNicheTemplate,
   formatIsoDateTimePtBr,
+  getUnitOperationalDateIso,
   isDeviceOnline,
   isMesaPinLocked,
   slugifyName,

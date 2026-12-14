@@ -68,17 +68,17 @@ export const TEMPLATE_NICHO_DESCRIPTIONS: Record<
   { titulo: string; resumo: string }
 > = {
   saude: {
-    titulo: 'Clínica Médica e Laboratório',
+    titulo: 'Clínica médica e laboratório',
     resumo:
       'Fluxo em duas etapas (Recepção e Atendimento Clínico), Modo Privacidade LGPD ativo e rótulo Paciente.',
   },
   varejo: {
-    titulo: 'Varejo, Autopeças e Distribuidoras',
+    titulo: 'Varejo, autopeças e distribuidoras',
     resumo:
       'Fluxo em três etapas (Vendas, Pagamento e Entrega), rótulos Balcão, Caixa e Expedição, e rótulo Cliente.',
   },
   direto: {
-    titulo: 'Atendimento Direto',
+    titulo: 'Atendimento direto',
     resumo:
       'Etapa única direta (Mesa ou Guichê), sem encaminhamentos obrigatórios e rótulo Cidadão / Cliente.',
   },
@@ -249,14 +249,35 @@ export function isDeviceOnline(
     return false;
   }
   const live = statusList.find((s) => s.dispositivo_id === dispositivo.id);
-  if (live) {
-    return live.online;
-  }
-  if (!dispositivo.ultimo_heartbeat_em) {
+  const effectiveHeartbeat = live?.ultimo_heartbeat_em ?? dispositivo.ultimo_heartbeat_em;
+  if (live && !live.online) {
     return false;
   }
-  const hbMs = Date.parse(dispositivo.ultimo_heartbeat_em);
+  if (!effectiveHeartbeat) {
+    return false;
+  }
+  const hbMs = Date.parse(effectiveHeartbeat);
   return !Number.isNaN(hbMs) && nowMs - hbMs <= DEVICE_OFFLINE_THRESHOLD_MS;
+}
+
+export function getUnitOperationalDateIso(nowMs: number, timeZone?: string): string {
+  const date = new Date(nowMs);
+  if (Number.isNaN(date.getTime())) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(date);
+    } catch {
+      // Fallback to UTC date when timezone is invalid
+    }
+  }
+  return date.toISOString().slice(0, 10);
 }
 
 export function slugifyName(value: string): string {

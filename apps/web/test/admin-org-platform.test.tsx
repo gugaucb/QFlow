@@ -11,13 +11,13 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import type {
   AtendenteDto,
-  AuditoriaPlataformaDto,
   DestinoDto,
   DispositivoPareadoDto,
   EtapaDto,
   EventoSenhaDto,
   FilaDto,
   MesaDto,
+  NocStreamEvent,
   NocStreamSnapshot,
   OrganizacaoDto,
   PassagemDto,
@@ -34,6 +34,7 @@ import { COR_SWATCH_KEYS } from '@qflow/domain';
 import {
   AdminView,
   canReapplyNicheTemplate,
+  isDeviceOnline,
   validateAtendentePin,
   validateCsvDateRange,
   validateFilaForm,
@@ -314,7 +315,12 @@ function makeSnapshot(overrides: Partial<NocStreamSnapshot> = {}): NocStreamSnap
 function createMockTransport(snapshot: NocStreamSnapshot) {
   let handlersRef: StreamHandlers<'noc'> | null = null;
 
-  const transport: QueueTransport = {
+  const transport: QueueTransport & {
+    emitNocEvent: (event: NocStreamEvent) => void;
+  } = {
+    emitNocEvent(event) {
+      handlersRef?.onEvent(event);
+    },
     connect<K extends SseStreamName>(
       _stream: K,
       _params: StreamParamsMap[K],
@@ -663,6 +669,36 @@ describe('Visão 4 — Pure State Seams', () => {
 
     expect(validateCsvDateRange('2026-01-01', '2026-06-01')).toMatch(/90 dias/i);
     expect(validateCsvDateRange('2026-12-01', '2026-12-13')).toBeNull();
+
+    const baseNowMs = Date.parse(BASE_NOW);
+    const device: DispositivoPareadoDto = {
+      id: DEVICE_1_ID,
+      organizacao_id: ORG_ID,
+      unidade_id: UNIT_1_ID,
+      tipo: 'totem',
+      apelido: 'Totem Entrada',
+      mesa_padrao_id: null,
+      escopos: [],
+      ultimo_heartbeat_em: BASE_NOW,
+      revogado_em: null,
+      criado_em: BASE_NOW,
+    };
+    expect(
+      isDeviceOnline(
+        device,
+        [
+          {
+            dispositivo_id: DEVICE_1_ID,
+            tipo: 'totem',
+            apelido: 'Totem Entrada',
+            online: true,
+            ultimo_heartbeat_em: BASE_NOW,
+          },
+        ],
+        baseNowMs + 46_000,
+      ),
+    ).toBe(false);
+    expect(isDeviceOnline(device, [], baseNowMs + 10_000)).toBe(true);
   });
 });
 
@@ -791,6 +827,22 @@ describe('Visão 4 — Dashboard Admin Bento (/admin)', () => {
     await waitFor(() => {
       expect(adminApi.exportarCsvAuditoria).toHaveBeenCalled();
     });
+
+    // Live SSE mesa_updated must not be shadowed after REST refreshAll()
+    act(() => {
+      transport.emitNocEvent({
+        type: 'mesa_updated',
+        seq: 99,
+        server_now: BASE_NOW,
+        data: {
+          mesa: {
+            ...makeDefaultMesas()[0]!,
+            status: 'pausa',
+          },
+        },
+      });
+    });
+    expect(within(screen.getByTestId(`mesa-row-${MESA_1_ID}`)).getByText(/Em pausa/i)).toBeInTheDocument();
   });
 
   it('enforces E/P protection, locked prefixo on edit, 8 AAA swatches, local sandbox Testar, and niche template lock', async () => {
@@ -1128,19 +1180,6 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
         atualizado_em: BASE_NOW,
       },
     ];
-    const audit: AuditoriaPlataformaDto[] = [
-      {
-        seq: 1,
-        id: '01950000-0000-7000-8000-000000000950',
-        ator_super_admin_id: '01950000-0000-7000-8000-000000000002',
-        organizacao_alvo_id: ORG_ID,
-        acao: 'organizacao_criada',
-        payload: { slug: 'clinica-modelo' },
-        ip: '127.0.0.1',
-        criado_em: BASE_NOW,
-      },
-    ];
-
     const platformApi: PlatformApi = {
       listarOrganizacoes: vi.fn(async () => ({ organizacoes: orgs })),
       criarOrganizacao: vi.fn(async (input) => ({
@@ -1169,7 +1208,7 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
         organizacao: { ...orgs[0]!, status },
       })),
       listarAuditoria: vi.fn(async () => ({
-        registros: audit,
+        registros: [],
         next_cursor_seq: null,
       })),
     };
@@ -1198,20 +1237,25 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
       });
     });
 
-    // Send 24h invite
+    // Send 24h invite strictly for first org_admin
     const orgRow = screen.getByTestId(`org-row-${ORG_ID}`);
     fireEvent.click(within(orgRow).getByRole('button', { name: /Enviar convite/i }));
     const inviteDialog = screen.getByRole('dialog');
-    fireEvent.change(within(inviteDialog).getByLabelText(/E-mail do convidado/i), {
+    fireEvent.change(within(inviteDialog).getByLabelText(/E-mail do administrador/i), {
       target: { value: 'admin@clinicamodelo.com.br' },
     });
     fireEvent.click(within(inviteDialog).getByRole('button', { name: /Gerar convite de 24h/i }));
     await waitFor(() => {
+      expect(platformApi.enviarConvite).toHaveBeenCalledWith(ORG_ID, {
+        email: 'admin@clinicamodelo.com.br',
+        papel: 'org_admin',
+      });
       expect(screen.getByTestId('generated-invite-url')).toHaveTextContent(
         '/convites/tok-convite-24h-seguro',
       );
     });
     fireEvent.click(screen.getByRole('button', { name: /Concluir/i }));
+    expect(within(orgRow).getByRole('button', { name: /Reenviar convite/i })).toBeInTheDocument();
 
     // Suspend Organization
     fireEvent.click(within(orgRow).getByRole('button', { name: /Suspender/i }));

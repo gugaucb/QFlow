@@ -36,6 +36,7 @@ import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
 import {
   EVENTO_TIPO_LABELS,
   formatIsoDateTimePtBr,
+  getUnitOperationalDateIso,
   isMesaPinLocked,
   validateCsvDateRange,
 } from './admin-state.js';
@@ -58,10 +59,6 @@ export interface OperacaoTabProps {
 }
 
 type AuditoriaSubTab = 'pendencias' | 'timeline';
-
-function getTodayIsoDate(nowMs: number): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
-}
 
 const MESA_STATUS_LABELS: Record<MesaDto['status'], string> = {
   aberta: 'Aberta',
@@ -124,10 +121,10 @@ export function OperacaoTab({
   // Timeline & CSV
   const [eventos, setEventos] = useState<EventoSenhaDto[]>([]);
   const [nextCursorSeq, setNextCursorSeq] = useState<number | null>(null);
-  const [filtroTipo, setFiltroTipo] = useState<string>('');
+  const [filtroTipo, setFiltroTipo] = useState<EventoSenhaTipo | ''>('');
   const [filtroData, setFiltroData] = useState<string>('');
-  const [csvDe, setCsvDe] = useState(() => getTodayIsoDate(nowMs));
-  const [csvAte, setCsvAte] = useState(() => getTodayIsoDate(nowMs));
+  const [csvDe, setCsvDe] = useState(() => getUnitOperationalDateIso(nowMs, unidade.timezone));
+  const [csvAte, setCsvAte] = useState(() => getUnitOperationalDateIso(nowMs, unidade.timezone));
   const [loadingEventos, setLoadingEventos] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
 
@@ -174,7 +171,7 @@ export function OperacaoTab({
         const res = await adminApi.listarEventos(unidade.id, {
           limite: 30,
           ...(cursor !== undefined ? { cursor_seq: cursor } : {}),
-          ...(filtroTipo ? { tipo: filtroTipo as EventoSenhaTipo } : {}),
+          ...(filtroTipo ? { tipo: filtroTipo } : {}),
           ...(filtroData ? { data_operacional: filtroData } : {}),
         });
         setEventos((prev) => (cursor !== undefined ? [...prev, ...res.eventos] : res.eventos));
@@ -291,13 +288,14 @@ export function OperacaoTab({
       return;
     }
     setBusyAction(true);
+    const effectiveFilaIds = selectedEtapaObj?.ordem === 1 ? mesaFilaIds : [];
     try {
       if (editingMesa) {
         await adminApi.atualizarMesa(unidade.id, editingMesa.id, {
           nome: mesaNome.trim(),
           etapa_id: mesaEtapaId,
           destino_id: mesaDestinoId,
-          fila_ids: mesaFilaIds,
+          fila_ids: effectiveFilaIds,
           ativo: mesaAtivo,
         });
         onFeedback('Mesa atualizada.');
@@ -306,7 +304,7 @@ export function OperacaoTab({
           nome: mesaNome.trim(),
           etapa_id: mesaEtapaId,
           destino_id: mesaDestinoId,
-          fila_ids: mesaFilaIds,
+          fila_ids: effectiveFilaIds,
         });
         onFeedback('Mesa criada.');
       }
@@ -440,7 +438,7 @@ export function OperacaoTab({
       const file = await adminApi.exportarCsvAuditoria(unidade.id, {
         de: csvDe,
         ate: csvAte,
-        ...(filtroTipo ? { tipo: filtroTipo as EventoSenhaTipo } : {}),
+        ...(filtroTipo ? { tipo: filtroTipo } : {}),
       });
       if (typeof URL.createObjectURL === 'function') {
         const blob = new Blob([file.content], { type: 'text/csv;charset=utf-8' });
@@ -565,7 +563,7 @@ export function OperacaoTab({
                   <AlertTriangle
                     size={18}
                     strokeWidth={2.25}
-                    className="mt-0.5 shrink-0 text-[var(--qf-action-skip-text)]"
+                    className="mt-0.5 shrink-0 text-[var(--qf-status-warn-ink)]"
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
@@ -646,7 +644,7 @@ export function OperacaoTab({
                         {!mesa.ativo ? ' · Inativa' : ''}
                       </span>
                       {activePassagem ? (
-                        <span className="qf-mono text-[length:var(--qf-text-code-ticket)] font-bold text-[var(--qf-action-next)]">
+                        <span className="qf-mono text-[length:var(--qf-text-code-ticket)] font-bold text-[var(--qf-status-ok-ink)]">
                           {activePassagem.codigo}
                         </span>
                       ) : null}
@@ -737,7 +735,7 @@ export function OperacaoTab({
         {auditoriaTab === 'pendencias' ? (
           <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+              <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
                 Senhas puladas ({puladas.length})
               </h3>
               <div className="mt-3 divide-y divide-[var(--qf-border)]">
@@ -778,7 +776,7 @@ export function OperacaoTab({
             </div>
 
             <div>
-              <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+              <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
                 Encaminhadas aguardando ({encaminhadas.length})
               </h3>
               <div className="mt-3 divide-y divide-[var(--qf-border)]">
@@ -834,7 +832,7 @@ export function OperacaoTab({
                   <select
                     id="audit-filtro-tipo"
                     value={filtroTipo}
-                    onChange={(e) => setFiltroTipo(e.target.value)}
+                    onChange={(e) => setFiltroTipo(e.target.value as EventoSenhaTipo | '')}
                     className="mt-1 min-h-[42px] rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]"
                   >
                     <option value="">Todos os eventos</option>
@@ -1032,7 +1030,7 @@ export function OperacaoTab({
                 value={mesaNome}
                 onChange={(e) => setMesaNome(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="Ex.: Guichê 04"
+                placeholder="Ex.: Mesa 04"
               />
             </div>
 
@@ -1049,6 +1047,10 @@ export function OperacaoTab({
                 onChange={(e) => {
                   const nextEtapaId = e.target.value;
                   setMesaEtapaId(nextEtapaId);
+                  const nextEtapa = activeEtapas.find((et) => et.id === nextEtapaId);
+                  if (nextEtapa?.ordem !== 1) {
+                    setMesaFilaIds([]);
+                  }
                   const nextDest = activeDestinos.find((d) => d.etapa_id === nextEtapaId);
                   setMesaDestinoId(nextDest?.id ?? '');
                 }}
@@ -1247,25 +1249,14 @@ export function OperacaoTab({
                 </PillButton>
               </>
             ) : (
-              <div className="space-y-2.5">
-                <PillButton
-                  variant="primary"
-                  className="w-full"
-                  onClick={() => void handleForcarPausa(undefined)}
-                  disabled={busyAction}
-                >
-                  Pausar mesa agora
-                </PillButton>
-                <PillButton variant="secondary" className="w-full" disabled>
-                  Concluir atendimento atual e pausar
-                </PillButton>
-                <PillButton variant="secondary" className="w-full" disabled>
-                  Encaminhar e pausar
-                </PillButton>
-                <PillButton variant="secondary" className="w-full" disabled>
-                  Devolver ao topo da fila e pausar
-                </PillButton>
-              </div>
+              <PillButton
+                variant="primary"
+                className="w-full"
+                onClick={() => void handleForcarPausa(undefined)}
+                disabled={busyAction}
+              >
+                Pausar mesa agora
+              </PillButton>
             )}
 
             <PillButton

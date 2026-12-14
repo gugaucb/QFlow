@@ -43,6 +43,11 @@
   --qf-on-error: #ffffff;
   --qf-error-container: #fef2f2;
 
+  /* Adaptive status ink on --qf-surface (WCAG AAA >= 7:1 in both Light and Dark) */
+  --qf-status-ok-ink: #065f46;
+  --qf-status-warn-ink: #78350f;
+  --qf-status-error-ink: #991b1b;
+
   /* Tactile AAA Action Buttons (4px solid bottom lip) */
   --qf-action-next: #065f46;
   --qf-on-action-next: #ffffff;
@@ -142,6 +147,9 @@
   --qf-border-strong: #3f3f46;
   --qf-primary: #f5f6f8;
   --qf-on-primary: #09090b;
+  --qf-status-ok-ink: #34d399;
+  --qf-status-warn-ink: #fcd34d;
+  --qf-status-error-ink: #fca5a5;
 }
 
 /* Fonte Extra Grande strictly scoped to assistive surfaces (Totem, Celular, Painel da Mesa) */

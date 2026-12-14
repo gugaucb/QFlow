@@ -74,7 +74,7 @@ export function OrgView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
           <div className="flex items-center gap-3">
             <QFlowLogo size="md" />
             {unidades.length > 1 ? (
@@ -166,7 +166,7 @@ export function OrgView({
 
         {/* Resumo operacional em 1 linha por Unidade */}
         <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6">
-          <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
+          <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
             Unidades ({unidades.length})
           </h2>
 

@@ -11,11 +11,7 @@ import {
 } from 'lucide-react';
 import type {
   AtendenteDto,
-  DestinoDto,
   DispositivoPareadoDto,
-  EtapaDto,
-  FilaDto,
-  MesaDto,
   QueueTransport,
   UnidadeDto,
 } from '@qflow/contracts';
@@ -74,7 +70,7 @@ const ADMIN_TAB_OPTIONS: readonly SegmentedOption<AdminTabKey>[] = [
 ];
 
 /**
- * Visão 4 — Dashboard Admin Bento (`/admin`).
+ * Visão 4: Dashboard Admin Bento (`/admin`).
  * Editorial Light by default with optional Dark Mode toggle, strictly immune
  * to `Fonte Extra Grande`, single-line topbar, zero nested card cages,
  * zero decorative badges, and 100% Lucide Icons.
@@ -98,10 +94,6 @@ export function AdminView({
   const [activeTab, setActiveTab] = useState<AdminTabKey>(initialTab);
   const [localUnidade, setLocalUnidade] = useState<UnidadeDto>(unidade);
   const [nocState, setNocState] = useState<NocViewState>(() => createInitialNocState());
-  const [restFilas, setRestFilas] = useState<FilaDto[] | null>(null);
-  const [restEtapas, setRestEtapas] = useState<EtapaDto[] | null>(null);
-  const [restDestinos, setRestDestinos] = useState<DestinoDto[] | null>(null);
-  const [restMesas, setRestMesas] = useState<MesaDto[] | null>(null);
   const [atendentes, setAtendentes] = useState<AtendenteDto[]>([]);
   const [dispositivos, setDispositivos] = useState<DispositivoPareadoDto[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -146,7 +138,7 @@ export function AdminView({
   const refreshMesas = useCallback(async () => {
     try {
       const res = await adminApi.listarMesas(localUnidade.id);
-      setRestMesas(res.mesas);
+      setNocState((prev) => ({ ...prev, mesas: res.mesas }));
     } catch {
       // Keep SSE state on transient failure
     }
@@ -163,20 +155,19 @@ export function AdminView({
         adminApi.listarDispositivos(localUnidade.id),
       ]);
 
-    if (filasRes.status === 'fulfilled') setRestFilas(filasRes.value.filas);
-    if (etapasRes.status === 'fulfilled') setRestEtapas(etapasRes.value.etapas);
-    if (destinosRes.status === 'fulfilled') setRestDestinos(destinosRes.value.destinos);
-    if (mesasRes.status === 'fulfilled') setRestMesas(mesasRes.value.mesas);
+    setNocState((prev) => ({
+      ...prev,
+      ...(filasRes.status === 'fulfilled' ? { filas: filasRes.value.filas } : {}),
+      ...(etapasRes.status === 'fulfilled' ? { etapas: etapasRes.value.etapas } : {}),
+      ...(destinosRes.status === 'fulfilled' ? { destinos: destinosRes.value.destinos } : {}),
+      ...(mesasRes.status === 'fulfilled' ? { mesas: mesasRes.value.mesas } : {}),
+    }));
     if (atendRes.status === 'fulfilled') setAtendentes(atendRes.value.atendentes);
     if (dispRes.status === 'fulfilled') setDispositivos(dispRes.value.dispositivos);
   }, [adminApi, localUnidade.id]);
 
   useEffect(() => {
     setNocState(createInitialNocState());
-    setRestFilas(null);
-    setRestEtapas(null);
-    setRestDestinos(null);
-    setRestMesas(null);
 
     const sub = transport.connect(
       'noc',
@@ -184,10 +175,6 @@ export function AdminView({
       {
         onSnapshot: (snapshot) => {
           setNocState((prev) => applyNocSnapshot(prev, snapshot));
-          setRestFilas(null);
-          setRestEtapas(null);
-          setRestDestinos(null);
-          setRestMesas(null);
           const parsed = Date.parse(snapshot.server_now);
           if (!Number.isNaN(parsed)) {
             setNowMs(parsed);
@@ -213,10 +200,10 @@ export function AdminView({
     return () => clearInterval(timer);
   }, [serverOffsetMs]);
 
-  const effectiveFilas = restFilas ?? nocState.filas;
-  const effectiveEtapas = restEtapas ?? nocState.etapas;
-  const effectiveDestinos = restDestinos ?? nocState.destinos;
-  const effectiveMesas = restMesas ?? nocState.mesas;
+  const effectiveFilas = nocState.filas;
+  const effectiveEtapas = nocState.etapas;
+  const effectiveDestinos = nocState.destinos;
+  const effectiveMesas = nocState.mesas;
 
   const passagensAtivas = useMemo(
     () =>
@@ -249,7 +236,7 @@ export function AdminView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
           <div className="flex items-center gap-3">
             <QFlowLogo size="md" />
             {showUnitSelector ? (

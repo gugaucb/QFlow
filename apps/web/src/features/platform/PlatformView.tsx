@@ -9,10 +9,7 @@ import {
   RotateCcw,
   Sun,
 } from 'lucide-react';
-import type {
-  AuditoriaPlataformaDto,
-  OrganizacaoDto,
-} from '@qflow/contracts';
+import type { OrganizacaoDto } from '@qflow/contracts';
 import {
   ConnectionBanner,
   PillButton,
@@ -24,6 +21,30 @@ import type { PlatformApi } from '../../transports/platform-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { ModalDialog } from '../admin/AdminPrimitives.js';
 import { formatIsoDateTimePtBr, slugifyName } from '../admin/admin-state.js';
+
+const INVITED_ORGS_STORAGE_KEY = 'qflow-platform-invited-orgs-v1';
+
+function readInvitedOrgs(): Record<string, boolean> {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return {};
+    }
+    const raw = window.sessionStorage.getItem(INVITED_ORGS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeInvitedOrgs(map: Record<string, boolean>): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(INVITED_ORGS_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
 
 export interface PlatformViewProps {
   platformApi: PlatformApi;
@@ -40,8 +61,6 @@ export function PlatformView({
   const setAdminTheme = useUiStore((s) => s.setAdminThemePreference);
 
   const [organizacoes, setOrganizacoes] = useState<OrganizacaoDto[]>([]);
-  const [auditoria, setAuditoria] = useState<AuditoriaPlataformaDto[]>([]);
-  const [nextCursorSeq, setNextCursorSeq] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; isError: boolean } | null>(
     null,
@@ -54,28 +73,24 @@ export function PlatformView({
   const [orgSlugTouched, setOrgSlugTouched] = useState(false);
   const [orgFormError, setOrgFormError] = useState<string | null>(null);
 
-  // Invite modal
+  // Invite 24h modal (first org_admin)
   const [inviteTargetOrg, setInviteTargetOrg] = useState<OrganizacaoDto | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [invitePapel, setInvitePapel] = useState<'org_admin' | 'unit_admin'>('org_admin');
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [generatedInviteUrl, setGeneratedInviteUrl] = useState<string | null>(null);
-  const [invitedOrgIds, setInvitedOrgIds] = useState<Record<string, boolean>>({});
+  const [invitedOrgIds, setInvitedOrgIds] = useState<Record<string, boolean>>(
+    readInvitedOrgs,
+  );
 
   // Suspend confirmation modal
   const [suspendTarget, setSuspendTarget] = useState<OrganizacaoDto | null>(null);
 
   const loadData = useCallback(async () => {
-    const [orgsRes, auditRes] = await Promise.allSettled([
-      platformApi.listarOrganizacoes(),
-      platformApi.listarAuditoria({ limite: 25 }),
-    ]);
-    if (orgsRes.status === 'fulfilled') {
-      setOrganizacoes(orgsRes.value.organizacoes);
-    }
-    if (auditRes.status === 'fulfilled') {
-      setAuditoria(auditRes.value.registros);
-      setNextCursorSeq(auditRes.value.next_cursor_seq);
+    try {
+      const res = await platformApi.listarOrganizacoes();
+      setOrganizacoes(res.organizacoes);
+    } catch {
+      // Keep current list on transient failure
     }
   }, [platformApi]);
 
@@ -126,7 +141,7 @@ export function PlatformView({
     try {
       const res = await platformApi.enviarConvite(inviteTargetOrg.id, {
         email: inviteEmail.trim(),
-        papel: invitePapel,
+        papel: 'org_admin',
       });
       const path = `/convites/${res.token_convite}`;
       const fullUrl =
@@ -134,7 +149,9 @@ export function PlatformView({
           ? `${window.location.origin}${path}`
           : path;
       setGeneratedInviteUrl(fullUrl);
-      setInvitedOrgIds((prev) => ({ ...prev, [inviteTargetOrg.id]: true }));
+      const nextInvited = { ...invitedOrgIds, [inviteTargetOrg.id]: true };
+      setInvitedOrgIds(nextInvited);
+      writeInvitedOrgs(nextInvited);
       setFeedback({
         message: `Convite válido por 24h gerado para ${res.convite.email}.`,
         isError: false,
@@ -173,23 +190,6 @@ export function PlatformView({
     }
   }
 
-  async function handleLoadMoreAuditoria() {
-    if (nextCursorSeq === null) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await platformApi.listarAuditoria({
-        cursor_seq: nextCursorSeq,
-        limite: 25,
-      });
-      setAuditoria((prev) => [...prev, ...res.registros]);
-      setNextCursorSeq(res.next_cursor_seq);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function handleCopyInvite() {
     if (!generatedInviteUrl) {
       return;
@@ -201,7 +201,7 @@ export function PlatformView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
           <QFlowLogo size="md" />
           <div className="flex items-center gap-2">
             <PillButton
@@ -241,7 +241,7 @@ export function PlatformView({
               Plataforma QFlow
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Provisionamento de Organizações, convites de 24h e governança multi-tenant.
+              Provisionamento de Organizações, convites de 24h e governança das Organizações.
             </p>
           </div>
           <PillButton
@@ -278,7 +278,7 @@ export function PlatformView({
 
         {/* Organizações */}
         <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6">
-          <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
+          <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
             Organizações ({organizacoes.length})
           </h2>
 
@@ -315,8 +315,8 @@ export function PlatformView({
                           <span
                             className={`font-semibold ${
                               suspensa
-                                ? 'text-[var(--qf-error)]'
-                                : 'text-[var(--qf-action-next)]'
+                                ? 'text-[var(--qf-status-error-ink)]'
+                                : 'text-[var(--qf-status-ok-ink)]'
                             }`}
                           >
                             {suspensa ? 'Suspensa' : 'Ativa'}
@@ -334,7 +334,6 @@ export function PlatformView({
                               onClick={() => {
                                 setInviteTargetOrg(org);
                                 setInviteEmail('');
-                                setInvitePapel('org_admin');
                                 setInviteError(null);
                                 setGeneratedInviteUrl(null);
                               }}
@@ -369,67 +368,6 @@ export function PlatformView({
               </tbody>
             </table>
           </div>
-        </section>
-
-        {/* Auditoria da Plataforma */}
-        <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6">
-          <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-            Auditoria da plataforma
-          </h2>
-          <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Trilha imutável de provisionamento, convites e alterações de status.
-          </p>
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-[length:var(--qf-text-table-compact)]">
-              <thead>
-                <tr className="border-b border-[var(--qf-border-strong)] text-[var(--qf-ink-muted)]">
-                  <th className="py-2.5 pr-4 font-semibold">Sequência</th>
-                  <th className="py-2.5 pr-4 font-semibold">Ação</th>
-                  <th className="py-2.5 pr-4 font-semibold">Origem</th>
-                  <th className="py-2.5 font-semibold">Data e hora</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--qf-border)]">
-                {auditoria.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-4 text-[var(--qf-ink-muted)]">
-                      Nenhum registro administrativo ainda.
-                    </td>
-                  </tr>
-                ) : (
-                  auditoria.map((reg) => (
-                    <tr key={reg.id}>
-                      <td className="py-2.5 pr-4 qf-tabular-nums text-[var(--qf-ink-muted)]">
-                        #{reg.seq}
-                      </td>
-                      <td className="py-2.5 pr-4 font-semibold text-[var(--qf-ink)]">
-                        {reg.acao}
-                      </td>
-                      <td className="qf-mono py-2.5 pr-4 text-[var(--qf-ink-muted)]">
-                        {reg.ip}
-                      </td>
-                      <td className="py-2.5 qf-tabular-nums text-[var(--qf-ink-muted)]">
-                        {formatIsoDateTimePtBr(reg.criado_em)}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {nextCursorSeq !== null ? (
-            <div className="mt-4">
-              <PillButton
-                variant="secondary"
-                onClick={() => void handleLoadMoreAuditoria()}
-                disabled={busy}
-              >
-                Carregar mais
-              </PillButton>
-            </div>
-          ) : null}
         </section>
       </main>
 
@@ -509,8 +447,8 @@ export function PlatformView({
       {/* Modal Enviar / Reenviar Convite 24h */}
       {inviteTargetOrg ? (
         <ModalDialog
-          title={`Convidar administrador: ${inviteTargetOrg.nome}`}
-          description="Gera um convite de uso único válido por 24 horas. Reenviar para o mesmo e-mail invalida o token anterior."
+          title={`Convidar primeiro administrador: ${inviteTargetOrg.nome}`}
+          description="Gera um convite de uso único para o primeiro administrador da Organização, válido por 24 horas."
           onClose={() => setInviteTargetOrg(null)}
         >
           {generatedInviteUrl ? (
@@ -558,7 +496,7 @@ export function PlatformView({
                   htmlFor="platform-invite-email"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  E-mail do convidado
+                  E-mail do administrador da Organização
                 </label>
                 <input
                   id="platform-invite-email"
@@ -569,26 +507,6 @@ export function PlatformView({
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
                   placeholder="gestor@organizacao.com.br"
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="platform-invite-papel"
-                  className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-                >
-                  Papel inicial
-                </label>
-                <select
-                  id="platform-invite-papel"
-                  value={invitePapel}
-                  onChange={(e) =>
-                    setInvitePapel(e.target.value as 'org_admin' | 'unit_admin')
-                  }
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                >
-                  <option value="org_admin">Administrador da Organização</option>
-                  <option value="unit_admin">Gestor de Unidade</option>
-                </select>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

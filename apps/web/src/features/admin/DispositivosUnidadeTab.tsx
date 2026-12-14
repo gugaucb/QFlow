@@ -28,7 +28,6 @@ import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
 import {
   DISPOSITIVO_TIPO_LABELS,
-  TIMEZONE_OPTIONS_BR,
   isDeviceOnline,
   validateAtendentePin,
   validatePairingCode,
@@ -101,10 +100,6 @@ export function DispositivosUnidadeTab({
   const [midiaTv, setMidiaTv] = useState(unidade.midia_tv);
   const [videoUrl, setVideoUrl] = useState(unidade.video_propaganda_url ?? '');
   const [privacidadeLgpd, setPrivacidadeLgpd] = useState(unidade.modo_privacidade_lgpd);
-  const [timezone, setTimezone] = useState(unidade.timezone);
-  const [horaVirada, setHoraVirada] = useState(
-    unidade.hora_virada_expediente.slice(0, 5),
-  );
 
   useEffect(() => {
     setVozSintetizada(unidade.voz_sintetizada);
@@ -113,8 +108,6 @@ export function DispositivosUnidadeTab({
     setMidiaTv(unidade.midia_tv);
     setVideoUrl(unidade.video_propaganda_url ?? '');
     setPrivacidadeLgpd(unidade.modo_privacidade_lgpd);
-    setTimezone(unidade.timezone);
-    setHoraVirada(unidade.hora_virada_expediente.slice(0, 5));
   }, [unidade]);
 
   const activeMesas = useMemo(() => mesas.filter((m) => m.ativo), [mesas]);
@@ -162,7 +155,7 @@ export function DispositivosUnidadeTab({
     }
 
     if (!editingAtendente && atendenteModo === 'conta_individual' && !atendenteUsuarioId.trim()) {
-      setAtendenteError('Informe o ID do usuário para Conta Individual.');
+      setAtendenteError('Informe o ID do usuário para Conta individual.');
       return;
     }
 
@@ -348,8 +341,6 @@ export function DispositivosUnidadeTab({
         midia_tv: midiaTv,
         video_propaganda_url: trimmedVideo === '' ? null : trimmedVideo,
         modo_privacidade_lgpd: privacidadeLgpd,
-        timezone,
-        hora_virada_expediente: horaVirada,
       });
       onUnidadeUpdated(res.unidade);
       onFeedback('Configurações globais da Unidade salvas.');
@@ -502,16 +493,16 @@ export function DispositivosUnidadeTab({
                         <span
                           className={`text-[length:var(--qf-text-body-sm)] font-semibold ${
                             revogado
-                              ? 'text-[var(--qf-error)]'
+                              ? 'text-[var(--qf-status-error-ink)]'
                               : online
-                                ? 'text-[var(--qf-action-next)]'
+                                ? 'text-[var(--qf-status-ok-ink)]'
                                 : 'text-[var(--qf-ink-muted)]'
                           }`}
                         >
                           {revogado ? 'Revogado' : online ? 'Online' : 'Offline'}
                         </span>
                       </div>
-                      <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                      <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
                         {DISPOSITIVO_TIPO_LABELS[disp.tipo]}
                         {mesaPadrao ? ` · Mesa padrão: ${mesaPadrao}` : ''}
                         {disp.tipo === 'tv' && escopoCount > 0
@@ -594,60 +585,21 @@ export function DispositivosUnidadeTab({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-[var(--qf-border)] pt-4 md:grid-cols-3">
-            <div className="md:col-span-1">
-              <label
-                htmlFor="unit-timezone-select"
-                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-              >
-                Fuso horário
-              </label>
-              <select
-                id="unit-timezone-select"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-              >
-                {TIMEZONE_OPTIONS_BR.map((tz) => (
-                  <option key={tz.value} value={tz.value}>
-                    {tz.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-1">
-              <label
-                htmlFor="unit-hora-virada-input"
-                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-              >
-                Hora de virada do expediente
-              </label>
-              <input
-                id="unit-hora-virada-input"
-                type="time"
-                value={horaVirada}
-                onChange={(e) => setHoraVirada(e.target.value)}
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)] qf-tabular-nums"
-              />
-            </div>
-
-            <div className="md:col-span-1">
-              <label
-                htmlFor="unit-video-url-input"
-                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-              >
-                URL do vídeo institucional (opcional)
-              </label>
-              <input
-                id="unit-video-url-input"
-                type="url"
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="https://..."
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-              />
-            </div>
+          <div className="border-t border-[var(--qf-border)] pt-4">
+            <label
+              htmlFor="unit-video-url-input"
+              className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+            >
+              URL do vídeo institucional (opcional)
+            </label>
+            <input
+              id="unit-video-url-input"
+              type="url"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="https://..."
+              className="mt-1 min-h-[42px] w-full max-w-xl rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+            />
           </div>
 
           <div className="flex justify-end">

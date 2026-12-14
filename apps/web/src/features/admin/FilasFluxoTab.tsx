@@ -104,7 +104,6 @@ export function FilasFluxoTab({
   const [rotuloPessoa, setRotuloPessoa] = useState(
     unidade.dicionario_rotulos.rotulo_pessoa,
   );
-  const [modoMultiEtapa, setModoMultiEtapa] = useState(unidade.modo_multi_etapa);
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateNichoKey>(
     unidade.template_nicho,
   );
@@ -112,7 +111,6 @@ export function FilasFluxoTab({
 
   useEffect(() => {
     setRotuloPessoa(unidade.dicionario_rotulos.rotulo_pessoa);
-    setModoMultiEtapa(unidade.modo_multi_etapa);
     setSelectedTemplate(unidade.template_nicho);
   }, [unidade]);
 
@@ -411,10 +409,9 @@ export function FilasFluxoTab({
     try {
       const res = await adminApi.atualizarConfiguracoes(unidade.id, {
         dicionario_rotulos: { rotulo_pessoa: rotuloPessoa.trim() },
-        modo_multi_etapa: modoMultiEtapa,
       });
       onUnidadeUpdated(res.unidade);
-      onFeedback('Rótulos de interface e modo de fluxo atualizados.');
+      onFeedback('Rótulos de interface atualizados.');
     } catch (err) {
       onFeedback(
         err instanceof ApiTransportError ? err.message : 'Falha ao salvar rótulos.',
@@ -649,14 +646,6 @@ export function FilasFluxoTab({
               className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
             />
           </div>
-
-          <EditorialSwitch
-            id="switch-modo-multi-etapa"
-            checked={modoMultiEtapa}
-            onChange={setModoMultiEtapa}
-            label="Fluxo multi-etapa ativo"
-            description="Habilita encaminhamento entre Etapas e Destinos após o atendimento inicial."
-          />
 
           <PillButton type="submit" variant="primary" disabled={busy}>
             Salvar rótulos
