@@ -41,6 +41,8 @@ export interface CelularViewProps {
   transport: QueueTransport;
   token: string;
   isRoot?: boolean;
+  organizacaoNome?: string;
+  organizacaoSlug?: string;
   unidadeNome?: string;
   unidadeSlug?: string;
   initialExpiredMotivo?: 'expirado' | 'expediente_encerrado' | null;
@@ -72,6 +74,8 @@ export function CelularView({
   transport,
   token,
   isRoot = true,
+  organizacaoNome,
+  organizacaoSlug,
   unidadeNome,
   unidadeSlug,
   initialExpiredMotivo = null,
@@ -274,10 +278,16 @@ export function CelularView({
     ? getSwatchInkOnWhite(projection.fila_cor_swatch)
     : CURATED_SWATCHES.emerald.light_bg;
 
+  const displayOrgNome = projection?.organizacao_nome ?? organizacaoNome;
+  const displayUnitNome = projection?.unidade_nome ?? unidadeNome;
+  const resolvedOrgSlug = projection?.organizacao_slug ?? organizacaoSlug;
+  const resolvedUnitSlug = projection?.unidade_slug ?? unidadeSlug;
+
   return (
     <CelularShell
       isRoot={isRoot}
-      headerRight={unidadeNome}
+      {...(displayOrgNome ? { organizacaoNome: displayOrgNome } : {})}
+      {...(displayUnitNome ? { unidadeNome: displayUnitNome } : {})}
       turnAlertMode={isTurnAlertActive}
     >
       <ConnectionBanner statusOverride={streamStatus} />
@@ -287,7 +297,10 @@ export function CelularView({
           kind={terminalKind}
           projection={projection}
           tokenExpiredMotivo={tokenExpiredMotivo}
-          {...(unidadeSlug ? { unidadeSlug } : {})}
+          {...(resolvedOrgSlug ? { organizacaoSlug: resolvedOrgSlug } : {})}
+          {...(displayOrgNome ? { organizacaoNome: displayOrgNome } : {})}
+          {...(resolvedUnitSlug ? { unidadeSlug: resolvedUnitSlug } : {})}
+          {...(displayUnitNome ? { unidadeNome: displayUnitNome } : {})}
         />
       ) : !projection ? (
         <section className="rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-6 sm:p-8">

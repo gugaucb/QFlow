@@ -576,6 +576,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       tem_prioridade_maior: proj?.tem_prioridade_maior ?? false,
       total_chamadas: latestPassagem?.total_chamadas ?? 0,
       chamada_em: latestPassagem?.chamada_em ?? null,
+      organizacao_nome: 'Demonstração QFlow',
+      organizacao_slug: 'demo-qflow',
+      unidade_nome: this.state.unidade.nome,
+      unidade_slug: this.state.unidade.slug,
       server_now: serverNow,
     };
   }

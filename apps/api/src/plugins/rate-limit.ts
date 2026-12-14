@@ -66,7 +66,7 @@ export const PAREAMENTO_INICIAR_RATE_LIMIT: RateLimitOptions = {
   keyGenerator: (request) => `pareamento-iniciar:${request.ip}`,
 };
 
-/** Anti-NAT composite key (IP + lower(slug)) for public Senha lookup (/u/:slug). */
+/** Anti-NAT composite key (IP + lower(slug)) for legacy public Senha lookup (/u/:slug). */
 export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = {
   max: 15,
   timeWindow: '1 minute',
@@ -74,6 +74,18 @@ export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = {
   keyGenerator: (request) => {
     const slug = readParamField(request, 'slug')?.toLowerCase() ?? 'unknown';
     return `publico-consultar:${request.ip}:${slug}`;
+  },
+};
+
+/** Anti-NAT composite key (IP + lower(orgSlug) + lower(unitSlug)) for scoped public Senha lookup. */
+export const PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT: RateLimitOptions = {
+  max: 15,
+  timeWindow: '1 minute',
+  hook: 'preHandler',
+  keyGenerator: (request) => {
+    const orgSlug = readParamField(request, 'orgSlug')?.toLowerCase() ?? 'unknown';
+    const unitSlug = readParamField(request, 'unitSlug')?.toLowerCase() ?? 'unknown';
+    return `publico-consultar-escopado:${request.ip}:${orgSlug}:${unitSlug}`;
   },
 };
 

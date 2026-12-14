@@ -1297,7 +1297,11 @@ export async function registerStreamsRoutes(
 
       const rows = await dbRuntime.sql<{
         organizacao_id: string;
+        organizacao_nome: string;
+        organizacao_slug: string;
         unidade_id: string;
+        unidade_nome: string;
+        unidade_slug: string;
         expediente_id: string;
         senha_id: string;
         codigo: string;
@@ -1349,6 +1353,10 @@ export async function registerStreamsRoutes(
             tem_prioridade_maior: proj?.tem_prioridade_maior ?? false,
             total_chamadas: lookup.total_chamadas,
             chamada_em: lookup.chamada_em ? toIsoString(lookup.chamada_em) : null,
+            organizacao_nome: lookup.organizacao_nome,
+            organizacao_slug: lookup.organizacao_slug,
+            unidade_nome: ctx.unidade.nome,
+            unidade_slug: ctx.unidade.slug,
             server_now: serverNow,
             last_seq: lastSeq,
           };
@@ -1464,6 +1472,10 @@ export async function registerStreamsRoutes(
                   tem_prioridade_maior: proj?.tem_prioridade_maior ?? false,
                   total_chamadas: latestPassagem.total_chamadas,
                   chamada_em: latestPassagem.chamada_em,
+                  organizacao_nome: lookup.organizacao_nome,
+                  organizacao_slug: lookup.organizacao_slug,
+                  unidade_nome: ctx.unidade.nome,
+                  unidade_slug: ctx.unidade.slug,
                   server_now: serverNow,
                 };
 

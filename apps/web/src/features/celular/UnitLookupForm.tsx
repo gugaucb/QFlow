@@ -8,7 +8,9 @@ import {
 } from './celular-state.js';
 
 export interface UnitLookupFormProps {
-  slug: string;
+  slug?: string;
+  organizacaoNome?: string | null;
+  unidadeNome?: string | null;
   onLookup: (input: {
     codigo: string;
     codigo_verificador: string;
@@ -16,11 +18,16 @@ export interface UnitLookupFormProps {
 }
 
 /**
- * Accessible fallback form (`/u/:slug`) locked to Light Assistive mode,
- * letting patients without a camera track their ticket using `Senha` +
+ * Accessible lookup form (`/o/:orgSlug/u/:unitSlug` and legacy `/u/:slug`) locked to Light
+ * Assistive mode, letting patients without a camera track their ticket using `Senha` +
  * 4-character verifier code (excluding `0/O/1/I/L`).
  */
-export function UnitLookupForm({ slug, onLookup }: UnitLookupFormProps) {
+export function UnitLookupForm({
+  slug,
+  organizacaoNome,
+  unidadeNome,
+  onLookup,
+}: UnitLookupFormProps) {
   const codigoId = useId();
   const verificadorId = useId();
 
@@ -66,7 +73,13 @@ export function UnitLookupForm({ slug, onLookup }: UnitLookupFormProps) {
   };
 
   return (
-    <CelularShell isRoot headerRight={slug} headerRightMuted>
+    <CelularShell
+      isRoot
+      {...(organizacaoNome !== undefined ? { organizacaoNome } : {})}
+      {...(unidadeNome !== undefined ? { unidadeNome } : {})}
+      headerRight={slug}
+      headerRightMuted
+    >
       <section className="rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-6 sm:p-8">
         <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
           Consultar minha senha

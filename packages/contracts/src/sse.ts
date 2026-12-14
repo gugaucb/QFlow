@@ -284,6 +284,10 @@ export type NocStreamEvent = z.infer<typeof nocStreamEventSchema>;
 // 5. /stream/ticket/:token
 // ============================================================================
 export const ticketPublicProjectionSchema = senhaPublicaBaseSchema.extend({
+  organizacao_nome: z.string().min(1).optional(),
+  organizacao_slug: z.string().min(1).optional(),
+  unidade_nome: z.string().min(1).optional(),
+  unidade_slug: z.string().min(1).optional(),
   server_now: isoDateTimeSchema,
 });
 export type TicketPublicProjection = z.infer<typeof ticketPublicProjectionSchema>;

@@ -22,6 +22,7 @@ import {
   type ThermalSenhaPayload,
 } from '../../lib/print-80mm.js';
 import { playTotemConfirmBeep } from '../../lib/web-audio-beep.js';
+import { buildCanonicalUnitPath } from '../../routes/canonical-paths.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import { TotemConfirmationView } from './TotemConfirmationView.js';
@@ -44,6 +45,7 @@ export interface TotemViewProps {
   transport: QueueTransport;
   unidadeId: string;
   organizacaoNome?: string | undefined;
+  organizacaoSlug?: string | undefined;
   unidadeNome?: string | undefined;
   isRoot?: boolean;
   origin?: string;
@@ -76,6 +78,7 @@ export function TotemView({
   transport,
   unidadeId,
   organizacaoNome,
+  organizacaoSlug,
   unidadeNome,
   isRoot = true,
   origin,
@@ -372,14 +375,23 @@ export function TotemView({
 
         const baseOrigin =
           origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+        const effectiveOrgSlug =
+          snapshot.organizacao?.slug ?? organizacaoSlug ?? null;
+        const effectiveOrgNome =
+          snapshot.organizacao?.nome ?? organizacaoNome ?? null;
+        const urlCurtaUnidade = effectiveOrgSlug
+          ? buildCanonicalUnitPath(effectiveOrgSlug, snapshot.unidade.slug)
+          : `/u/${snapshot.unidade.slug}`;
         const receiptPayload: ThermalSenhaPayload = {
+          ...(effectiveOrgNome ? { organizacaoNome: effectiveOrgNome } : {}),
+          ...(effectiveOrgSlug ? { organizacaoSlug: effectiveOrgSlug } : {}),
           unidadeNome: snapshot.unidade.nome,
           unidadeSlug: snapshot.unidade.slug,
           codigo: res.senha.codigo,
           filaNome: fila.nome,
           codigoVerificador: res.codigo_verificador,
           urlAcompanhamentoAbsoluta: `${baseOrigin}${res.url_acompanhamento}`,
-          urlCurtaUnidade: `/u/${snapshot.unidade.slug}`,
+          urlCurtaUnidade,
           emitidaEm: res.senha.emitida_em,
         };
 
@@ -406,7 +418,17 @@ export function TotemView({
         setEmittingFilaId(null);
       }
     },
-    [snapshot, isNetworkBlocked, operationalBlock, transport, unidadeId, origin, onSenhaEmitida],
+    [
+      snapshot,
+      isNetworkBlocked,
+      operationalBlock,
+      transport,
+      unidadeId,
+      origin,
+      organizacaoNome,
+      organizacaoSlug,
+      onSenhaEmitida,
+    ],
   );
 
   const handleExtendTimer = useCallback(() => {

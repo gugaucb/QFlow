@@ -7,6 +7,8 @@ import { buscarSenhaPublica } from '../transports/publico-api.js';
 import { ApiTransportError } from '../transports/transport-error.js';
 
 interface STokenLocationState {
+  organizacaoNome?: string;
+  organizacaoSlug?: string;
   unidadeNome?: string;
   unidadeSlug?: string;
 }
@@ -19,6 +21,12 @@ export function STokenRoute() {
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
 
+  const [organizacaoNome, setOrganizacaoNome] = useState<string | undefined>(
+    routeState?.organizacaoNome,
+  );
+  const [organizacaoSlug, setOrganizacaoSlug] = useState<string | undefined>(
+    routeState?.organizacaoSlug,
+  );
   const [unidadeNome, setUnidadeNome] = useState<string | undefined>(
     routeState?.unidadeNome,
   );
@@ -56,6 +64,8 @@ export function STokenRoute() {
     void buscarSenhaPublica(token, { onClockSync: syncFromServerNow })
       .then((res) => {
         if (!cancelled) {
+          setOrganizacaoNome(res.organizacao_nome);
+          setOrganizacaoSlug(res.organizacao_slug);
           setUnidadeNome(res.unidade_nome);
           setUnidadeSlug(res.unidade_slug);
         }
@@ -80,6 +90,8 @@ export function STokenRoute() {
       transport={transport}
       token={token}
       isRoot
+      {...(organizacaoNome ? { organizacaoNome } : {})}
+      {...(organizacaoSlug ? { organizacaoSlug } : {})}
       {...(unidadeNome ? { unidadeNome } : {})}
       {...(unidadeSlug ? { unidadeSlug } : {})}
       initialExpiredMotivo={initialExpiredMotivo}

@@ -9,18 +9,21 @@ export interface SurfaceContextLockupProps {
   readonly organizacaoNome?: string | null;
   readonly unidadeNome?: string | null;
   readonly variant?: 'plain' | 'divided';
+  readonly tone?: 'default' | 'alert';
 }
 
 /**
  * Accessible `Organização · Unidade` context lockup for operational surface headers.
- * Uses pure typographic hierarchy (`--qf-ink` / `--qf-ink-muted` on `--qf-surface`)
- * without non-interactive badge/pill chrome, preserving WCAG AAA (>= 7:1) contrast.
+ * Uses pure typographic hierarchy (`--qf-ink` / `--qf-ink-muted` on `--qf-surface`,
+ * or `--qf-alert-turn-ink` on `#ecfdf5` alert backgrounds) without non-interactive
+ * badge/pill chrome, preserving WCAG AAA (>= 7:1) contrast.
  */
 export function SurfaceContextLockup({
   testId,
   organizacaoNome,
   unidadeNome,
   variant = 'plain',
+  tone = 'default',
 }: SurfaceContextLockupProps) {
   const org = organizacaoNome?.trim() || null;
   const unit = unidadeNome?.trim() || null;
@@ -28,6 +31,13 @@ export function SurfaceContextLockup({
   if (!org && !unit) {
     return null;
   }
+
+  const orgTextClass =
+    tone === 'alert' ? 'text-[var(--qf-alert-turn-ink)]' : 'text-[var(--qf-ink)]';
+  const unitTextClass =
+    tone === 'alert'
+      ? 'text-[var(--qf-alert-turn-ink)]'
+      : 'text-[var(--qf-ink-muted)]';
 
   return (
     <div
@@ -39,17 +49,17 @@ export function SurfaceContextLockup({
       }`}
     >
       {org ? (
-        <span className="min-w-0 truncate font-semibold text-[var(--qf-ink)]">
+        <span className={`min-w-0 truncate font-semibold ${orgTextClass}`}>
           {org}
         </span>
       ) : null}
       {org && unit ? (
-        <span aria-hidden="true" className="shrink-0 text-[var(--qf-ink-muted)]">
+        <span aria-hidden="true" className={`shrink-0 ${unitTextClass}`}>
           ·
         </span>
       ) : null}
       {unit ? (
-        <span className="min-w-0 truncate font-medium text-[var(--qf-ink-muted)]">
+        <span className={`min-w-0 truncate font-medium ${unitTextClass}`}>
           {unit}
         </span>
       ) : null}

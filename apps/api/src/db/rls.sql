@@ -82,11 +82,14 @@ REVOKE UPDATE, DELETE ON TABLE eventos_senha FROM qflow_app;
 REVOKE UPDATE, DELETE ON TABLE auditoria_plataforma FROM qflow_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qflow_app;
 
--- 3. Four minimal-scope, read-only SECURITY DEFINER functions for pre-tenant flows
+-- 3. Five minimal-scope, read-only SECURITY DEFINER functions for pre-tenant flows
 
-CREATE OR REPLACE FUNCTION fn_lookup_senha_por_token(p_token text)
+DROP FUNCTION IF EXISTS fn_lookup_senha_por_token(text);
+CREATE FUNCTION fn_lookup_senha_por_token(p_token text)
 RETURNS TABLE (
   organizacao_id uuid,
+  organizacao_nome text,
+  organizacao_slug text,
   unidade_id uuid,
   unidade_nome text,
   unidade_slug text,
@@ -111,6 +114,8 @@ SET search_path = pg_catalog, public
 AS $$
   SELECT
     s.organizacao_id,
+    o.nome AS organizacao_nome,
+    o.slug AS organizacao_slug,
     s.unidade_id,
     u.nome AS unidade_nome,
     u.slug AS unidade_slug,
@@ -163,12 +168,53 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
+  WITH matched_units AS (
+    SELECT u.id AS unidade_id, u.organizacao_id
+    FROM unidades u
+    INNER JOIN organizacoes o ON o.id = u.organizacao_id
+    WHERE lower(u.slug) = lower(p_slug)
+      AND o.status = 'ativa'
+  )
   SELECT
     s.token_publico
-  FROM unidades u
-  INNER JOIN organizacoes o ON o.id = u.organizacao_id
-  INNER JOIN senhas s ON s.unidade_id = u.id
-  WHERE lower(u.slug) = lower(p_slug)
+  FROM matched_units mu
+  INNER JOIN senhas s
+    ON s.unidade_id = mu.unidade_id
+   AND s.organizacao_id = mu.organizacao_id
+  WHERE (SELECT COUNT(*) FROM matched_units) = 1
+    AND upper(s.codigo) = upper(p_codigo)
+    AND upper(s.codigo_verificador) = upper(p_verificador)
+    AND s.token_publico IS NOT NULL
+    AND s.token_expira_em IS NOT NULL
+    AND s.token_expira_em > NOW()
+  ORDER BY s.emitida_em DESC
+  LIMIT 1;
+$$;
+
+DROP FUNCTION IF EXISTS fn_lookup_senha_por_codigo_escopado(text, text, text, text);
+CREATE FUNCTION fn_lookup_senha_por_codigo_escopado(
+  p_org_slug text,
+  p_unit_slug text,
+  p_codigo text,
+  p_verificador text
+)
+RETURNS TABLE (
+  token_publico text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+  SELECT
+    s.token_publico
+  FROM organizacoes o
+  INNER JOIN unidades u ON u.organizacao_id = o.id
+  INNER JOIN senhas s
+    ON s.unidade_id = u.id
+   AND s.organizacao_id = o.id
+  WHERE lower(o.slug) = lower(p_org_slug)
+    AND lower(u.slug) = lower(p_unit_slug)
     AND upper(s.codigo) = upper(p_codigo)
     AND upper(s.codigo_verificador) = upper(p_verificador)
     AND s.token_publico IS NOT NULL
@@ -242,10 +288,12 @@ $$;
 
 REVOKE ALL ON FUNCTION fn_lookup_senha_por_token(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_lookup_senha_por_codigo(text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION fn_lookup_senha_por_codigo_escopado(text, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_lookup_usuario_login(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION fn_lookup_codigo_pareamento(text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION fn_lookup_senha_por_token(text) TO qflow_app;
 GRANT EXECUTE ON FUNCTION fn_lookup_senha_por_codigo(text, text, text) TO qflow_app;
+GRANT EXECUTE ON FUNCTION fn_lookup_senha_por_codigo_escopado(text, text, text, text) TO qflow_app;
 GRANT EXECUTE ON FUNCTION fn_lookup_usuario_login(text) TO qflow_app;
 GRANT EXECUTE ON FUNCTION fn_lookup_codigo_pareamento(text) TO qflow_app;

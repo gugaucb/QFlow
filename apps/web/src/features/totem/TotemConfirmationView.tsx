@@ -103,7 +103,10 @@ export function TotemConfirmationView({
           <div className="mt-4 w-full border-t border-[var(--qf-border)] pt-4">
             <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
               Ou acesse{' '}
-              <span className="font-semibold text-[var(--qf-ink)]">
+              <span
+                data-testid="totem-short-url"
+                className="break-all font-semibold text-[var(--qf-ink)]"
+              >
                 {receiptPayload.urlCurtaUnidade}
               </span>
             </p>

@@ -395,6 +395,8 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     expect(byToken[0]?.codigo).toBe('E-001');
     expect(byToken[0]?.estado).toBe('em_atendimento');
     expect(byToken[0]?.mesa_atual).toBe('Mesa 01');
+    expect(byToken[0]?.organizacao_nome).toBe('Organizacao Alfa');
+    expect(byToken[0]?.organizacao_slug).toBe('organizacao-alfa');
     expect(byToken[0]).not.toHaveProperty('codigo_verificador');
 
     // Expired token & suspended organization must return nothing
@@ -410,6 +412,17 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     expect(byCode[0]?.token_publico).toBe('tok-valid-alfa-001');
     expect(
       await appSql`SELECT * FROM fn_lookup_senha_por_codigo('alfa-centro', 'E-001', 'WRONG')`,
+    ).toHaveLength(0);
+
+    // fn_lookup_senha_por_codigo_escopado (org_slug + unit_slug scoped)
+    const byScopedCode = await appSql`
+      SELECT * FROM fn_lookup_senha_por_codigo_escopado('ORGANIZACAO-ALFA', 'ALFA-CENTRO', 'e-001', '7k2m')
+    `;
+    expect(byScopedCode).toHaveLength(1);
+    expect(Object.keys(byScopedCode[0] ?? {})).toEqual(['token_publico']);
+    expect(byScopedCode[0]?.token_publico).toBe('tok-valid-alfa-001');
+    expect(
+      await appSql`SELECT * FROM fn_lookup_senha_por_codigo_escopado('clinica-beta', 'alfa-centro', 'E-001', '7K2M')`,
     ).toHaveLength(0);
 
     // fn_lookup_usuario_login

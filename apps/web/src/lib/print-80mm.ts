@@ -1,6 +1,8 @@
 export const PRINT_80MM_PAGE_RULE = '@page { size: 80mm 297mm; margin: 0; }';
 
 export interface ThermalSenhaPayload {
+  organizacaoNome?: string;
+  organizacaoSlug?: string;
   unidadeNome: string;
   unidadeSlug: string;
   codigo: string;
@@ -70,11 +72,14 @@ function buildEscPosQrCode(url: string): number[] {
  */
 export function buildEscPosSenhaBytes(payload: ThermalSenhaPayload): Uint8Array {
   const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
+  const headerTitle = payload.organizacaoNome?.trim()
+    ? `${payload.organizacaoNome.trim()} - ${payload.unidadeNome}`
+    : payload.unidadeNome;
 
   const bytes: number[] = [
     0x1b, 0x40,
     0x1b, 0x61, 0x01,
-    ...encodeAscii(`${payload.unidadeNome}\n`),
+    ...encodeAscii(`${headerTitle}\n`),
     ...encodeAscii('--------------------------------\n\n'),
     0x1d, 0x21, 0x33,
     ...encodeAscii(`${payload.codigo}\n`),

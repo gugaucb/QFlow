@@ -14,7 +14,7 @@ import { UnitUnavailableScreen } from './routes/ScopeFallbackScreens.js';
 import { CanonicalTotemRoute, TotemRoute } from './routes/totem.js';
 import { CanonicalTvRoute, TvRoute } from './routes/tv.js';
 import { UnitScopeLayout } from './routes/UnitScopeLayout.js';
-import { USlugRoute } from './routes/u-slug.js';
+import { CanonicalPublicLookupRoute, USlugRoute } from './routes/u-slug.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
 
@@ -29,6 +29,7 @@ export function AppRoutes() {
       <Route path="/o/:orgSlug" element={<OrgScopeLayout />}>
         <Route path="org" element={<CanonicalOrgRoute />} />
         <Route path="u/:unitSlug" element={<UnitScopeLayout />}>
+          <Route index element={<CanonicalPublicLookupRoute />} />
           <Route path="tv" element={<CanonicalTvRoute />} />
           <Route path="totem" element={<CanonicalTotemRoute />} />
           <Route path="mesa" element={<CanonicalMesaRoute />} />

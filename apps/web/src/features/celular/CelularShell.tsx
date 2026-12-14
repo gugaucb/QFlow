@@ -1,8 +1,15 @@
 import type { ReactNode } from 'react';
-import { QFlowLogo, SurfaceFrame, TextScaleToggle } from '../../components/ui/index.js';
+import {
+  QFlowLogo,
+  SurfaceContextLockup,
+  SurfaceFrame,
+  TextScaleToggle,
+} from '../../components/ui/index.js';
 
 export interface CelularShellProps {
   isRoot?: boolean;
+  organizacaoNome?: string | null;
+  unidadeNome?: string | null;
   headerRight?: string | undefined;
   headerRightMuted?: boolean;
   turnAlertMode?: boolean;
@@ -10,17 +17,23 @@ export interface CelularShellProps {
 }
 
 /**
- * Shared Light Assistive layout shell for `/s/:token` and `/u/:slug`.
+ * Shared Light Assistive layout shell for `/o/:orgSlug/u/:unitSlug`, `/s/:token`, and `/u/:slug`.
  * When `turnAlertMode` is active, turns the full viewport `#ecfdf5` with a
  * static `#065f46` border as required for `"Chegou a sua vez"`.
  */
 export function CelularShell({
   isRoot = true,
+  organizacaoNome,
+  unidadeNome,
   headerRight,
   headerRightMuted = false,
   turnAlertMode = false,
   children,
 }: CelularShellProps) {
+  const hasContextLockup = Boolean(
+    organizacaoNome?.trim() || unidadeNome?.trim(),
+  );
+
   return (
     <SurfaceFrame
       surface="celular"
@@ -39,11 +52,27 @@ export function CelularShell({
         }`}
       >
         <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <QFlowLogo size="sm" />
-          {headerRight ? (
+          <div className="shrink-0">
+            <QFlowLogo size="sm" />
+          </div>
+          {hasContextLockup ? (
+            <div className="flex min-w-0 justify-end">
+              <SurfaceContextLockup
+                testId="celular-context-lockup"
+                organizacaoNome={organizacaoNome ?? null}
+                unidadeNome={unidadeNome ?? null}
+                variant="plain"
+                tone={turnAlertMode ? 'alert' : 'default'}
+              />
+            </div>
+          ) : headerRight ? (
             <span
-              className={`truncate text-[length:var(--qf-text-body-sm)] font-semibold ${
-                headerRightMuted ? 'text-[var(--qf-ink-muted)]' : 'text-[var(--qf-ink)]'
+              className={`min-w-0 truncate text-[length:var(--qf-text-body-sm)] font-semibold ${
+                turnAlertMode
+                  ? 'text-[var(--qf-alert-turn-ink)]'
+                  : headerRightMuted
+                    ? 'text-[var(--qf-ink-muted)]'
+                    : 'text-[var(--qf-ink)]'
               }`}
             >
               {headerRight}

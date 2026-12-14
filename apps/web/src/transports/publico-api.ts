@@ -60,6 +60,25 @@ export function consultarSenhaPorCodigo(
   );
 }
 
+export function consultarSenhaPorCodigoEscopado(
+  orgSlug: string,
+  unitSlug: string,
+  input: { codigo: string; codigo_verificador: string },
+  options?: PublicoApiOptions,
+): Promise<{ token_publico: string }> {
+  const safeOrgSlug = encodeURIComponent(orgSlug.trim().toLowerCase());
+  const safeUnitSlug = encodeURIComponent(unitSlug.trim().toLowerCase());
+  return callPublicoApi(
+    `/api/v1/publico/o/${safeOrgSlug}/u/${safeUnitSlug}/consultar`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+}
+
 export function buscarSenhaPublica(
   token: string,
   options?: PublicoApiOptions,

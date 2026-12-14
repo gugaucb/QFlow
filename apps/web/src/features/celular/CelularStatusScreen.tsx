@@ -2,6 +2,7 @@ import { CheckCircle2, Clock, SkipForward, WifiOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { TicketPublicProjection } from '@qflow/contracts';
+import { buildCanonicalUnitPath } from '../../routes/canonical-paths.js';
 
 export type CelularTerminalStatusKind =
   | 'pulada'
@@ -14,7 +15,10 @@ export interface CelularStatusScreenProps {
   kind: CelularTerminalStatusKind;
   projection: TicketPublicProjection | null;
   tokenExpiredMotivo: 'expirado' | 'expediente_encerrado' | null;
+  organizacaoSlug?: string;
+  organizacaoNome?: string;
   unidadeSlug?: string;
+  unidadeNome?: string;
 }
 
 function resolveStatusCopy(
@@ -106,12 +110,28 @@ export function CelularStatusScreen({
   kind,
   projection,
   tokenExpiredMotivo,
+  organizacaoSlug,
+  organizacaoNome,
   unidadeSlug,
+  unidadeNome,
 }: CelularStatusScreenProps) {
   const copy = resolveStatusCopy(kind, tokenExpiredMotivo);
   const swatch = projection
     ? (CURATED_SWATCHES[projection.fila_cor_swatch] ?? CURATED_SWATCHES.emerald)
     : null;
+  const lookupHref =
+    organizacaoSlug && unidadeSlug
+      ? buildCanonicalUnitPath(organizacaoSlug, unidadeSlug)
+      : unidadeSlug
+        ? `/u/${encodeURIComponent(unidadeSlug)}`
+        : null;
+  const lookupState =
+    organizacaoSlug && unidadeSlug
+      ? {
+          ...(organizacaoNome ? { organizacaoNome } : {}),
+          ...(unidadeNome ? { unidadeNome } : {}),
+        }
+      : undefined;
 
   return (
     <section
@@ -153,10 +173,11 @@ export function CelularStatusScreen({
           {copy.body}
         </p>
 
-        {unidadeSlug && (kind === 'token_expired' || kind === 'expirada') ? (
+        {lookupHref && (kind === 'token_expired' || kind === 'expirada') ? (
           <div className="mt-6 border-t border-[var(--qf-border)] pt-5">
             <Link
-              to={`/u/${encodeURIComponent(unidadeSlug)}`}
+              to={lookupHref}
+              {...(lookupState ? { state: lookupState } : {})}
               className="qf-transition-transform inline-flex min-h-[44px] items-center justify-center rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-5 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
             >
               Consultar outra senha

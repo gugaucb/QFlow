@@ -102,8 +102,10 @@ export const deviceSessionRefreshResponseSchema = z.object({
 
 // --- Publico ---
 export const publicoSenhaResponseSchema = senhaPublicaBaseSchema.extend({
-  unidade_nome: z.string(),
-  unidade_slug: z.string(),
+  organizacao_nome: z.string().min(1),
+  organizacao_slug: z.string().min(1),
+  unidade_nome: z.string().min(1),
+  unidade_slug: z.string().min(1),
 });
 export type PublicoSenhaResponse = z.infer<typeof publicoSenhaResponseSchema>;
 

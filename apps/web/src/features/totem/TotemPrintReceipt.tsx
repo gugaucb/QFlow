@@ -15,6 +15,9 @@ export interface TotemPrintReceiptProps {
  */
 export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
   const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
+  const headerTitle = payload.organizacaoNome?.trim()
+    ? `${payload.organizacaoNome.trim()} · ${payload.unidadeNome}`
+    : payload.unidadeNome;
 
   return (
     <aside
@@ -25,7 +28,7 @@ export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
     >
       <style>{PRINT_80MM_PAGE_RULE}</style>
       <div className="border-b border-dashed border-black pb-2 text-[14px] font-bold">
-        {payload.unidadeNome}
+        {headerTitle}
       </div>
 
       <div className="py-3">
@@ -45,7 +48,7 @@ export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
 
       <div className="border-t border-dashed border-black pt-2 text-[13px] leading-snug">
         <div>Acompanhe pelo celular:</div>
-        <div className="font-semibold">{payload.urlCurtaUnidade}</div>
+        <div className="break-all font-semibold">{payload.urlCurtaUnidade}</div>
         <div className="mt-1">
           Código verificador:{' '}
           <span className="qf-mono font-bold tracking-[0.12em]">

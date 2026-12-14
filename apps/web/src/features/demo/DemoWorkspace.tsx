@@ -205,6 +205,8 @@ export function DemoWorkspace({
         key={`totem-${unidade.template_nicho}`}
         transport={transport}
         unidadeId={unidade.id}
+        organizacaoNome="Demonstração QFlow"
+        organizacaoSlug="demo-qflow"
         isRoot={false}
         onSenhaEmitida={handleTotemIssued}
         postEmitAction={{
@@ -218,6 +220,8 @@ export function DemoWorkspace({
         transport={transport}
         token={selectedToken}
         isRoot={false}
+        organizacaoNome="Demonstração QFlow"
+        organizacaoSlug="demo-qflow"
         unidadeNome={unidade.nome}
         unidadeSlug={unidade.slug}
       />

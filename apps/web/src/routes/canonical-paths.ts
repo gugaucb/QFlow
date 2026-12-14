@@ -242,7 +242,7 @@ export function sanitizeNextPath(rawNext: string | null | undefined): string | n
     if (!parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) {
       return null;
     }
-    if (parsed.pathname === '/login') {
+    if (parsed.pathname === '/login' || parsed.pathname.startsWith('/login/')) {
       return null;
     }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;

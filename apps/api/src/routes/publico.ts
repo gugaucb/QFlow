@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   consultarSenhaPorCodigoInputSchema,
+  slugSchema,
   type PublicoSenhaResponse,
 } from '@qflow/contracts';
 import {
@@ -14,12 +15,17 @@ import {
   createSuccessEnvelope,
   toIsoString,
 } from '../http/error-envelope.js';
-import { PUBLICO_CONSULTAR_RATE_LIMIT } from '../plugins/rate-limit.js';
+import {
+  PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT,
+  PUBLICO_CONSULTAR_RATE_LIMIT,
+} from '../plugins/rate-limit.js';
 import type { AppSecurityContext } from '../server.js';
 import { loadUnitOperationalContext } from '../services/unidade-state.js';
 
 interface LookupSenhaTokenRow {
   organizacao_id: string;
+  organizacao_nome: string;
+  organizacao_slug: string;
   unidade_id: string;
   unidade_nome: string;
   unidade_slug: string;
@@ -37,6 +43,36 @@ interface LookupSenhaTokenRow {
   chamada_em: Date | string | null;
   token_expira_em: Date | string;
   server_now: Date | string;
+}
+
+function parseSlugParam(rawValue: string | undefined, label: string): string {
+  const parsed = slugSchema.safeParse(rawValue ?? '');
+  if (!parsed.success) {
+    throw new ApiHttpError(400, 'VALIDATION_ERROR', `Slug de ${label} inválido`);
+  }
+  return parsed.data;
+}
+
+function parseConsultaCodigoBody(body: unknown) {
+  const rawBody =
+    typeof body === 'object' && body !== null
+      ? {
+          ...body,
+          codigo:
+            typeof (body as { codigo?: unknown }).codigo === 'string'
+              ? (body as { codigo: string }).codigo.trim().toUpperCase()
+              : (body as { codigo?: unknown }).codigo,
+          codigo_verificador:
+            typeof (body as { codigo_verificador?: unknown }).codigo_verificador ===
+            'string'
+              ? (body as { codigo_verificador: string }).codigo_verificador
+                  .trim()
+                  .toUpperCase()
+              : (body as { codigo_verificador?: unknown }).codigo_verificador,
+        }
+      : body;
+
+  return consultarSenhaPorCodigoInputSchema.parse(rawBody);
 }
 
 /**
@@ -98,6 +134,8 @@ export async function registerPublicoRoutes(
       tem_prioridade_maior: projection?.tem_prioridade_maior ?? false,
       total_chamadas: row.total_chamadas,
       chamada_em: row.chamada_em ? toIsoString(row.chamada_em) : null,
+      organizacao_nome: row.organizacao_nome,
+      organizacao_slug: row.organizacao_slug,
       unidade_nome: row.unidade_nome,
       unidade_slug: row.unidade_slug,
     };
@@ -106,35 +144,52 @@ export async function registerPublicoRoutes(
   });
 
   app.post(
+    '/api/v1/publico/o/:orgSlug/u/:unitSlug/consultar',
+    { config: { rateLimit: PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT } },
+    async (request, reply) => {
+      const params = request.params as { orgSlug?: string; unitSlug?: string };
+      const orgSlug = parseSlugParam(params.orgSlug, 'Organização');
+      const unitSlug = parseSlugParam(params.unitSlug, 'Unidade');
+      const input = parseConsultaCodigoBody(request.body);
+
+      const rows = await dbRuntime.sql<
+        { token_publico: string; server_now: Date | string }[]
+      >`
+        SELECT token_publico, NOW() AS server_now
+        FROM fn_lookup_senha_por_codigo_escopado(
+          ${orgSlug},
+          ${unitSlug},
+          ${input.codigo},
+          ${input.codigo_verificador}
+        )
+      `;
+      const found = rows[0];
+      if (!found) {
+        throw new ApiHttpError(
+          404,
+          'NOT_FOUND',
+          'Senha ou código verificador inválido ou expirado',
+        );
+      }
+
+      return reply
+        .code(200)
+        .send(
+          createSuccessEnvelope(
+            { token_publico: found.token_publico },
+            toIsoString(found.server_now),
+          ),
+        );
+    },
+  );
+
+  app.post(
     '/api/v1/publico/unidades/:slug/consultar',
     { config: { rateLimit: PUBLICO_CONSULTAR_RATE_LIMIT } },
     async (request, reply) => {
-      const { slug: rawSlug } = request.params as { slug: string };
-      const slug = rawSlug.trim().toLowerCase();
-      if (!/^[a-z0-9-]+$/.test(slug)) {
-        throw new ApiHttpError(400, 'VALIDATION_ERROR', 'Slug de Unidade inválido');
-      }
-
-      const rawBody =
-        typeof request.body === 'object' && request.body !== null
-          ? {
-              ...request.body,
-              codigo:
-                typeof (request.body as { codigo?: unknown }).codigo === 'string'
-                  ? (request.body as { codigo: string }).codigo.trim().toUpperCase()
-                  : (request.body as { codigo?: unknown }).codigo,
-              codigo_verificador:
-                typeof (request.body as { codigo_verificador?: unknown })
-                  .codigo_verificador === 'string'
-                  ? (request.body as { codigo_verificador: string }).codigo_verificador
-                      .trim()
-                      .toUpperCase()
-                  : (request.body as { codigo_verificador?: unknown })
-                      .codigo_verificador,
-            }
-          : request.body;
-
-      const input = consultarSenhaPorCodigoInputSchema.parse(rawBody);
+      const { slug: rawSlug } = request.params as { slug?: string };
+      const slug = parseSlugParam(rawSlug, 'Unidade');
+      const input = parseConsultaCodigoBody(request.body);
 
       const rows = await dbRuntime.sql<
         { token_publico: string; server_now: Date | string }[]

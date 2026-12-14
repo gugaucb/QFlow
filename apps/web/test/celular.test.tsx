@@ -896,7 +896,9 @@ describe('Slice 3: ApiRealtimeTransport 410 TOKEN_EXPIRED & Public Routes (/u/:s
           JSON.stringify({
             data: {
               ...makeTicketProjection({ codigo: 'P-042', pessoas_a_frente: 2 }),
-              unidade_nome: 'Clínica Central',
+              organizacao_nome: 'Clínica Central',
+              organizacao_slug: 'clinica-central',
+              unidade_nome: 'Unidade Centro',
               unidade_slug: 'clinica-central',
             },
             server_now: NOW_ISO,

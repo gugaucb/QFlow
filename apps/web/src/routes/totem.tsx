@@ -31,6 +31,7 @@ export function CanonicalTotemRoute() {
       transport={transport}
       unidadeId={scope.unidade.id}
       organizacaoNome={scope.organizacao.nome}
+      organizacaoSlug={scope.organizacao.slug}
       unidadeNome={scope.unidade.nome}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
