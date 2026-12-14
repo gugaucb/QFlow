@@ -1,6 +1,7 @@
 import {
   PRINT_80MM_PAGE_RULE,
   formatEmitidaEmPtBr,
+  formatThermalHeaderTitle,
   type ThermalSenhaPayload,
 } from '../../lib/print-80mm.js';
 import { TotemQrCode } from './TotemQrCode.js';
@@ -15,9 +16,7 @@ export interface TotemPrintReceiptProps {
  */
 export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
   const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
-  const headerTitle = payload.organizacaoNome?.trim()
-    ? `${payload.organizacaoNome.trim()} · ${payload.unidadeNome}`
-    : payload.unidadeNome;
+  const headerTitle = formatThermalHeaderTitle(payload);
 
   return (
     <aside

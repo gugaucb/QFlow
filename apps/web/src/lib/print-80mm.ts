@@ -66,15 +66,21 @@ function buildEscPosQrCode(url: string): number[] {
   ];
 }
 
+export function formatThermalHeaderTitle(
+  payload: Pick<ThermalSenhaPayload, 'organizacaoNome' | 'unidadeNome'>,
+  separator = ' · ',
+): string {
+  const org = payload.organizacaoNome?.trim();
+  return org ? `${org}${separator}${payload.unidadeNome}` : payload.unidadeNome;
+}
+
 /**
  * Generates an ESC/POS byte buffer for 80mm thermal printers supporting
  * Web Serial direct output.
  */
 export function buildEscPosSenhaBytes(payload: ThermalSenhaPayload): Uint8Array {
   const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
-  const headerTitle = payload.organizacaoNome?.trim()
-    ? `${payload.organizacaoNome.trim()} - ${payload.unidadeNome}`
-    : payload.unidadeNome;
+  const headerTitle = formatThermalHeaderTitle(payload, ' - ');
 
   const bytes: number[] = [
     0x1b, 0x40,

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   consultarSenhaPorCodigoInputSchema,
   slugSchema,
@@ -53,26 +53,46 @@ function parseSlugParam(rawValue: string | undefined, label: string): string {
   return parsed.data;
 }
 
+function normalizeUpperField(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim().toUpperCase() : value;
+}
+
 function parseConsultaCodigoBody(body: unknown) {
   const rawBody =
     typeof body === 'object' && body !== null
       ? {
           ...body,
-          codigo:
-            typeof (body as { codigo?: unknown }).codigo === 'string'
-              ? (body as { codigo: string }).codigo.trim().toUpperCase()
-              : (body as { codigo?: unknown }).codigo,
-          codigo_verificador:
-            typeof (body as { codigo_verificador?: unknown }).codigo_verificador ===
-            'string'
-              ? (body as { codigo_verificador: string }).codigo_verificador
-                  .trim()
-                  .toUpperCase()
-              : (body as { codigo_verificador?: unknown }).codigo_verificador,
+          codigo: normalizeUpperField((body as { codigo?: unknown }).codigo),
+          codigo_verificador: normalizeUpperField(
+            (body as { codigo_verificador?: unknown }).codigo_verificador,
+          ),
         }
       : body;
 
   return consultarSenhaPorCodigoInputSchema.parse(rawBody);
+}
+
+function sendLookupTokenReply(
+  reply: FastifyReply,
+  rows: readonly { token_publico: string; server_now: Date | string }[],
+) {
+  const found = rows[0];
+  if (!found) {
+    throw new ApiHttpError(
+      404,
+      'NOT_FOUND',
+      'Senha ou código verificador inválido ou expirado',
+    );
+  }
+
+  return reply
+    .code(200)
+    .send(
+      createSuccessEnvelope(
+        { token_publico: found.token_publico },
+        toIsoString(found.server_now),
+      ),
+    );
 }
 
 /**
@@ -163,23 +183,7 @@ export async function registerPublicoRoutes(
           ${input.codigo_verificador}
         )
       `;
-      const found = rows[0];
-      if (!found) {
-        throw new ApiHttpError(
-          404,
-          'NOT_FOUND',
-          'Senha ou código verificador inválido ou expirado',
-        );
-      }
-
-      return reply
-        .code(200)
-        .send(
-          createSuccessEnvelope(
-            { token_publico: found.token_publico },
-            toIsoString(found.server_now),
-          ),
-        );
+      return sendLookupTokenReply(reply, rows);
     },
   );
 
@@ -201,23 +205,7 @@ export async function registerPublicoRoutes(
           ${input.codigo_verificador}
         )
       `;
-      const found = rows[0];
-      if (!found) {
-        throw new ApiHttpError(
-          404,
-          'NOT_FOUND',
-          'Senha ou código verificador inválido ou expirado',
-        );
-      }
-
-      return reply
-        .code(200)
-        .send(
-          createSuccessEnvelope(
-            { token_publico: found.token_publico },
-            toIsoString(found.server_now),
-          ),
-        );
+      return sendLookupTokenReply(reply, rows);
     },
   );
 }
