@@ -1,12 +1,14 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { AdminRoute } from './routes/admin.js';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
 import { MesaRoute } from './routes/mesa.js';
 import { NocRoute } from './routes/noc.js';
+import { OrgRoute } from './routes/org.js';
 import { ParearRoute } from './routes/parear.js';
+import { PlatformRoute } from './routes/platform.js';
 import { STokenRoute } from './routes/s-token.js';
-import { SurfaceShell } from './routes/surface-shells.js';
 import { TotemRoute } from './routes/totem.js';
 import { TvRoute } from './routes/tv.js';
 import { USlugRoute } from './routes/u-slug.js';
@@ -27,36 +29,9 @@ export function AppRoutes() {
       <Route path="/mesa" element={<MesaRoute />} />
       <Route path="/tv" element={<TvRoute />} />
       <Route path="/noc" element={<NocRoute />} />
-      <Route
-        path="/admin"
-        element={
-          <SurfaceShell
-            surface="admin"
-            title="Painel administrativo"
-            description="Gestão operacional, filas, mesas e dispositivos da Unidade."
-          />
-        }
-      />
-      <Route
-        path="/org"
-        element={
-          <SurfaceShell
-            surface="admin"
-            title="Organização"
-            description="Visão consolidada das Unidades e usuários."
-          />
-        }
-      />
-      <Route
-        path="/platform"
-        element={
-          <SurfaceShell
-            surface="admin"
-            title="Plataforma QFlow"
-            description="Provisionamento de Organizações e convites."
-          />
-        }
-      />
+      <Route path="/admin" element={<AdminRoute />} />
+      <Route path="/org" element={<OrgRoute />} />
+      <Route path="/platform" element={<PlatformRoute />} />
 
       <Route
         path="/demo"
