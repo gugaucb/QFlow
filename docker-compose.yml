@@ -5,9 +5,9 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-qflow}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qflow_postgres_dev_only}
-      QFLOW_MIGRATOR_PASSWORD: ${QFLOW_MIGRATOR_PASSWORD:-qflow_migrator_dev_only}
-      QFLOW_APP_PASSWORD: ${QFLOW_APP_PASSWORD:-qflow_app_dev_only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      QFLOW_MIGRATOR_PASSWORD: ${QFLOW_MIGRATOR_PASSWORD:-}
+      QFLOW_APP_PASSWORD: ${QFLOW_APP_PASSWORD:-}
     volumes:
       - qflow_pgdata:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
@@ -28,7 +28,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_MIGRATOR_URL: postgres://qflow_migrator:${QFLOW_MIGRATOR_PASSWORD:-qflow_migrator_dev_only}@postgres:5432/${POSTGRES_DB:-qflow}
+      DATABASE_MIGRATOR_URL: postgres://qflow_migrator:${QFLOW_MIGRATOR_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-qflow}
     command: ["node", "dist/cli/migrate.js"]
 
   qflow-app:
@@ -42,7 +42,10 @@ services:
       qflow-migrate:
         condition: service_completed_successfully
     ports:
-      - "${QFLOW_HTTP_PORT:-3000}:3000"
+      # Bind to 127.0.0.1 by default so `--profile proxy` (Caddy) terminates external TLS
+      # and blocks public access to `/metrics`. Override QFLOW_APP_BIND_ADDR=0.0.0.0 only if
+      # exposing directly on a trusted LAN.
+      - "${QFLOW_APP_BIND_ADDR:-127.0.0.1}:${QFLOW_HTTP_PORT:-3000}:3000"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       HOST: 0.0.0.0
@@ -51,20 +54,21 @@ services:
       WEB_DIST_DIR: /app/apps/web/dist
       # Runtime role MUST be qflow_app (NOSUPERUSER, NOBYPASSRLS).
       # QFLOW_BACKUP_KEY is intentionally omitted from qflow-app runtime.
-      DATABASE_URL: postgres://qflow_app:${QFLOW_APP_PASSWORD:-qflow_app_dev_only}@postgres:5432/${POSTGRES_DB:-qflow}
-      QFLOW_PIN_PEPPER_CURRENT: ${QFLOW_PIN_PEPPER_CURRENT:-dev-pin-pepper-replace-in-prod-32bytes!}
+      # Secrets intentionally have no hardcoded fallbacks so `parseEnv` fails fast if unset.
+      DATABASE_URL: postgres://qflow_app:${QFLOW_APP_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-qflow}
+      QFLOW_PIN_PEPPER_CURRENT: ${QFLOW_PIN_PEPPER_CURRENT:-}
       QFLOW_PIN_PEPPER_VERSION: ${QFLOW_PIN_PEPPER_VERSION:-1}
       QFLOW_PIN_PEPPER_PREVIOUS: ${QFLOW_PIN_PEPPER_PREVIOUS:-}
       QFLOW_PIN_PEPPER_PREVIOUS_VERSION: ${QFLOW_PIN_PEPPER_PREVIOUS_VERSION:-}
-      QFLOW_TENANT_KEY_CURRENT: ${QFLOW_TENANT_KEY_CURRENT:-dev-tenant-key-replace-in-prod-32bytes!}
+      QFLOW_TENANT_KEY_CURRENT: ${QFLOW_TENANT_KEY_CURRENT:-}
       QFLOW_TENANT_KEY_VERSION: ${QFLOW_TENANT_KEY_VERSION:-1}
       QFLOW_TENANT_KEY_PREVIOUS: ${QFLOW_TENANT_KEY_PREVIOUS:-}
       QFLOW_TENANT_KEY_PREVIOUS_VERSION: ${QFLOW_TENANT_KEY_PREVIOUS_VERSION:-}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-jwt-secret-replace-in-prod-32bytes!}
-      COOKIE_SECRET: ${COOKIE_SECRET:-dev-cookie-secret-replace-in-prod-32b!}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
+      COOKIE_SECRET: ${COOKIE_SECRET:-}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
       TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-      METRICS_TOKEN: ${METRICS_TOKEN:-dev-metrics-token-replace-in-prod}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s

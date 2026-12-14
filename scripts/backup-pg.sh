@@ -5,6 +5,8 @@ umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CRYPTO_BIN="${SCRIPT_DIR}/lib/backup-crypto.mjs"
+# shellcheck source=scripts/lib/pg-common.sh
+source "${SCRIPT_DIR}/lib/pg-common.sh"
 
 BACKUP_DIR="${QFLOW_BACKUP_DIR:-${REPO_ROOT}/backups}"
 RETENTION_DAILY="${QFLOW_BACKUP_RETENTION_DAILY:-7}"
@@ -20,16 +22,7 @@ if [[ -z "${DB_URL}" ]]; then
   exit 1
 fi
 
-if [[ -z "${QFLOW_BACKUP_KEY:-}" ]]; then
-  echo "ERROR: QFLOW_BACKUP_KEY is required (>= 32 bytes)." >&2
-  exit 1
-fi
-
-KEY_BYTES="$(node -e "process.stdout.write(String(Buffer.byteLength(process.env.QFLOW_BACKUP_KEY || '', 'utf8')))")"
-if [[ "${KEY_BYTES}" -lt 32 ]]; then
-  echo "ERROR: QFLOW_BACKUP_KEY must be at least 32 bytes (got ${KEY_BYTES})." >&2
-  exit 1
-fi
+require_valid_backup_key
 
 DAILY_DIR="${BACKUP_DIR}/daily"
 WEEKLY_DIR="${BACKUP_DIR}/weekly"
@@ -50,47 +43,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-rewrite_docker_localhost() {
-  local raw_url="$1"
-  node -e '
-    const u = new URL(process.argv[1]);
-    if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "::1") {
-      u.hostname = "host.docker.internal";
-    }
-    process.stdout.write(u.toString());
-  ' "$raw_url"
-}
-
-run_pg_dump() {
-  if command -v pg_dump >/dev/null 2>&1; then
-    pg_dump --format=custom --compress=9 --no-owner --dbname="${DB_URL}"
-    return
-  fi
-
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: Neither pg_dump nor docker is available." >&2
-    exit 1
-  fi
-
-  if [[ -n "${PG_DOCKER_CONTAINER}" ]]; then
-    docker exec -i "${PG_DOCKER_CONTAINER}" pg_dump --format=custom --compress=9 --no-owner --dbname="${DB_URL}"
-    return
-  fi
-
-  local docker_db_url
-  docker_db_url="$(rewrite_docker_localhost "${DB_URL}")"
-  local docker_net_args=()
-  if [[ -n "${PG_DOCKER_NETWORK}" ]]; then
-    docker_net_args+=(--network "${PG_DOCKER_NETWORK}")
-  else
-    docker_net_args+=(--add-host=host.docker.internal:host-gateway)
-  fi
-
-  docker run --rm "${docker_net_args[@]}" "${PG_IMAGE}" \
-    pg_dump --format=custom --compress=9 --no-owner --dbname="${docker_db_url}"
-}
-
-run_pg_dump | node "${CRYPTO_BIN}" encrypt --output "${TMP_ENC}" --sha256-out "${TMP_SHA}" > "${TMP_META}"
+run_pg_tool pg_dump "" "${DB_URL}" --format=custom --compress=9 --no-owner \
+  | node "${CRYPTO_BIN}" encrypt --output "${TMP_ENC}" --sha256-out "${TMP_SHA}" > "${TMP_META}"
 
 mv "${TMP_ENC}" "${FINAL_ENC}"
 sed "s|$(basename "${TMP_ENC}")|${BASE_NAME}|g" "${TMP_SHA}" > "${FINAL_SHA}"
@@ -100,8 +54,10 @@ chmod 600 "${FINAL_ENC}" "${FINAL_SHA}" "${FINAL_META}"
 
 # Weekly promotion on Sundays (UTC day-of-week 7) or forced
 DAY_OF_WEEK="$(date -u +%u)"
+IS_WEEKLY="0"
 WEEKLY_ENC="${WEEKLY_DIR}/${BASE_NAME}"
 if [[ "${DAY_OF_WEEK}" == "7" || "${FORCE_WEEKLY}" == "1" ]]; then
+  IS_WEEKLY="1"
   cp "${FINAL_ENC}" "${WEEKLY_ENC}"
   cp "${FINAL_SHA}" "${WEEKLY_ENC}.sha256"
   cp "${FINAL_META}" "${WEEKLY_ENC}.meta.json"
@@ -127,30 +83,41 @@ prune_dir() {
 prune_dir "${DAILY_DIR}" "${RETENTION_DAILY}"
 prune_dir "${WEEKLY_DIR}" "${RETENTION_WEEKLY}"
 
-# Optional S3 / rclone offsite upload
-if [[ -n "${QFLOW_BACKUP_S3_URI:-}" ]]; then
-  if ! command -v aws >/dev/null 2>&1; then
-    echo "ERROR: QFLOW_BACKUP_S3_URI is set but aws CLI is not installed." >&2
-    exit 1
-  fi
-  s3_prefix="${QFLOW_BACKUP_S3_URI%/}"
-  aws_args=()
-  if [[ -n "${QFLOW_BACKUP_S3_ENDPOINT:-}" ]]; then
-    aws_args+=(--endpoint-url "${QFLOW_BACKUP_S3_ENDPOINT}")
-  fi
-  aws "${aws_args[@]}" s3 cp "${FINAL_ENC}" "${s3_prefix}/daily/${BASE_NAME}"
-  aws "${aws_args[@]}" s3 cp "${FINAL_SHA}" "${s3_prefix}/daily/${BASE_NAME}.sha256"
-  aws "${aws_args[@]}" s3 cp "${FINAL_META}" "${s3_prefix}/daily/${BASE_NAME}.meta.json"
-fi
+upload_offsite() {
+  local tier="$1"
+  local enc_path="$2"
+  local name
+  name="$(basename "${enc_path}")"
 
-if [[ -n "${QFLOW_BACKUP_RCLONE_REMOTE:-}" ]]; then
-  if ! command -v rclone >/dev/null 2>&1; then
-    echo "ERROR: QFLOW_BACKUP_RCLONE_REMOTE is set but rclone is not installed." >&2
-    exit 1
+  if [[ -n "${QFLOW_BACKUP_S3_URI:-}" ]]; then
+    if ! command -v aws >/dev/null 2>&1; then
+      echo "ERROR: QFLOW_BACKUP_S3_URI is set but aws CLI is not installed." >&2
+      exit 1
+    fi
+    local s3_prefix="${QFLOW_BACKUP_S3_URI%/}"
+    local aws_args=()
+    if [[ -n "${QFLOW_BACKUP_S3_ENDPOINT:-}" ]]; then
+      aws_args+=(--endpoint-url "${QFLOW_BACKUP_S3_ENDPOINT}")
+    fi
+    aws ${aws_args[@]+"${aws_args[@]}"} s3 cp "${enc_path}" "${s3_prefix}/${tier}/${name}"
+    aws ${aws_args[@]+"${aws_args[@]}"} s3 cp "${enc_path}.sha256" "${s3_prefix}/${tier}/${name}.sha256"
+    aws ${aws_args[@]+"${aws_args[@]}"} s3 cp "${enc_path}.meta.json" "${s3_prefix}/${tier}/${name}.meta.json"
   fi
-  rclone copy "${FINAL_ENC}" "${QFLOW_BACKUP_RCLONE_REMOTE}/daily/"
-  rclone copy "${FINAL_SHA}" "${QFLOW_BACKUP_RCLONE_REMOTE}/daily/"
-  rclone copy "${FINAL_META}" "${QFLOW_BACKUP_RCLONE_REMOTE}/daily/"
+
+  if [[ -n "${QFLOW_BACKUP_RCLONE_REMOTE:-}" ]]; then
+    if ! command -v rclone >/dev/null 2>&1; then
+      echo "ERROR: QFLOW_BACKUP_RCLONE_REMOTE is set but rclone is not installed." >&2
+      exit 1
+    fi
+    rclone copy "${enc_path}" "${QFLOW_BACKUP_RCLONE_REMOTE}/${tier}/"
+    rclone copy "${enc_path}.sha256" "${QFLOW_BACKUP_RCLONE_REMOTE}/${tier}/"
+    rclone copy "${enc_path}.meta.json" "${QFLOW_BACKUP_RCLONE_REMOTE}/${tier}/"
+  fi
+}
+
+upload_offsite "daily" "${FINAL_ENC}"
+if [[ "${IS_WEEKLY}" == "1" ]]; then
+  upload_offsite "weekly" "${WEEKLY_ENC}"
 fi
 
 echo "Encrypted backup created: ${FINAL_ENC}"

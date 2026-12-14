@@ -252,6 +252,54 @@ async function resolveAuditActorId(
   return actor.id;
 }
 
+async function fetchUsuarioByCondition(
+  tx: postgres.Sql,
+  whereFragment: postgres.PendingQuery<postgres.Row[]>,
+): Promise<UsuarioPrivacyRow | null> {
+  const rows = await tx<UsuarioPrivacyRow[]>`
+    SELECT
+      u.id,
+      u.organizacao_id,
+      o.nome AS organizacao_nome,
+      u.nome,
+      u.email,
+      u.papel,
+      u.ativo,
+      u.criado_em,
+      u.atualizado_em
+    FROM usuarios u
+    LEFT JOIN organizacoes o ON o.id = u.organizacao_id
+    WHERE ${whereFragment}
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
+async function fetchAtendentesByCondition(
+  tx: postgres.Sql,
+  whereFragment: postgres.PendingQuery<postgres.Row[]>,
+): Promise<AtendentePrivacyRow[]> {
+  return tx<AtendentePrivacyRow[]>`
+    SELECT
+      a.id,
+      a.organizacao_id,
+      a.unidade_id,
+      un.nome AS unidade_nome,
+      a.usuario_id,
+      a.nome,
+      a.modo_autenticacao,
+      (a.pin_hash IS NOT NULL OR a.pin_lookup_hmac IS NOT NULL) AS has_pin,
+      a.pin_pepper_version,
+      a.ativo,
+      a.criado_em,
+      a.atualizado_em
+    FROM atendentes a
+    INNER JOIN unidades un ON un.id = a.unidade_id
+    WHERE ${whereFragment}
+    ORDER BY a.criado_em ASC
+  `;
+}
+
 async function resolveTitular(
   tx: postgres.Sql,
   selector: TitularSelector,
@@ -265,149 +313,32 @@ async function resolveTitular(
 
   if ('usuarioId' in selector) {
     const usuarioId = uuidSchema.parse(selector.usuarioId);
-    const uRows = await tx<UsuarioPrivacyRow[]>`
-      SELECT
-        u.id,
-        u.organizacao_id,
-        o.nome AS organizacao_nome,
-        u.nome,
-        u.email,
-        u.papel,
-        u.ativo,
-        u.criado_em,
-        u.atualizado_em
-      FROM usuarios u
-      LEFT JOIN organizacoes o ON o.id = u.organizacao_id
-      WHERE u.id = ${usuarioId}
-      LIMIT 1
-    `;
-    usuario = uRows[0] ?? null;
+    usuario = await fetchUsuarioByCondition(tx, tx`u.id = ${usuarioId}`);
     if (!usuario) {
       throw new PrivacyCliError(`Usuário não encontrado: ${usuarioId}`);
     }
-    atendentes = await tx<AtendentePrivacyRow[]>`
-      SELECT
-        a.id,
-        a.organizacao_id,
-        a.unidade_id,
-        un.nome AS unidade_nome,
-        a.usuario_id,
-        a.nome,
-        a.modo_autenticacao,
-        (a.pin_hash IS NOT NULL OR a.pin_lookup_hmac IS NOT NULL) AS has_pin,
-        a.pin_pepper_version,
-        a.ativo,
-        a.criado_em,
-        a.atualizado_em
-      FROM atendentes a
-      INNER JOIN unidades un ON un.id = a.unidade_id
-      WHERE a.usuario_id = ${usuario.id}
-      ORDER BY a.criado_em ASC
-    `;
+    atendentes = await fetchAtendentesByCondition(tx, tx`a.usuario_id = ${usuario.id}`);
   } else if ('email' in selector) {
     const email = emailSchema.parse(selector.email).toLowerCase();
-    const uRows = await tx<UsuarioPrivacyRow[]>`
-      SELECT
-        u.id,
-        u.organizacao_id,
-        o.nome AS organizacao_nome,
-        u.nome,
-        u.email,
-        u.papel,
-        u.ativo,
-        u.criado_em,
-        u.atualizado_em
-      FROM usuarios u
-      LEFT JOIN organizacoes o ON o.id = u.organizacao_id
-      WHERE lower(u.email) = ${email}
-      LIMIT 1
-    `;
-    usuario = uRows[0] ?? null;
+    usuario = await fetchUsuarioByCondition(tx, tx`lower(u.email) = ${email}`);
     if (!usuario) {
       throw new PrivacyCliError(`Usuário não encontrado para o e-mail: ${email}`);
     }
-    atendentes = await tx<AtendentePrivacyRow[]>`
-      SELECT
-        a.id,
-        a.organizacao_id,
-        a.unidade_id,
-        un.nome AS unidade_nome,
-        a.usuario_id,
-        a.nome,
-        a.modo_autenticacao,
-        (a.pin_hash IS NOT NULL OR a.pin_lookup_hmac IS NOT NULL) AS has_pin,
-        a.pin_pepper_version,
-        a.ativo,
-        a.criado_em,
-        a.atualizado_em
-      FROM atendentes a
-      INNER JOIN unidades un ON un.id = a.unidade_id
-      WHERE a.usuario_id = ${usuario.id}
-      ORDER BY a.criado_em ASC
-    `;
+    atendentes = await fetchAtendentesByCondition(tx, tx`a.usuario_id = ${usuario.id}`);
   } else {
     const atendenteId = uuidSchema.parse(selector.atendenteId);
-    const aRows = await tx<AtendentePrivacyRow[]>`
-      SELECT
-        a.id,
-        a.organizacao_id,
-        a.unidade_id,
-        un.nome AS unidade_nome,
-        a.usuario_id,
-        a.nome,
-        a.modo_autenticacao,
-        (a.pin_hash IS NOT NULL OR a.pin_lookup_hmac IS NOT NULL) AS has_pin,
-        a.pin_pepper_version,
-        a.ativo,
-        a.criado_em,
-        a.atualizado_em
-      FROM atendentes a
-      INNER JOIN unidades un ON un.id = a.unidade_id
-      WHERE a.id = ${atendenteId}
-      LIMIT 1
-    `;
-    const primary = aRows[0];
+    const matches = await fetchAtendentesByCondition(tx, tx`a.id = ${atendenteId}`);
+    const primary = matches[0];
     if (!primary) {
       throw new PrivacyCliError(`Atendente não encontrado: ${atendenteId}`);
     }
 
     if (primary.usuario_id) {
-      const uRows = await tx<UsuarioPrivacyRow[]>`
-        SELECT
-          u.id,
-          u.organizacao_id,
-          o.nome AS organizacao_nome,
-          u.nome,
-          u.email,
-          u.papel,
-          u.ativo,
-          u.criado_em,
-          u.atualizado_em
-        FROM usuarios u
-        LEFT JOIN organizacoes o ON o.id = u.organizacao_id
-        WHERE u.id = ${primary.usuario_id}
-        LIMIT 1
-      `;
-      usuario = uRows[0] ?? null;
-      atendentes = await tx<AtendentePrivacyRow[]>`
-        SELECT
-          a.id,
-          a.organizacao_id,
-          a.unidade_id,
-          un.nome AS unidade_nome,
-          a.usuario_id,
-          a.nome,
-          a.modo_autenticacao,
-          (a.pin_hash IS NOT NULL OR a.pin_lookup_hmac IS NOT NULL) AS has_pin,
-          a.pin_pepper_version,
-          a.ativo,
-          a.criado_em,
-          a.atualizado_em
-        FROM atendentes a
-        INNER JOIN unidades un ON un.id = a.unidade_id
-        WHERE a.usuario_id = ${primary.usuario_id}
-        ORDER BY a.criado_em ASC
-      `;
+      usuario = await fetchUsuarioByCondition(tx, tx`u.id = ${primary.usuario_id}`);
+      atendentes = await fetchAtendentesByCondition(
+        tx,
+        tx`a.usuario_id = ${primary.usuario_id}`,
+      );
     } else {
       atendentes = [primary];
     }
@@ -417,6 +348,15 @@ async function resolveTitular(
     usuario?.organizacao_id ?? atendentes[0]?.organizacao_id ?? null;
 
   return { usuario, atendentes, organizacaoAlvoId };
+}
+
+function eventosTitularWhere(
+  tx: postgres.Sql,
+  usuarioId: string | null,
+  atendenteIds: readonly string[],
+) {
+  return tx`(${usuarioId}::uuid IS NOT NULL AND ator_usuario_id = ${usuarioId}::uuid)
+     OR (cardinality(${[...atendenteIds]}::uuid[]) > 0 AND atendente_id = ANY(${[...atendenteIds]}::uuid[]))`;
 }
 
 async function queryEventosSummary(
@@ -435,6 +375,8 @@ async function queryEventosSummary(
     };
   }
 
+  const whereTitular = eventosTitularWhere(tx, usuarioId, atendenteIds);
+
   const boundsRows = await tx<EventoBoundsRow[]>`
     SELECT
       COUNT(*)::int AS total,
@@ -442,15 +384,13 @@ async function queryEventosSummary(
       MAX(criado_em) AS ultimo_evento_em,
       ARRAY_REMOVE(ARRAY_AGG(DISTINCT unidade_id::text), NULL) AS unidades_envolvidas
     FROM eventos_senha
-    WHERE (${usuarioId}::uuid IS NOT NULL AND ator_usuario_id = ${usuarioId}::uuid)
-       OR (cardinality(${[...atendenteIds]}::uuid[]) > 0 AND atendente_id = ANY(${[...atendenteIds]}::uuid[]))
+    WHERE ${whereTitular}
   `;
 
   const byTypeRows = await tx<EventoTipoCountRow[]>`
     SELECT tipo, COUNT(*)::int AS total
     FROM eventos_senha
-    WHERE (${usuarioId}::uuid IS NOT NULL AND ator_usuario_id = ${usuarioId}::uuid)
-       OR (cardinality(${[...atendenteIds]}::uuid[]) > 0 AND atendente_id = ANY(${[...atendenteIds]}::uuid[]))
+    WHERE ${whereTitular}
     GROUP BY tipo
     ORDER BY tipo ASC
   `;
@@ -458,8 +398,7 @@ async function queryEventosSummary(
   const recentRows = await tx<EventoResumoRow[]>`
     SELECT seq, tipo, unidade_id, senha_id, passagem_id, criado_em
     FROM eventos_senha
-    WHERE (${usuarioId}::uuid IS NOT NULL AND ator_usuario_id = ${usuarioId}::uuid)
-       OR (cardinality(${[...atendenteIds]}::uuid[]) > 0 AND atendente_id = ANY(${[...atendenteIds]}::uuid[]))
+    WHERE ${whereTitular}
     ORDER BY seq DESC
     LIMIT 100
   `;
@@ -725,11 +664,11 @@ export async function anonimizarTitular(
       `;
     }
 
+    const whereTitular = eventosTitularWhere(tx, usuario?.id ?? null, atendenteIds);
     const countRows = await tx<{ total: number | string }[]>`
       SELECT COUNT(*)::int AS total
       FROM eventos_senha
-      WHERE (${usuario?.id ?? null}::uuid IS NOT NULL AND ator_usuario_id = ${usuario?.id ?? null}::uuid)
-         OR (cardinality(${atendenteIds}::uuid[]) > 0 AND atendente_id = ANY(${atendenteIds}::uuid[]))
+      WHERE ${whereTitular}
     `;
     const eventosPreservados = Number(countRows[0]?.total ?? 0);
 

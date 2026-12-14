@@ -6,22 +6,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CRYPTO_BIN="${SCRIPT_DIR}/lib/backup-crypto.mjs"
 RLS_SQL_PATH="${REPO_ROOT}/apps/api/src/db/rls.sql"
+# shellcheck source=scripts/lib/pg-common.sh
+source "${SCRIPT_DIR}/lib/pg-common.sh"
+
 PG_IMAGE="${QFLOW_POSTGRES_IMAGE:-postgres:16-alpine}"
 PG_DOCKER_CONTAINER="${QFLOW_PG_DOCKER_CONTAINER:-}"
 PG_DOCKER_NETWORK="${QFLOW_PG_DOCKER_NETWORK:-}"
 
 BACKUP_FILE=""
-SKIP_SHA256="0"
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --file)
       BACKUP_FILE="${2:-}"
       shift 2
-      ;;
-    --skip-sha256)
-      SKIP_SHA256="1"
-      shift
       ;;
     *)
       if [[ -z "${BACKUP_FILE}" ]]; then
@@ -36,20 +33,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${BACKUP_FILE}" || ! -f "${BACKUP_FILE}" ]]; then
-  echo "Usage: restore-pg.sh <backup.dump.qflow.enc> [--skip-sha256]" >&2
+  echo "Usage: restore-pg.sh <backup.dump.qflow.enc>" >&2
   exit 1
 fi
 
-if [[ -z "${QFLOW_BACKUP_KEY:-}" ]]; then
-  echo "ERROR: QFLOW_BACKUP_KEY is required (>= 32 bytes)." >&2
-  exit 1
-fi
-
-KEY_BYTES="$(node -e "process.stdout.write(String(Buffer.byteLength(process.env.QFLOW_BACKUP_KEY || '', 'utf8')))")"
-if [[ "${KEY_BYTES}" -lt 32 ]]; then
-  echo "ERROR: QFLOW_BACKUP_KEY must be at least 32 bytes (got ${KEY_BYTES})." >&2
-  exit 1
-fi
+require_valid_backup_key
 
 MIGRATOR_URL="${RESTORE_MIGRATOR_URL:-${DATABASE_MIGRATOR_URL:-}}"
 if [[ -z "${MIGRATOR_URL}" ]]; then
@@ -61,86 +49,22 @@ SUPERUSER_URL="${RESTORE_SUPERUSER_URL:-}"
 APP_URL="${RESTORE_APP_URL:-}"
 
 SHA_FILE="${BACKUP_FILE}.sha256"
+if [[ ! -f "${SHA_FILE}" ]]; then
+  echo "ERROR: Missing mandatory checksum file ${SHA_FILE} (aborting before restore)." >&2
+  exit 1
+fi
+
 TMP_DUMP="$(mktemp "${TMPDIR:-/tmp}/qflow-restore.XXXXXX.dump")"
 cleanup() {
   rm -f "${TMP_DUMP}"
 }
 trap cleanup EXIT
 
-# 1. Verify SHA-256 and AES-256-GCM Auth Tag BEFORE touching PostgreSQL
-DECRYPT_ARGS=(--input "${BACKUP_FILE}" --output "${TMP_DUMP}")
-if [[ "${SKIP_SHA256}" != "1" ]]; then
-  if [[ ! -f "${SHA_FILE}" ]]; then
-    echo "ERROR: Missing checksum file ${SHA_FILE} (aborting before restore)." >&2
-    exit 1
-  fi
-  DECRYPT_ARGS+=(--sha256-file "${SHA_FILE}")
-fi
-
-node "${CRYPTO_BIN}" decrypt "${DECRYPT_ARGS[@]}"
-
-rewrite_docker_localhost() {
-  local raw_url="$1"
-  node -e '
-    const u = new URL(process.argv[1]);
-    if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "::1") {
-      u.hostname = "host.docker.internal";
-    }
-    process.stdout.write(u.toString());
-  ' "$raw_url"
-}
-
-run_psql_stdin() {
-  local target_url="$1"
-  if command -v psql >/dev/null 2>&1; then
-    psql -v ON_ERROR_STOP=1 --dbname="${target_url}"
-    return
-  fi
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: Neither psql nor docker is available." >&2
-    exit 1
-  fi
-  if [[ -n "${PG_DOCKER_CONTAINER}" ]]; then
-    docker exec -i "${PG_DOCKER_CONTAINER}" psql -v ON_ERROR_STOP=1 --dbname="${target_url}"
-    return
-  fi
-  local docker_url
-  docker_url="$(rewrite_docker_localhost "${target_url}")"
-  local docker_net_args=()
-  if [[ -n "${PG_DOCKER_NETWORK}" ]]; then
-    docker_net_args+=(--network "${PG_DOCKER_NETWORK}")
-  else
-    docker_net_args+=(--add-host=host.docker.internal:host-gateway)
-  fi
-  docker run --rm -i "${docker_net_args[@]}" "${PG_IMAGE}" \
-    psql -v ON_ERROR_STOP=1 --dbname="${docker_url}"
-}
-
-run_pg_restore_stdin() {
-  local target_url="$1"
-  if command -v pg_restore >/dev/null 2>&1; then
-    pg_restore --no-owner --no-privileges --exit-on-error --dbname="${target_url}" "${TMP_DUMP}"
-    return
-  fi
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: Neither pg_restore nor docker is available." >&2
-    exit 1
-  fi
-  if [[ -n "${PG_DOCKER_CONTAINER}" ]]; then
-    docker exec -i "${PG_DOCKER_CONTAINER}" pg_restore --no-owner --no-privileges --exit-on-error --dbname="${target_url}" < "${TMP_DUMP}"
-    return
-  fi
-  local docker_url
-  docker_url="$(rewrite_docker_localhost "${target_url}")"
-  local docker_net_args=()
-  if [[ -n "${PG_DOCKER_NETWORK}" ]]; then
-    docker_net_args+=(--network "${PG_DOCKER_NETWORK}")
-  else
-    docker_net_args+=(--add-host=host.docker.internal:host-gateway)
-  fi
-  docker run --rm -i "${docker_net_args[@]}" "${PG_IMAGE}" \
-    pg_restore --no-owner --no-privileges --exit-on-error --dbname="${docker_url}" < "${TMP_DUMP}"
-}
+# 1. Verify mandatory SHA-256 and AES-256-GCM Auth Tag BEFORE touching PostgreSQL
+node "${CRYPTO_BIN}" decrypt \
+  --input "${BACKUP_FILE}" \
+  --output "${TMP_DUMP}" \
+  --sha256-file "${SHA_FILE}"
 
 # 2. Optionally provision clean roles & schema if RESTORE_SUPERUSER_URL is provided
 if [[ -n "${SUPERUSER_URL}" ]]; then
@@ -173,9 +97,9 @@ ALTER SCHEMA public OWNER TO qflow_migrator;
 GRANT USAGE ON SCHEMA public TO PUBLIC;
 GRANT ALL ON DATABASE ${escId(dbName)} TO qflow_migrator;
 GRANT ALL ON SCHEMA public TO qflow_migrator;`);
-  ' "${DB_NAME}" "${MIGRATOR_PASS}" "${APP_PASS}" | run_psql_stdin "${SUPERUSER_URL}"
+  ' "${DB_NAME}" "${MIGRATOR_PASS}" "${APP_PASS}" | run_pg_tool psql -i "${SUPERUSER_URL}" -v ON_ERROR_STOP=1
 else
-  run_psql_stdin "${MIGRATOR_URL}" <<'SQL'
+  run_pg_tool psql -i "${MIGRATOR_URL}" -v ON_ERROR_STOP=1 <<'SQL'
 DROP SCHEMA IF EXISTS drizzle CASCADE;
 DROP SCHEMA IF EXISTS public CASCADE;
 CREATE SCHEMA public;
@@ -184,13 +108,17 @@ SQL
 fi
 
 # 3. Restore dump as qflow_migrator
-run_pg_restore_stdin "${MIGRATOR_URL}"
+if command -v pg_restore >/dev/null 2>&1; then
+  pg_restore --no-owner --no-privileges --exit-on-error --dbname="${MIGRATOR_URL}" "${TMP_DUMP}"
+else
+  run_pg_tool pg_restore -i "${MIGRATOR_URL}" --no-owner --no-privileges --exit-on-error < "${TMP_DUMP}"
+fi
 
 # 4. Reapply rls.sql (grants to qflow_app + FORCE RLS + SECURITY DEFINER owner)
-run_psql_stdin "${MIGRATOR_URL}" < "${RLS_SQL_PATH}"
+run_pg_tool psql -i "${MIGRATOR_URL}" -v ON_ERROR_STOP=1 < "${RLS_SQL_PATH}"
 
 # 5. Verify role privileges and FORCE ROW LEVEL SECURITY across all tables
-run_psql_stdin "${MIGRATOR_URL}" <<'SQL'
+run_pg_tool psql -i "${MIGRATOR_URL}" -v ON_ERROR_STOP=1 <<'SQL'
 DO $$
 DECLARE
   v_bad_role boolean;
@@ -218,7 +146,7 @@ SQL
 
 # 6. Optional live RLS query verification using qflow_app
 if [[ -n "${APP_URL}" ]]; then
-  run_psql_stdin "${APP_URL}" <<'SQL'
+  run_pg_tool psql -i "${APP_URL}" -v ON_ERROR_STOP=1 <<'SQL'
 DO $$
 DECLARE
   v_unscoped_count int;

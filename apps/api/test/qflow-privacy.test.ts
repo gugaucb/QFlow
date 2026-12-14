@@ -78,13 +78,17 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
   const att2Id = generateUuidV7();
   const attPinOnlyId = generateUuidV7();
 
-  const user1Email = 'Ana.Atendente@ClinicaTeste.com.br';
+  const user1Email = 'Ana.Atendente@OrgTeste.com.br';
   const user1OriginalName = 'Ana Carolina Silva';
   const user1OriginalPassword = 'SenhaSuperSegura!2026';
 
-  const user2Email = 'bruno.recepcao@clinicateste.com.br';
+  const user2Email = 'bruno.recepcao@orgteste.com.br';
   const user2OriginalName = 'Bruno Oliveira';
   const user2OriginalPassword = 'OutraSenhaSegura!2026';
+
+  let user1PassHash = '';
+  let pin1Hash = '';
+  let pin1Hmac = '';
 
   beforeAll(async () => {
     adminSql = postgres(SUPERUSER_URL, { max: 2, onnotice: () => {} });
@@ -120,19 +124,19 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
     migratorSql = postgres(MIGRATOR_URL, { max: 2, onnotice: () => {} });
     appSql = postgres(APP_URL, { max: 4, onnotice: () => {} });
 
-    const user1PassHash = await hashPassword(user1OriginalPassword);
+    user1PassHash = await hashPassword(user1OriginalPassword);
     const user2PassHash = await hashPassword(user2OriginalPassword);
-    const pin1Hash = await hashPassword('2580');
+    pin1Hash = await hashPassword('2580');
     const pin2Hash = await hashPassword('7391');
     const pin3Hash = await hashPassword('4826');
 
-    const pin1Hmac = computePinLookupHmac(PEPPER_CURRENT, unidadeId, '2580');
+    pin1Hmac = computePinLookupHmac(PEPPER_CURRENT, unidadeId, '2580');
     const pin2Hmac = computePinLookupHmac(PEPPER_CURRENT, unidadeId, '7391');
     const pin3Hmac = computePinLookupHmac(PEPPER_CURRENT, unidadeId, '4826');
 
     await migratorSql`
       INSERT INTO organizacoes (id, nome, slug, status)
-      VALUES (${orgId}, 'Clínica Teste LGPD', 'clinica-teste-lgpd', 'ativa')
+      VALUES (${orgId}, 'Organização Teste LGPD', 'organizacao-teste-lgpd', 'ativa')
     `;
 
     await migratorSql`
@@ -164,7 +168,7 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
 
     await migratorSql`
       INSERT INTO etapas (id, organizacao_id, unidade_id, nome, ordem, rotulo_mesa)
-      VALUES (${etapaId}, ${orgId}, ${unidadeId}, 'Recepção', 1, 'Guichê')
+      VALUES (${etapaId}, ${orgId}, ${unidadeId}, 'Recepção', 1, 'Mesa')
     `;
 
     await migratorSql`
@@ -187,7 +191,7 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
 
     await migratorSql`
       INSERT INTO mesas (id, organizacao_id, unidade_id, etapa_id, destino_id, nome, status, atendente_atual_id)
-      VALUES (${mesaId}, ${orgId}, ${unidadeId}, ${etapaId}, ${destinoId}, 'Guichê 01', 'aberta', ${att1Id})
+      VALUES (${mesaId}, ${orgId}, ${unidadeId}, ${etapaId}, ${destinoId}, 'Mesa 01', 'aberta', ${att1Id})
     `;
 
     await migratorSql`
@@ -306,7 +310,9 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
 
     const serialized = JSON.stringify(pkgByEmail);
     expect(serialized).not.toContain('raw-refresh-hash');
-    expect(serialized).not.toContain(pinHashLeakSentinel(pin1ValueForTest()));
+    expect(serialized).not.toContain(user1PassHash);
+    expect(serialized).not.toContain(pin1Hash);
+    expect(serialized).not.toContain(pin1Hmac);
     expect(serialized).not.toContain('senha_hash');
     expect(serialized).not.toContain('pin_lookup_hmac');
     expect(serialized).not.toContain('pin_hash');
@@ -503,11 +509,3 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
     expect(closeElapsedMs).toBeLessThan(3000);
   });
 });
-
-function pin1ValueForTest(): string {
-  return '2580';
-}
-
-function pinHashLeakSentinel(pin: string): string {
-  return computePinLookupHmac(PEPPER_CURRENT, 'unused', pin);
-}

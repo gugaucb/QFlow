@@ -1,10 +1,10 @@
 # QFlow
 
-Assistive virtual queue SaaS for in-person service (clinics, labs, retail counters, notary offices and public service desks). QFlow guides a person from ticket issuance (**Senha**) through every stop (**Passagem**) at the service desks (**Mesas**) of a **Unidade**, with accessibility (WCAG AAA) as a first-class goal.
+Assistive virtual queue SaaS for in-person service (clinics, labs, retail counters, notary offices and public service desks). QFlow guides a person from **Senha** issuance through every stop (**Passagem**) at the service desks (**Mesas**) of a **Unidade**, with accessibility (WCAG AAA) as a first-class goal.
 
 ## Features
 
-- **Totem and mobile tracking**: high-contrast kiosk, QR code tracking at `/s/:token`, no login for the public.
+- **Totem and mobile tracking**: high-contrast **Totem**, QR code tracking at `/s/:token`, no login for the public.
 - **Desk panel** (`/mesa`): call next, recall, skip, forward to the next stage, PIN-based shared stations.
 - **Lobby TV** (`/tv`): current call, recent calls, optional media, LGPD privacy mode.
 - **NOC** (`/noc`): read-only dark wallboard with 4 KPIs, a custom SVG flow diagram and 3 Recharts charts.
@@ -33,21 +33,21 @@ Assistive virtual queue SaaS for in-person service (clinics, labs, retail counte
 
 Docker Compose starts PostgreSQL 16 (with `qflow_migrator` and least-privilege `qflow_app` `NOBYPASSRLS` roles), runs migrations and RLS policies automatically (`qflow-migrate`), and boots `qflow-app` serving both the API and the compiled web SPA on port `3000`.
 
-### 1. Start the stack
+### 1. Configure `.env` and start the stack
 
-For local evaluation, the default environment values work out of the box:
-
-```bash
-docker compose up --build -d
-```
-
-For staging or production, copy `.env.example` to `.env` first and generate strong `>= 32`-byte secrets (`openssl rand -base64 48`):
+`qflow-app` fails fast at boot if any cryptographic secret (`>= 32` bytes) or `METRICS_TOKEN` is missing or weak. Generate `.env` from `.env.example` before starting:
 
 ```bash
 cp .env.example .env
-# Edit .env with strong passwords and 32+ byte secrets
+```
+
+Replace the placeholder passwords and secrets in `.env` (you can generate `>= 32`-byte secrets with `openssl rand -base64 48`), then start the stack:
+
+```bash
 docker compose up --build -d
 ```
+
+> By default `qflow-app` binds `127.0.0.1:3000` so public traffic goes through Caddy (`--profile proxy`) or Nginx rather than exposing `/metrics` directly on `0.0.0.0`. Set `QFLOW_APP_BIND_ADDR=0.0.0.0` only on a trusted private network.
 
 Check health and readiness:
 

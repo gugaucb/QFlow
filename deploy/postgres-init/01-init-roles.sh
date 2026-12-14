@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MIGRATOR_PASS="${QFLOW_MIGRATOR_PASSWORD:-qflow_migrator_dev_only}"
-APP_PASS="${QFLOW_APP_PASSWORD:-qflow_app_dev_only}"
+MIGRATOR_PASS="${QFLOW_MIGRATOR_PASSWORD:?QFLOW_MIGRATOR_PASSWORD must be set}"
+APP_PASS="${QFLOW_APP_PASSWORD:?QFLOW_APP_PASSWORD must be set}"
 
 psql -v ON_ERROR_STOP=1 \
   --username "${POSTGRES_USER}" \
