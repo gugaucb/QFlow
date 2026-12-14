@@ -28,7 +28,10 @@ import {
   type DispositivoTipo,
   type HorariosFuncionamentoPorDia,
 } from '@qflow/domain';
-import { PillButton } from '../../components/ui/index.js';
+import {
+  PillButton,
+  SECONDARY_PILL_LINK_CLASS,
+} from '../../components/ui/index.js';
 import { isValidCanonicalSlug } from '../../routes/canonical-paths.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
@@ -659,7 +662,7 @@ export function DispositivosUnidadeTab({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Abrir ${item.label}`}
-                    className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                    className={SECONDARY_PILL_LINK_CLASS}
                   >
                     <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
                     <span>Abrir</span>
@@ -737,7 +740,7 @@ export function DispositivosUnidadeTab({
                 required
                 value={unitHoraVirada}
                 onChange={(e) => setUnitHoraVirada(e.target.value)}
-                className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+                className="qf-tabular-nums mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
               />
             </div>
           </div>

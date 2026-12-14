@@ -10,6 +10,7 @@ import {
   ConnectionBanner,
   PillButton,
   QFlowLogo,
+  SECONDARY_PILL_LINK_CLASS,
   SurfaceContextLockup,
   SurfaceFrame,
 } from '../../components/ui/index.js';
@@ -245,7 +246,7 @@ export function OrgView({
                           to={canonicalAdminPath}
                           onClick={() => onSelectUnidadeForAdmin(u.id)}
                           aria-current={isSelected ? 'true' : undefined}
-                          className="qf-transition-colors inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                          className={SECONDARY_PILL_LINK_CLASS}
                         >
                           <span>Abrir painel</span>
                           <ArrowRight size={15} strokeWidth={2.25} aria-hidden="true" />

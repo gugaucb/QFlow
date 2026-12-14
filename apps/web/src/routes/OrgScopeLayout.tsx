@@ -29,9 +29,37 @@ export function useOrgScope(): OrgScopeOutletContext {
   return useOutletContext<OrgScopeOutletContext>();
 }
 
-const ORG_UNAVAILABLE_TITLE = 'Organização indisponível ou sem permissão';
-const ORG_UNAVAILABLE_MESSAGE =
+export const ORG_UNAVAILABLE_TITLE = 'Organização indisponível ou sem permissão';
+export const ORG_UNAVAILABLE_MESSAGE =
   'Não foi possível abrir o endereço solicitado com a sua sessão atual. Confira o endereço ou acesse um destino autorizado.';
+
+export function isAuthorizedOrgAdmin(
+  usuario: UsuarioDto | null,
+  organizacao: OrganizacaoResumoDto | null,
+  expectedOrgSlug?: string,
+): organizacao is OrganizacaoResumoDto {
+  if (!usuario || usuario.papel !== 'org_admin' || !organizacao) {
+    return false;
+  }
+  if (!isValidCanonicalSlug(organizacao.slug)) {
+    return false;
+  }
+  return expectedOrgSlug ? organizacao.slug === expectedOrgSlug : true;
+}
+
+export function OrgRouteLoadingShell() {
+  return (
+    <SurfaceFrame
+      surface="admin"
+      root
+      className="flex items-center justify-center p-6"
+    >
+      <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
+        Organização
+      </h1>
+    </SurfaceFrame>
+  );
+}
 
 type OrgResolutionOutcome =
   | { readonly kind: 'loading' }
@@ -78,7 +106,7 @@ export function OrgScopeLayout() {
     accessToken &&
     (organizacao || usuario.papel === 'super_admin')
   ) {
-    if (usuario.papel === 'org_admin' && organizacao?.slug === orgSlug) {
+    if (isAuthorizedOrgAdmin(usuario, organizacao, orgSlug)) {
       syncOutcome = {
         kind: 'resolved',
         targetKey,
@@ -123,10 +151,7 @@ export function OrgScopeLayout() {
       }
 
       if (humanState.usuario && humanState.accessToken) {
-        if (
-          humanState.usuario.papel === 'org_admin' &&
-          humanState.organizacao?.slug === orgSlug
-        ) {
+        if (isAuthorizedOrgAdmin(humanState.usuario, humanState.organizacao, orgSlug)) {
           setAsyncOutcome({
             kind: 'resolved',
             targetKey,
@@ -215,16 +240,6 @@ export function OrgScopeLayout() {
     case 'redirect':
       return <Navigate to={activeOutcome.to} replace />;
     case 'loading':
-      return (
-        <SurfaceFrame
-          surface="admin"
-          root
-          className="flex items-center justify-center p-6"
-        >
-          <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
-            Organização
-          </h1>
-        </SurfaceFrame>
-      );
+      return <OrgRouteLoadingShell />;
   }
 }

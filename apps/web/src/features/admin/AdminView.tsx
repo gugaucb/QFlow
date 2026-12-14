@@ -24,6 +24,7 @@ import {
   ConnectionBanner,
   PillButton,
   QFlowLogo,
+  SECONDARY_PILL_LINK_CLASS,
   SegmentedControl,
   SurfaceContextLockup,
   SurfaceFrame,
@@ -334,7 +335,7 @@ export function AdminView({
             {canShowExternalNav && effectiveOrgSlug && isOrgAdmin ? (
               <Link
                 to={buildCanonicalOrgPath(effectiveOrgSlug)}
-                className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                className={SECONDARY_PILL_LINK_CLASS}
               >
                 <Building2 size={16} strokeWidth={2.25} aria-hidden="true" />
                 <span>Organização</span>
@@ -348,7 +349,7 @@ export function AdminView({
                   localUnidade.slug,
                   'noc',
                 )}
-                className="qf-transition-colors inline-flex min-h-[42px] items-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                className={SECONDARY_PILL_LINK_CLASS}
               >
                 NOC
               </Link>

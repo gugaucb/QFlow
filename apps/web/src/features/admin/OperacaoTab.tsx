@@ -35,7 +35,11 @@ import {
   type ExpedienteStatus,
   type ForcarPausaDesfecho,
 } from '@qflow/domain';
-import { PillButton, SegmentedControl } from '../../components/ui/index.js';
+import {
+  PillButton,
+  SECONDARY_PILL_LINK_CLASS,
+  SegmentedControl,
+} from '../../components/ui/index.js';
 import {
   buildCanonicalUnitPath,
   isValidCanonicalSlug,
@@ -588,21 +592,21 @@ export function OperacaoTab({
               {unidade.abertura_emergencial ? (
                 <span
                   data-testid="operating-hours-status-badge"
-                  className="rounded-full bg-[var(--qf-warn-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-warn-ink)]"
+                  className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-warn-ink)]"
                 >
                   Abertura emergencial ativa
                 </span>
               ) : horarioEvaluation.configurado && horarioEvaluation.dentroHorario && horarioEvaluation.periodoAtual ? (
                 <span
                   data-testid="operating-hours-status-badge"
-                  className="rounded-full bg-[var(--qf-ok-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-ok-ink)]"
+                  className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-ok-ink)]"
                 >
                   Dentro do horário ({horarioEvaluation.periodoAtual.inicio}–{horarioEvaluation.periodoAtual.fim})
                 </span>
               ) : horarioEvaluation.configurado && !horarioEvaluation.dentroHorario ? (
                 <span
                   data-testid="operating-hours-status-badge"
-                  className="rounded-full bg-[var(--qf-warn-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-warn-ink)]"
+                  className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-warn-ink)]"
                 >
                   Fora do horário · {formatProximoRetorno(horarioEvaluation.proximoPeriodo)}
                 </span>
@@ -707,7 +711,7 @@ export function OperacaoTab({
                 href={canonicalMesaPath}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                className={SECONDARY_PILL_LINK_CLASS}
               >
                 <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
                 <span>Abrir painel das mesas</span>
@@ -820,7 +824,7 @@ export function OperacaoTab({
                         href={`${canonicalMesaPath}?mesa=${encodeURIComponent(mesa.id)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                        className={SECONDARY_PILL_LINK_CLASS}
                       >
                         <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
                         <span>Abrir tela</span>

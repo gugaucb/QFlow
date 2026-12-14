@@ -95,12 +95,18 @@ export function isCanonicalOrgManagementPath(
   return pathname === expected || pathname === `${expected}/`;
 }
 
-export function resolveHumanLandingRoute(params: {
+interface HumanDestination {
+  readonly to: string;
+  readonly label: string;
+}
+
+function resolveHumanDestination(params: {
   readonly papel: UsuarioPapel;
   readonly organizacao: OrganizacaoResumoDto | null;
   readonly unidades: readonly UnidadeDto[];
-}): string {
-  const { papel, organizacao, unidades } = params;
+  readonly emptyTarget: 'role_default' | 'login';
+}): HumanDestination {
+  const { papel, organizacao, unidades, emptyTarget } = params;
   const orgSlug = isValidCanonicalSlug(organizacao?.slug) ? organizacao.slug : null;
   const onlyUnitSlug =
     unidades.length === 1 && isValidCanonicalSlug(unidades[0]?.slug)
@@ -109,25 +115,52 @@ export function resolveHumanLandingRoute(params: {
 
   switch (papel) {
     case 'super_admin':
-      return '/platform';
-    case 'org_admin':
-      if (orgSlug) {
-        return onlyUnitSlug
-          ? buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin')
-          : buildCanonicalOrgPath(orgSlug);
-      }
-      return '/org';
-    case 'unit_admin':
-      if (orgSlug && onlyUnitSlug) {
-        return buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin');
-      }
-      return '/admin';
+      return { to: '/platform', label: 'Ir para a plataforma' };
     case 'attendant':
-      if (orgSlug && onlyUnitSlug) {
-        return buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'mesa');
+      if (unidades.length === 0 && emptyTarget === 'login') {
+        return { to: '/login', label: 'Ir para o login' };
       }
-      return '/mesa';
+      return orgSlug && onlyUnitSlug
+        ? {
+            to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'mesa'),
+            label: 'Ir para o Painel da Mesa',
+          }
+        : { to: '/mesa', label: 'Ir para o Painel da Mesa' };
+    case 'unit_admin':
+      if (unidades.length === 0 && emptyTarget === 'login') {
+        return { to: '/login', label: 'Ir para o login' };
+      }
+      return orgSlug && onlyUnitSlug
+        ? {
+            to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
+            label: 'Ir para minha Unidade',
+          }
+        : { to: '/admin', label: 'Ir para minha Unidade' };
+    case 'org_admin':
+      if (orgSlug && onlyUnitSlug) {
+        return {
+          to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
+          label: 'Ir para minha Unidade',
+        };
+      }
+      if (orgSlug) {
+        return {
+          to: buildCanonicalOrgPath(orgSlug),
+          label: 'Ir para a Organização',
+        };
+      }
+      return emptyTarget === 'login'
+        ? { to: '/login', label: 'Ir para o login' }
+        : { to: '/org', label: 'Ir para a Organização' };
   }
+}
+
+export function resolveHumanLandingRoute(params: {
+  readonly papel: UsuarioPapel;
+  readonly organizacao: OrganizacaoResumoDto | null;
+  readonly unidades: readonly UnidadeDto[];
+}): string {
+  return resolveHumanDestination({ ...params, emptyTarget: 'role_default' }).to;
 }
 
 export function buildDeviceCanonicalPath(
@@ -151,53 +184,12 @@ export function computeSafeHumanHome(
   organizacao: OrganizacaoResumoDto | null,
   unidades: readonly UnidadeDto[],
 ): { readonly to: string; readonly label: string } {
-  const orgSlug = isValidCanonicalSlug(organizacao?.slug) ? organizacao.slug : null;
-  const onlyUnitSlug =
-    unidades.length === 1 && isValidCanonicalSlug(unidades[0]?.slug)
-      ? unidades[0].slug
-      : null;
-
-  if (usuario.papel === 'super_admin') {
-    return { to: '/platform', label: 'Ir para a plataforma' };
-  }
-  if (usuario.papel === 'attendant') {
-    if (unidades.length === 0) {
-      return { to: '/login', label: 'Ir para o login' };
-    }
-    return orgSlug && onlyUnitSlug
-      ? {
-          to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'mesa'),
-          label: 'Ir para o Painel da Mesa',
-        }
-      : { to: '/mesa', label: 'Ir para o Painel da Mesa' };
-  }
-  if (usuario.papel === 'unit_admin') {
-    if (unidades.length === 0) {
-      return { to: '/login', label: 'Ir para o login' };
-    }
-    return orgSlug && onlyUnitSlug
-      ? {
-          to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
-          label: 'Ir para minha Unidade',
-        }
-      : { to: '/admin', label: 'Ir para minha Unidade' };
-  }
-  if (usuario.papel === 'org_admin') {
-    if (orgSlug && onlyUnitSlug) {
-      return {
-        to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
-        label: 'Ir para minha Unidade',
-      };
-    }
-    if (orgSlug) {
-      return {
-        to: buildCanonicalOrgPath(orgSlug),
-        label: 'Ir para a Organização',
-      };
-    }
-    return { to: '/login', label: 'Ir para o login' };
-  }
-  return { to: '/login', label: 'Ir para o login' };
+  return resolveHumanDestination({
+    papel: usuario.papel,
+    organizacao,
+    unidades,
+    emptyTarget: 'login',
+  });
 }
 
 export function resolveUnitSurfaceFromPath(

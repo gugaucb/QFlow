@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { UnidadeDto, UnidadeResumoDto } from '@qflow/contracts';
-import { SurfaceFrame } from '../components/ui/index.js';
 import { OrgView } from '../features/org/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ensureFreshHumanAccessToken, initHumanSessionSync } from '../transports/human-session-manager.js';
 import { createOrgApi } from '../transports/org-api.js';
-import { useOrgScope } from './OrgScopeLayout.js';
+import {
+  ORG_UNAVAILABLE_MESSAGE,
+  ORG_UNAVAILABLE_TITLE,
+  OrgRouteLoadingShell,
+  isAuthorizedOrgAdmin,
+  useOrgScope,
+} from './OrgScopeLayout.js';
 import { UnitUnavailableScreen } from './ScopeFallbackScreens.js';
 import {
   buildCanonicalOrgPath,
@@ -17,10 +22,6 @@ import {
 } from './canonical-paths.js';
 import { hydrateHumanSessionIfNeeded } from './session-hydration.js';
 import { useHumanLogout } from './use-human-route-guard.js';
-
-const ORG_UNAVAILABLE_TITLE = 'Organização indisponível ou sem permissão';
-const ORG_UNAVAILABLE_MESSAGE =
-  'Não foi possível abrir o endereço solicitado com a sua sessão atual. Confira o endereço ou acesse um destino autorizado.';
 
 /**
  * Canonical Organization management route (`/o/:orgSlug/org`) for `org_admin`.
@@ -134,7 +135,7 @@ export function OrgRoute() {
     if (!usuario || !accessToken) {
       return null;
     }
-    if (usuario.papel === 'org_admin' && isValidCanonicalSlug(organizacao?.slug)) {
+    if (isAuthorizedOrgAdmin(usuario, organizacao)) {
       return { kind: 'redirect', to: buildCanonicalOrgPath(organizacao.slug) };
     }
     if (organizacao || usuario.papel === 'super_admin') {
@@ -172,10 +173,7 @@ export function OrgRoute() {
       }
 
       if (humanState.usuario && humanState.accessToken) {
-        if (
-          humanState.usuario.papel === 'org_admin' &&
-          isValidCanonicalSlug(humanState.organizacao?.slug)
-        ) {
+        if (isAuthorizedOrgAdmin(humanState.usuario, humanState.organizacao)) {
           setAsyncOutcome({
             kind: 'redirect',
             to: buildCanonicalOrgPath(humanState.organizacao.slug),
@@ -223,16 +221,6 @@ export function OrgRoute() {
         />
       );
     case 'loading':
-      return (
-        <SurfaceFrame
-          surface="admin"
-          root
-          className="flex items-center justify-center p-6"
-        >
-          <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
-            Organização
-          </h1>
-        </SurfaceFrame>
-      );
+      return <OrgRouteLoadingShell />;
   }
 }
