@@ -27,9 +27,12 @@ import type {
 import {
   ConnectionBanner,
   QFlowLogo,
+  SurfaceContextLockup,
   SurfaceFrame,
+  SurfaceSessionModeIndicator,
   TactileButton,
   TextScaleToggle,
+  type SurfaceSessionMode,
 } from '../../components/ui/index.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { getSwatchInkOnWhite } from '../../styles/swatches.js';
@@ -60,7 +63,11 @@ export interface MesaViewProps {
   readonly transport: QueueTransport;
   readonly unidadeId: string;
   readonly entryMode: MesaEntryMode;
+  readonly organizacaoNome?: string | undefined;
+  readonly unidadeNome?: string | undefined;
+  readonly sessionMode?: SurfaceSessionMode | undefined;
   readonly mesaPadraoId?: string | null;
+  readonly initialTargetMesaId?: string | null;
   readonly initialSeatedMesaId?: string | null;
   readonly isRoot?: boolean;
   readonly onDeviceRevoked?: () => void;
@@ -300,7 +307,11 @@ export function MesaView({
   transport,
   unidadeId,
   entryMode,
+  organizacaoNome,
+  unidadeNome,
+  sessionMode,
   mesaPadraoId = null,
+  initialTargetMesaId = null,
   initialSeatedMesaId = null,
   isRoot = true,
   onDeviceRevoked,
@@ -315,6 +326,8 @@ export function MesaView({
 
   const [entrySubmitting, setEntrySubmitting] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
+  const [pinFallbackMesaId, setPinFallbackMesaId] = useState<string | null>(null);
+  const [pinFallbackNotice, setPinFallbackNotice] = useState<string | null>(null);
   const [occupiedConfirmMesa, setOccupiedConfirmMesa] = useState<{
     mesaId: string;
     mesaNome: string;
@@ -347,6 +360,7 @@ export function MesaView({
   const localActionInFlightRef = useRef<boolean>(false);
   const localEntryInFlightRef = useRef<boolean>(false);
   const remotePauseOutcomeRef = useRef<PendingRemotePauseOutcome | null>(null);
+  const autoTargetAttemptedRef = useRef<string | null>(null);
 
   useEffect(() => {
     seatedMesaIdRef.current = seatedMesaId;
@@ -603,6 +617,8 @@ export function MesaView({
           confirmar_assumir: confirmarAssumir,
         });
         setOccupiedConfirmMesa(null);
+        setPinFallbackMesaId(null);
+        setPinFallbackNotice(null);
         setRemoteNotice(null);
         setSeatedAtendente(res.atendente);
         setSeatedMesaId(res.mesa.id);
@@ -631,11 +647,26 @@ export function MesaView({
           confirmar_assumir: confirmarAssumir,
         });
         setOccupiedConfirmMesa(null);
+        setPinFallbackMesaId(null);
+        setPinFallbackNotice(null);
         setRemoteNotice(null);
         setSeatedAtendente(res.atendente);
         setSeatedMesaId(res.mesa.id);
         commitStreamState((prev) => applyMesaLocally(prev, res.mesa));
       } catch (err) {
+        if (
+          err instanceof ApiTransportError &&
+          err.status === 403 &&
+          err.code === 'FORBIDDEN'
+        ) {
+          setOccupiedConfirmMesa(null);
+          setEntryError(null);
+          setPinFallbackMesaId(mesaId);
+          setPinFallbackNotice(
+            'Esta conta não possui vínculo de Conta Individual. Informe o PIN de 4 dígitos de um atendente para operar esta mesa.',
+          );
+          return;
+        }
         handleEntryError(err, mesaId);
       } finally {
         localEntryInFlightRef.current = false;
@@ -644,6 +675,26 @@ export function MesaView({
     },
     [transport, unidadeId, commitStreamState, handleEntryError],
   );
+
+  useEffect(() => {
+    if (
+      !initialTargetMesaId ||
+      seatedMesaId ||
+      !streamState ||
+      entryMode !== 'individual' ||
+      autoTargetAttemptedRef.current === initialTargetMesaId
+    ) {
+      return;
+    }
+    const targetExists = streamState.mesas.some(
+      (m) => m.id === initialTargetMesaId && m.ativo,
+    );
+    if (!targetExists) {
+      return;
+    }
+    autoTargetAttemptedRef.current = initialTargetMesaId;
+    void handleEnterIndividual(initialTargetMesaId, false);
+  }, [initialTargetMesaId, seatedMesaId, streamState, entryMode, handleEnterIndividual]);
 
   const destinosNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -1017,15 +1068,27 @@ export function MesaView({
 
   const attendantDisplayName =
     viewModel?.mesa.atendente_atual_nome ?? seatedAtendente?.nome ?? null;
+  const displayOrgNome = streamState?.organizacao?.nome ?? organizacaoNome ?? null;
+  const displayUnitNome = streamState?.unidade?.nome ?? unidadeNome ?? null;
 
   return (
     <SurfaceFrame surface="mesa" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
-          <div className="flex items-center gap-3.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <QFlowLogo size="sm" />
+            <SurfaceContextLockup
+              testId="mesa-context-lockup"
+              organizacaoNome={displayOrgNome}
+              unidadeNome={displayUnitNome}
+              variant="pill"
+            />
+            <SurfaceSessionModeIndicator
+              testId="mesa-session-mode"
+              sessionMode={sessionMode}
+            />
             {viewModel ? (
-              <div className="flex flex-wrap items-baseline gap-x-2 border-l border-[var(--qf-border)] pl-3.5">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 border-l border-[var(--qf-border)] pl-3">
                 <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
                   {viewModel.mesa.nome}
                 </span>
@@ -1088,7 +1151,9 @@ export function MesaView({
             <MesaEntryGate
               state={streamState}
               entryMode={entryMode}
-              mesaPadraoId={mesaPadraoId}
+              mesaPadraoId={mesaPadraoId ?? initialTargetMesaId}
+              pinFallbackMesaId={pinFallbackMesaId}
+              pinFallbackNotice={pinFallbackNotice}
               nowMs={nowMs}
               submitting={entrySubmitting}
               errorMessage={entryError}
@@ -1096,6 +1161,10 @@ export function MesaView({
               onSubmitPin={handleSubmitPin}
               onEnterIndividual={handleEnterIndividual}
               onCancelOccupiedConfirm={() => setOccupiedConfirmMesa(null)}
+              onClearPinFallback={() => {
+                setPinFallbackMesaId(null);
+                setPinFallbackNotice(null);
+              }}
               onClearError={() => setEntryError(null)}
             />
           </div>

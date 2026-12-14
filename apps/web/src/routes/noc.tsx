@@ -1,173 +1,74 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { SurfaceFrame } from '../components/ui/index.js';
+import { useCallback } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  SurfaceFrame,
+  type SurfaceSessionMode,
+} from '../components/ui/index.js';
 import { NocView } from '../features/noc/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
-import { useConnectionStore } from '../stores/connection-store.js';
-import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
-import {
-  buscarMe,
-  refreshSessaoHumana,
-  renovarSessaoDispositivo,
-} from '../transports/auth-api.js';
+import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
+import { useUnitScope } from './UnitScopeLayout.js';
+import { buildCanonicalUnitPath, isValidCanonicalSlug } from './canonical-paths.js';
+import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
 
 /**
- * Isolated NOC Gerencial route (`/noc`).
+ * Canonical isolated NOC Gerencial route (`/o/:orgSlug/u/:unitSlug/noc`).
  * Accessible strictly to `org_admin` / `unit_admin` or paired read-only `noc` devices.
  */
-export function NocRoute() {
+export function CanonicalNocRoute() {
   const navigate = useNavigate();
-  const dispositivo = useAuthStore((s) => s.dispositivo);
-  const usuario = useAuthStore((s) => s.usuario);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const selectedUnidadeId = useAuthStore((s) => s.selectedUnidadeId);
+  const scope = useUnitScope();
   const unidades = useAuthStore((s) => s.unidades);
   const setSelectedUnidadeId = useAuthStore((s) => s.setSelectedUnidadeId);
-  const setPairedDevice = useAuthStore((s) => s.setPairedDevice);
-  const clearPairedDevice = useAuthStore((s) => s.clearPairedDevice);
-  const setHumanSession = useAuthStore((s) => s.setHumanSession);
+  const { transport, isDeviceMode, authError, handleDeviceRevoked } =
+    useScopedRealtimeTransport(scope);
 
-  const connectionStatus = useConnectionStore((s) => s.status);
-  const setConnectionStatus = useConnectionStore((s) => s.setStatus);
-  const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
-  const markRevoked = useConnectionStore((s) => s.markRevoked);
-
-  const [resolvingSession, setResolvingSession] = useState(false);
-
-  const isAllowedHuman =
-    usuario?.papel === 'org_admin' || usuario?.papel === 'unit_admin';
-  const isAllowedDevice = dispositivo?.tipo === 'noc';
-
-  const unidadeId = isAllowedDevice
-    ? dispositivo.unidade_id
-    : isAllowedHuman
-      ? (selectedUnidadeId ?? unidades[0]?.id ?? null)
-      : null;
-
-  useEffect(() => {
-    if (connectionStatus === 'revoked') {
-      clearPairedDevice();
-      navigate('/parear?revoked=1', { replace: true });
-    }
-  }, [connectionStatus, clearPairedDevice, navigate]);
-
-  // Enforce strict role / paired device type isolation
-  useEffect(() => {
-    if (dispositivo && dispositivo.tipo !== 'noc') {
-      const target =
-        dispositivo.tipo === 'totem'
-          ? '/totem'
-          : dispositivo.tipo === 'tv'
-            ? '/tv'
-            : '/mesa';
-      navigate(target, { replace: true });
-      return;
-    }
-
-    if (usuario && !isAllowedHuman) {
-      const target =
-        usuario.papel === 'attendant'
-          ? '/mesa'
-          : usuario.papel === 'super_admin'
-            ? '/platform'
-            : '/login';
-      navigate(target, { replace: true });
-    }
-  }, [dispositivo, usuario, isAllowedHuman, navigate]);
-
-  // Attempt session recovery when store is empty on direct navigation
-  useEffect(() => {
-    if (dispositivo || usuario) {
-      return;
-    }
-
-    let cancelled = false;
-    setResolvingSession(true);
-
-    void (async () => {
-      try {
-        const deviceRes = await renovarSessaoDispositivo({
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setPairedDevice(deviceRes.dispositivo);
-          setResolvingSession(false);
-        }
+  const handleSelectUnidade = useCallback(
+    (nextUnidadeId: string) => {
+      const target = unidades.find((u) => u.id === nextUnidadeId);
+      if (!target || !isValidCanonicalSlug(target.slug)) {
         return;
-      } catch {
-        // Fallback to human admin session
       }
-
-      try {
-        const refreshed = await refreshSessaoHumana({
-          onClockSync: syncFromServerNow,
-        });
-        const me = await buscarMe(refreshed.access_token, {
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setHumanSession({
-            accessToken: refreshed.access_token,
-            usuario: me.usuario,
-            unidades: me.unidades,
-          });
-          setResolvingSession(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setResolvingSession(false);
-          navigate('/login', { replace: true });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    dispositivo,
-    usuario,
-    navigate,
-    setPairedDevice,
-    setHumanSession,
-    syncFromServerNow,
-  ]);
-
-  const transport = useMemo(
-    () =>
-      new ApiRealtimeTransport({
-        getAccessToken: () => useAuthStore.getState().accessToken,
-        onStatusChange: (status) => setConnectionStatus(status),
-        onClockSync: (_offset, serverNow) => syncFromServerNow(serverNow),
-        onDeviceRevoked: (dispositivoId) => markRevoked(dispositivoId),
-      }),
-    [setConnectionStatus, syncFromServerNow, markRevoked],
+      setSelectedUnidadeId(target.id);
+      navigate(
+        buildCanonicalUnitPath(scope.organizacao.slug, target.slug, 'noc'),
+      );
+    },
+    [unidades, setSelectedUnidadeId, navigate, scope.organizacao.slug],
   );
 
-  useEffect(() => {
-    if (isAllowedDevice && !accessToken) {
-      transport.startDeviceHeartbeat();
-    }
-    return () => {
-      transport.dispose();
-    };
-  }, [transport, isAllowedDevice, accessToken]);
+  const sessionMode: SurfaceSessionMode = isDeviceMode
+    ? {
+        kind: 'device',
+        apelido: scope.dispositivo?.apelido ?? 'Painel NOC pareado',
+      }
+    : {
+        kind: 'human',
+        nome: scope.usuario?.nome ?? null,
+      };
 
-  const handleDeviceRevoked = useCallback(() => {
-    clearPairedDevice();
-    navigate('/parear?revoked=1', { replace: true });
-  }, [clearPairedDevice, navigate]);
-
-  if (!unidadeId || resolvingSession || (!isAllowedDevice && !isAllowedHuman)) {
+  if (authError) {
     return (
       <SurfaceFrame
         surface="noc"
         root
-        className="flex items-center justify-center p-6"
+        className="flex flex-col items-center justify-center gap-4 p-6 text-center"
       >
-        <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
+        <h1 className="text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)]">
           NOC gerencial
         </h1>
+        <p
+          role="alert"
+          className="max-w-md text-[length:var(--qf-text-body-base)] text-[var(--qf-status-error-ink)]"
+        >
+          {authError}
+        </p>
+        <Link
+          to={isDeviceMode ? '/parear' : '/login'}
+          className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--qf-primary)] px-5 py-2 font-semibold text-[var(--qf-on-primary)]"
+        >
+          {isDeviceMode ? 'Parear dispositivo' : 'Ir para o login'}
+        </Link>
       </SurfaceFrame>
     );
   }
@@ -175,12 +76,27 @@ export function NocRoute() {
   return (
     <NocView
       transport={transport}
-      unidadeId={unidadeId}
-      unidades={isAllowedDevice ? undefined : unidades}
-      onSelectUnidade={isAllowedDevice ? undefined : setSelectedUnidadeId}
-      isReadOnlyDevice={isAllowedDevice}
+      unidadeId={scope.unidade.id}
+      organizacaoNome={scope.organizacao.nome}
+      unidadeNome={scope.unidade.nome}
+      sessionMode={sessionMode}
+      unidades={isDeviceMode ? undefined : unidades}
+      onSelectUnidade={isDeviceMode ? undefined : handleSelectUnidade}
+      isReadOnlyDevice={isDeviceMode}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
+    />
+  );
+}
+
+/**
+ * Legacy `/noc` smart canonical redirector.
+ */
+export function NocRoute() {
+  return (
+    <LegacyUnitSurfaceRedirect
+      surface="noc"
+      unauthenticatedRedirect="/login"
     />
   );
 }

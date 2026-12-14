@@ -1292,6 +1292,10 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
       ultimo_heartbeat_em: null,
       revogado_em: null,
       criado_em: NOW_ISO,
+      organizacao_slug: 'clinica-teste',
+      organizacao_nome: 'Clínica Teste',
+      unidade_slug: 'matriz',
+      unidade_nome: 'Matriz',
     });
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -1445,5 +1449,111 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
     await waitFor(() => {
       expect(mock.previewSenhaMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_1_ID, 'AP-012');
     });
+  });
+
+  it('falls back to 4-digit PIN entry in individual mode when /entrar returns 403 FORBIDDEN', async () => {
+    const mock = new MockStationTransport();
+    const base = makeBaseSnapshot();
+    const snap: StationStreamSnapshot = {
+      ...base,
+      mesas: [
+        makeMesa({ id: MESA_1_ID, nome: 'Guichê 01', status: 'fechada' }),
+        base.mesas[1]!,
+        base.mesas[2]!,
+      ],
+    };
+
+    mock.entrarMesaMock.mockRejectedValueOnce(
+      new ApiTransportError({
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Usuário não possui vínculo de Conta Individual ativo nesta Unidade',
+      }),
+    );
+    mock.entrarPinMesaMock.mockResolvedValueOnce({
+      mesa: {
+        ...snap.mesas[0]!,
+        status: 'aberta',
+        atendente_atual_id: ATENDENTE_1_ID,
+        atendente_atual_nome: 'Ana Paula Silva',
+      },
+      atendente: makeAtendente(),
+    });
+
+    render(
+      <MesaView
+        transport={mock.asQueueTransport()}
+        unidadeId={UNIDADE_ID}
+        entryMode="individual"
+      />,
+    );
+
+    act(() => {
+      mock.pushSnapshot(snap);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Guichê 01/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Digite seu PIN de 4 dígitos/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Conta Individual/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: '2' });
+    fireEvent.keyDown(window, { key: '5' });
+    fireEvent.keyDown(window, { key: '8' });
+    fireEvent.keyDown(window, { key: '0' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(mock.entrarPinMesaMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_1_ID, {
+        pin: '2580',
+        confirmar_assumir: false,
+      });
+    });
+  });
+
+  it('auto-targets initialTargetMesaId and falls back to that desk PIN keypad on 403', async () => {
+    const mock = new MockStationTransport();
+    const base = makeBaseSnapshot();
+    const snap: StationStreamSnapshot = {
+      ...base,
+      mesas: [
+        makeMesa({ id: MESA_1_ID, nome: 'Guichê 01', status: 'fechada' }),
+        base.mesas[1]!,
+        base.mesas[2]!,
+      ],
+    };
+
+    mock.entrarMesaMock.mockRejectedValueOnce(
+      new ApiTransportError({
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Usuário não possui vínculo de Conta Individual ativo nesta Unidade',
+      }),
+    );
+
+    render(
+      <MesaView
+        transport={mock.asQueueTransport()}
+        unidadeId={UNIDADE_ID}
+        entryMode="individual"
+        initialTargetMesaId={MESA_ETAPA2_ID}
+      />,
+    );
+
+    act(() => {
+      mock.pushSnapshot(snap);
+    });
+
+    await waitFor(() => {
+      expect(mock.entrarMesaMock).toHaveBeenCalledWith(UNIDADE_ID, MESA_ETAPA2_ID, {
+        confirmar_assumir: false,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Consultório 01' })).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Digite seu PIN de 4 dígitos/i)).toBeInTheDocument();
   });
 });

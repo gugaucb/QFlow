@@ -4,6 +4,7 @@ import {
   calcularTmaSegundos,
   resolverSlaMinutosVigente,
   type CorSwatchKey,
+  type ExpedienteStatus,
   type Passagem,
 } from '@qflow/domain';
 import type {
@@ -18,6 +19,8 @@ import type {
   NocStreamSnapshot,
   PassagemDto,
   SerieHorariaDto,
+  StreamOrganizacaoMeta,
+  StreamUnidadeMeta,
 } from '@qflow/contracts';
 
 export const NOC_CHAMANDO_WINDOW_MS = 5_000;
@@ -33,12 +36,15 @@ export type NocMesaVisualState =
   | 'fechada';
 
 export interface NocViewState {
+  organizacao: StreamOrganizacaoMeta | null;
+  unidade: StreamUnidadeMeta | null;
   mesas: MesaDto[];
   filas: FilaDto[];
   etapas: EtapaDto[];
   destinos: DestinoDto[];
   passagensById: Record<string, PassagemDto>;
   hasFullExpedientePassagens: boolean;
+  expedienteStatus: ExpedienteStatus;
   rawKpisExpediente: KpiExpedienteDto;
   rawSeriesHorarias: SerieHorariaDto[];
   dispositivosStatus: DispositivoStatusDto[];
@@ -166,12 +172,15 @@ const EMPTY_KPIS: KpiExpedienteDto = {
 
 export function createInitialNocState(): NocViewState {
   return {
+    organizacao: null,
+    unidade: null,
     mesas: [],
     filas: [],
     etapas: [],
     destinos: [],
     passagensById: {},
     hasFullExpedientePassagens: false,
+    expedienteStatus: 'aberto',
     rawKpisExpediente: EMPTY_KPIS,
     rawSeriesHorarias: [],
     dispositivosStatus: [],
@@ -246,12 +255,15 @@ export function applyNocSnapshot(
   }
 
   return {
+    organizacao: snapshot.organizacao ?? null,
+    unidade: snapshot.unidade ?? null,
     mesas: [...snapshot.mesas],
     filas: [...snapshot.filas],
     etapas: [...snapshot.etapas],
     destinos: [...snapshot.destinos],
     passagensById,
     hasFullExpedientePassagens: Array.isArray(snapshot.passagens_expediente),
+    expedienteStatus: snapshot.expediente_status ?? 'aberto',
     rawKpisExpediente: snapshot.kpis_expediente,
     rawSeriesHorarias: [...snapshot.series_horarias],
     dispositivosStatus: [...snapshot.dispositivos_status],
@@ -377,6 +389,12 @@ export function applyNocEvent(
         alertasAtivos: filteredAlerts,
       };
     }
+
+    case 'expediente_status_changed':
+      return {
+        ...base,
+        expedienteStatus: event.data.status,
+      };
 
     case 'device_revoked':
       return base;

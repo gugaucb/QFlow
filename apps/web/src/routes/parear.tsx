@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { MonitorSmartphone, RefreshCw } from 'lucide-react';
-import type { DispositivoTipo } from '@qflow/domain';
+import type { DispositivoPareadoDto } from '@qflow/contracts';
 import {
   AuthPageLayout,
   ConnectionBanner,
@@ -14,11 +14,18 @@ import {
   consultarStatusPareamento,
   iniciarPareamento,
 } from '../transports/auth-api.js';
+import { buildDeviceCanonicalPath } from './canonical-paths.js';
 
 const PAIRING_POLL_INTERVAL_MS = 3_000;
 
-export function resolvePairedDeviceRoute(tipo: DispositivoTipo): string {
-  switch (tipo) {
+export function resolvePairedDeviceRoute(
+  dispositivo: DispositivoPareadoDto,
+): string {
+  const canonicalPath = buildDeviceCanonicalPath(dispositivo);
+  if (canonicalPath) {
+    return canonicalPath;
+  }
+  switch (dispositivo.tipo) {
     case 'totem':
       return '/totem';
     case 'tv':
@@ -148,7 +155,7 @@ export function ParearRoute() {
         if (res.status === 'pareado' && res.dispositivo) {
           resetConnection();
           setPairedDevice(res.dispositivo);
-          navigate(resolvePairedDeviceRoute(res.dispositivo.tipo), {
+          navigate(resolvePairedDeviceRoute(res.dispositivo), {
             replace: true,
           });
         }

@@ -3,14 +3,17 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminRoute } from './routes/admin.js';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
-import { MesaRoute } from './routes/mesa.js';
-import { NocRoute } from './routes/noc.js';
+import { CanonicalMesaRoute, MesaRoute } from './routes/mesa.js';
+import { CanonicalNocRoute, NocRoute } from './routes/noc.js';
+import { OrgScopeLayout } from './routes/OrgScopeLayout.js';
 import { OrgRoute } from './routes/org.js';
 import { ParearRoute } from './routes/parear.js';
 import { PlatformRoute } from './routes/platform.js';
 import { STokenRoute } from './routes/s-token.js';
-import { TotemRoute } from './routes/totem.js';
-import { TvRoute } from './routes/tv.js';
+import { UnitUnavailableScreen } from './routes/ScopeFallbackScreens.js';
+import { CanonicalTotemRoute, TotemRoute } from './routes/totem.js';
+import { CanonicalTvRoute, TvRoute } from './routes/tv.js';
+import { UnitScopeLayout } from './routes/UnitScopeLayout.js';
 import { USlugRoute } from './routes/u-slug.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
@@ -22,6 +25,17 @@ export function AppRoutes() {
       <Route path="/parear" element={<ParearRoute />} />
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/convites/:token" element={<ConvitesRoute />} />
+
+      <Route path="/o/:orgSlug" element={<OrgScopeLayout />}>
+        <Route path="u/:unitSlug" element={<UnitScopeLayout />}>
+          <Route path="tv" element={<CanonicalTvRoute />} />
+          <Route path="totem" element={<CanonicalTotemRoute />} />
+          <Route path="mesa" element={<CanonicalMesaRoute />} />
+          <Route path="noc" element={<CanonicalNocRoute />} />
+          <Route path="admin" element={<UnitUnavailableScreen />} />
+          <Route path="*" element={<UnitUnavailableScreen />} />
+        </Route>
+      </Route>
 
       <Route path="/totem" element={<TotemRoute />} />
       <Route path="/s/:token" element={<STokenRoute />} />

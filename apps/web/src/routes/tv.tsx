@@ -1,138 +1,42 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { SurfaceFrame } from '../components/ui/index.js';
 import { TvView } from '../features/tv/index.js';
-import { useAuthStore } from '../stores/auth-store.js';
-import { useConnectionStore } from '../stores/connection-store.js';
-import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
-import {
-  buscarMe,
-  refreshSessaoHumana,
-  renovarSessaoDispositivo,
-} from '../transports/auth-api.js';
+import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
+import { useUnitScope } from './UnitScopeLayout.js';
+import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
 
 /**
- * Isolated public TV de Salão route (`/tv`).
- * Connects strictly to `/stream/tv` and never exposes links or access to `/noc`.
+ * Canonical isolated TV de Salão route (`/o/:orgSlug/u/:unitSlug/tv`).
+ * Assumes `UnitScopeLayout` has already resolved `actorMode` (`device` or `human`)
+ * fail-closed for the exact target Organization & Unit.
  */
-export function TvRoute() {
-  const navigate = useNavigate();
-  const dispositivo = useAuthStore((s) => s.dispositivo);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const selectedUnidadeId = useAuthStore((s) => s.selectedUnidadeId);
-  const unidades = useAuthStore((s) => s.unidades);
-  const setPairedDevice = useAuthStore((s) => s.setPairedDevice);
-  const clearPairedDevice = useAuthStore((s) => s.clearPairedDevice);
-  const setHumanSession = useAuthStore((s) => s.setHumanSession);
+export function CanonicalTvRoute() {
+  const scope = useUnitScope();
+  const { transport, isDeviceMode, authError, handleDeviceRevoked } =
+    useScopedRealtimeTransport(scope);
 
-  const connectionStatus = useConnectionStore((s) => s.status);
-  const setConnectionStatus = useConnectionStore((s) => s.setStatus);
-  const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
-  const markRevoked = useConnectionStore((s) => s.markRevoked);
-
-  const [resolvingSession, setResolvingSession] = useState(false);
-
-  const unidadeId =
-    dispositivo?.unidade_id ?? selectedUnidadeId ?? unidades[0]?.id ?? null;
-
-  useEffect(() => {
-    if (connectionStatus === 'revoked') {
-      clearPairedDevice();
-      navigate('/parear?revoked=1', { replace: true });
-    }
-  }, [connectionStatus, clearPairedDevice, navigate]);
-
-  useEffect(() => {
-    if (unidadeId) {
-      return;
-    }
-
-    let cancelled = false;
-    setResolvingSession(true);
-
-    void (async () => {
-      try {
-        const deviceRes = await renovarSessaoDispositivo({
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setPairedDevice(deviceRes.dispositivo);
-          setResolvingSession(false);
-        }
-        return;
-      } catch {
-        // Fallback to human admin session
-      }
-
-      try {
-        const refreshed = await refreshSessaoHumana({
-          onClockSync: syncFromServerNow,
-        });
-        const me = await buscarMe(refreshed.access_token, {
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setHumanSession({
-            accessToken: refreshed.access_token,
-            usuario: me.usuario,
-            unidades: me.unidades,
-          });
-          setResolvingSession(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setResolvingSession(false);
-          navigate('/parear', { replace: true });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    unidadeId,
-    navigate,
-    setPairedDevice,
-    setHumanSession,
-    syncFromServerNow,
-  ]);
-
-  const transport = useMemo(
-    () =>
-      new ApiRealtimeTransport({
-        getAccessToken: () => useAuthStore.getState().accessToken,
-        onStatusChange: (status) => setConnectionStatus(status),
-        onClockSync: (_offset, serverNow) => syncFromServerNow(serverNow),
-        onDeviceRevoked: (dispositivoId) => markRevoked(dispositivoId),
-      }),
-    [setConnectionStatus, syncFromServerNow, markRevoked],
-  );
-
-  useEffect(() => {
-    if (dispositivo && !accessToken) {
-      transport.startDeviceHeartbeat();
-    }
-    return () => {
-      transport.dispose();
-    };
-  }, [transport, dispositivo, accessToken]);
-
-  const handleDeviceRevoked = useCallback(() => {
-    clearPairedDevice();
-    navigate('/parear?revoked=1', { replace: true });
-  }, [clearPairedDevice, navigate]);
-
-  if (!unidadeId || resolvingSession) {
+  if (authError) {
     return (
       <SurfaceFrame
         surface="tv"
         root
-        className="flex items-center justify-center p-6"
+        className="flex flex-col items-center justify-center gap-4 p-6 text-center"
       >
         <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
-          TV de salão
+          TV de Salão
         </h1>
+        <p
+          role="alert"
+          className="max-w-md text-[length:var(--qf-text-body-base)] text-[var(--qf-status-error-ink)]"
+        >
+          {authError}
+        </p>
+        <Link
+          to={isDeviceMode ? '/parear' : '/login'}
+          className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--qf-primary)] px-5 py-2 font-semibold text-[var(--qf-on-primary)]"
+        >
+          {isDeviceMode ? 'Parear TV' : 'Ir para o login'}
+        </Link>
       </SurfaceFrame>
     );
   }
@@ -140,10 +44,24 @@ export function TvRoute() {
   return (
     <TvView
       transport={transport}
-      unidadeId={unidadeId}
-      dispositivoId={dispositivo?.id}
+      unidadeId={scope.unidade.id}
+      dispositivoId={isDeviceMode ? scope.dispositivo?.id : undefined}
+      organizacaoNome={scope.organizacao.nome}
+      unidadeNome={scope.unidade.nome}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
+    />
+  );
+}
+
+/**
+ * Legacy `/tv` smart canonical redirector.
+ */
+export function TvRoute() {
+  return (
+    <LegacyUnitSurfaceRedirect
+      surface="tv"
+      unauthenticatedRedirect="/parear"
     />
   );
 }

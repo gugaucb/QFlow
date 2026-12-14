@@ -5,8 +5,11 @@ import {
   ConnectionBanner,
   QFlowLogo,
   SegmentedControl,
+  SurfaceContextLockup,
   SurfaceFrame,
+  SurfaceSessionModeIndicator,
   type SegmentedOption,
+  type SurfaceSessionMode,
 } from '../../components/ui/index.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { NocCharts } from './charts.js';
@@ -32,6 +35,9 @@ export type NocCompactSection = 'fluxo' | 'graficos';
 export interface NocViewProps {
   transport: QueueTransport;
   unidadeId: string;
+  organizacaoNome?: string | undefined;
+  unidadeNome?: string | undefined;
+  sessionMode?: SurfaceSessionMode | undefined;
   unidades?: readonly UnidadeDto[];
   onSelectUnidade?: (unidadeId: string) => void;
   isReadOnlyDevice?: boolean;
@@ -70,6 +76,9 @@ function formatClockHhMm(nowMs: number, timeZone?: string): string {
 export function NocView({
   transport,
   unidadeId,
+  organizacaoNome,
+  unidadeNome,
+  sessionMode,
   unidades,
   onSelectUnidade,
   isReadOnlyDevice = false,
@@ -201,6 +210,9 @@ export function NocView({
   const showUnitSelector =
     !isReadOnlyDevice && Boolean(unidades && unidades.length > 1);
   const clockLabel = formatClockHhMm(nowMs, currentUnidade?.timezone);
+  const displayOrgNome = nocState.organizacao?.nome ?? organizacaoNome ?? null;
+  const displayUnitNome =
+    nocState.unidade?.nome ?? unidadeNome ?? currentUnidade?.nome ?? null;
 
   return (
     <SurfaceFrame surface="noc" root={isRoot} className="flex flex-col @container">
@@ -215,6 +227,16 @@ export function NocView({
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]">
               NOC gerencial
             </h1>
+            <SurfaceContextLockup
+              testId="noc-context-lockup"
+              organizacaoNome={displayOrgNome}
+              unidadeNome={displayUnitNome}
+              variant="pill"
+            />
+            <SurfaceSessionModeIndicator
+              testId="noc-session-mode"
+              sessionMode={sessionMode}
+            />
             {showUnitSelector && unidades ? (
               <select
                 aria-label="Selecionar unidade"

@@ -1,133 +1,66 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { SurfaceFrame } from '../components/ui/index.js';
-import { MesaView, type MesaEntryMode } from '../features/mesa/index.js';
-import { useAuthStore } from '../stores/auth-store.js';
-import { useConnectionStore } from '../stores/connection-store.js';
-import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  buscarMe,
-  refreshSessaoHumana,
-  renovarSessaoDispositivo,
-} from '../transports/auth-api.js';
+  SurfaceFrame,
+  type SurfaceSessionMode,
+} from '../components/ui/index.js';
+import { MesaView, type MesaEntryMode } from '../features/mesa/index.js';
+import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
+import { useUnitScope } from './UnitScopeLayout.js';
+import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
 
-export function MesaRoute() {
-  const navigate = useNavigate();
-  const dispositivo = useAuthStore((s) => s.dispositivo);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const selectedUnidadeId = useAuthStore((s) => s.selectedUnidadeId);
-  const unidades = useAuthStore((s) => s.unidades);
-  const setPairedDevice = useAuthStore((s) => s.setPairedDevice);
-  const clearPairedDevice = useAuthStore((s) => s.clearPairedDevice);
-  const setHumanSession = useAuthStore((s) => s.setHumanSession);
+/**
+ * Canonical Painel da Mesa route (`/o/:orgSlug/u/:unitSlug/mesa`), preserving `?mesa=<id>`.
+ * Assumes `UnitScopeLayout` has already resolved `actorMode` (`device` or `human`)
+ * fail-closed for the exact target Organization & Unit.
+ */
+export function CanonicalMesaRoute() {
+  const scope = useUnitScope();
+  const [searchParams] = useSearchParams();
+  const { transport, isDeviceMode, authError, handleDeviceRevoked } =
+    useScopedRealtimeTransport(scope);
 
-  const connectionStatus = useConnectionStore((s) => s.status);
-  const setConnectionStatus = useConnectionStore((s) => s.setStatus);
-  const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
-  const markRevoked = useConnectionStore((s) => s.markRevoked);
-
-  const [resolvingSession, setResolvingSession] = useState(false);
-
-  const humanUnidadeId = selectedUnidadeId ?? unidades[0]?.id ?? null;
-  const entryMode: MesaEntryMode =
-    dispositivo && !accessToken ? 'station' : 'individual';
-  const unidadeId =
-    entryMode === 'station'
-      ? (dispositivo?.unidade_id ?? humanUnidadeId)
-      : (humanUnidadeId ?? dispositivo?.unidade_id ?? null);
-
-  useEffect(() => {
-    if (connectionStatus === 'revoked') {
-      clearPairedDevice();
-      navigate('/parear?revoked=1', { replace: true });
-    }
-  }, [connectionStatus, clearPairedDevice, navigate]);
-
-  useEffect(() => {
-    if (unidadeId) {
-      return;
-    }
-
-    let cancelled = false;
-    setResolvingSession(true);
-
-    void (async () => {
-      try {
-        const refreshed = await refreshSessaoHumana({
-          onClockSync: syncFromServerNow,
-        });
-        const me = await buscarMe(refreshed.access_token, {
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setHumanSession({
-            accessToken: refreshed.access_token,
-            usuario: me.usuario,
-            unidades: me.unidades,
-          });
-          setResolvingSession(false);
-        }
-        return;
-      } catch {
-        // Fallback to paired station device session
+  const requestedMesaId = searchParams.get('mesa');
+  const entryMode: MesaEntryMode = isDeviceMode ? 'station' : 'individual';
+  const sessionMode: SurfaceSessionMode = isDeviceMode
+    ? {
+        kind: 'device',
+        apelido: scope.dispositivo?.apelido ?? 'Estação pareada',
       }
+    : {
+        kind: 'human',
+        nome: scope.usuario?.nome ?? null,
+      };
 
-      try {
-        const deviceRes = await renovarSessaoDispositivo({
-          onClockSync: syncFromServerNow,
-        });
-        if (!cancelled) {
-          setPairedDevice(deviceRes.dispositivo);
-          setResolvingSession(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setResolvingSession(false);
-          navigate('/login', { replace: true });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [unidadeId, navigate, setHumanSession, setPairedDevice, syncFromServerNow]);
-
-  const transport = useMemo(
-    () =>
-      new ApiRealtimeTransport({
-        getAccessToken: () => useAuthStore.getState().accessToken,
-        onStatusChange: (status) => setConnectionStatus(status),
-        onClockSync: (_offset, serverNow) => syncFromServerNow(serverNow),
-        onDeviceRevoked: (dispositivoId) => markRevoked(dispositivoId),
-      }),
-    [setConnectionStatus, syncFromServerNow, markRevoked],
-  );
-
-  useEffect(() => {
-    if (dispositivo && !accessToken) {
-      transport.startDeviceHeartbeat();
-    }
-    return () => {
-      transport.dispose();
-    };
-  }, [transport, dispositivo, accessToken]);
-
-  const handleDeviceRevoked = useCallback(() => {
-    clearPairedDevice();
-    navigate('/parear?revoked=1', { replace: true });
-  }, [clearPairedDevice, navigate]);
-
-  if (!unidadeId || resolvingSession) {
+  if (authError) {
     return (
       <SurfaceFrame
         surface="mesa"
         root
-        className="flex items-center justify-center p-6"
+        className="flex flex-col items-center justify-center gap-4 p-6 text-center"
       >
-        <h1 className="text-[length:var(--qf-text-page-title)] font-bold">
+        <h1 className="text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)]">
           Painel da mesa
         </h1>
+        <p
+          role="alert"
+          className="max-w-md text-[length:var(--qf-text-body-base)] text-[var(--qf-error)]"
+        >
+          {authError}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/login"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--qf-primary)] px-5 py-2 font-semibold text-[var(--qf-on-primary)]"
+          >
+            Entrar com conta
+          </Link>
+          <Link
+            to="/parear"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-5 py-2 font-semibold text-[var(--qf-ink)]"
+          >
+            Parear estação
+          </Link>
+        </div>
       </SurfaceFrame>
     );
   }
@@ -135,11 +68,28 @@ export function MesaRoute() {
   return (
     <MesaView
       transport={transport}
-      unidadeId={unidadeId}
+      unidadeId={scope.unidade.id}
       entryMode={entryMode}
-      mesaPadraoId={entryMode === 'station' ? dispositivo?.mesa_padrao_id ?? null : null}
+      organizacaoNome={scope.organizacao.nome}
+      unidadeNome={scope.unidade.nome}
+      sessionMode={sessionMode}
+      mesaPadraoId={isDeviceMode ? (scope.dispositivo?.mesa_padrao_id ?? null) : null}
+      initialTargetMesaId={requestedMesaId}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
+    />
+  );
+}
+
+/**
+ * Legacy `/mesa` smart canonical redirector (preserves `?mesa=<id>`).
+ */
+export function MesaRoute() {
+  return (
+    <LegacyUnitSurfaceRedirect
+      surface="mesa"
+      unauthenticatedRedirect="/login"
+      preserveSearchParams={['mesa']}
     />
   );
 }

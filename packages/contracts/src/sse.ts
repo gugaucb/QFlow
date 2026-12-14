@@ -4,6 +4,7 @@ import {
   dicionarioRotulosSchema,
   eventoSenhaTipoSchema,
   expedienteStatusSchema,
+  horariosFuncionamentoPorDiaSchema,
   isoDateTimeSchema,
   passagemEstadoSchema,
   uuidSchema,
@@ -24,6 +25,27 @@ import {
 
 export const SSE_STREAM_NAMES = ['totem', 'tv', 'station', 'noc', 'ticket'] as const;
 export type SseStreamName = (typeof SSE_STREAM_NAMES)[number];
+
+export const streamOrganizacaoMetaSchema = z.object({
+  nome: z.string().min(1),
+  slug: z.string().min(1),
+});
+export type StreamOrganizacaoMeta = z.infer<typeof streamOrganizacaoMetaSchema>;
+
+export const streamUnidadeMetaSchema = z.object({
+  nome: z.string().min(1),
+  slug: z.string().min(1),
+});
+export type StreamUnidadeMeta = z.infer<typeof streamUnidadeMetaSchema>;
+
+export const tvEscopoAtivoSchema = z
+  .object({
+    filtrado: z.boolean(),
+    quantidade_filtros: z.number().int().nonnegative(),
+    rotulos: z.array(z.string().min(1)),
+  })
+  .strict();
+export type TvEscopoAtivo = z.infer<typeof tvEscopoAtivoSchema>;
 
 /** PostgreSQL LISTEN/NOTIFY payload (< 1 KB) on channel `qflow_events`. */
 export const qflowNotifyPayloadSchema = z.object({
@@ -55,12 +77,16 @@ function createStreamEventSchema<TType extends string, TData extends z.ZodTypeAn
 // 1. /stream/totem (zero ticket/call traffic)
 // ============================================================================
 export const totemStreamSnapshotSchema = z.object({
+  organizacao: streamOrganizacaoMetaSchema.optional(),
   unidade: z.object({
     id: uuidSchema,
     nome: z.string(),
     slug: z.string(),
     recepcao_aberta: z.boolean(),
     horario_funcionamento: z.string().max(240).optional(),
+    timezone: z.string().min(1).optional(),
+    horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
+    abertura_emergencial: z.boolean().optional(),
     fonte_extra_grande_padrao: z.boolean(),
     impressao_termica: z.boolean(),
     dicionario_rotulos: dicionarioRotulosSchema,
@@ -79,6 +105,9 @@ export const totemStreamEventSchema = z.discriminatedUnion('type', [
     z.object({
       recepcao_aberta: z.boolean(),
       horario_funcionamento: z.string().max(240).optional(),
+      timezone: z.string().min(1).optional(),
+      horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
+      abertura_emergencial: z.boolean().optional(),
       fonte_extra_grande_padrao: z.boolean(),
       impressao_termica: z.boolean(),
       dicionario_rotulos: dicionarioRotulosSchema,
@@ -86,7 +115,11 @@ export const totemStreamEventSchema = z.discriminatedUnion('type', [
   ),
   createStreamEventSchema(
     'expediente_status_changed',
-    z.object({ status: expedienteStatusSchema, recepcao_aberta: z.boolean() }),
+    z.object({
+      status: expedienteStatusSchema,
+      recepcao_aberta: z.boolean(),
+      abertura_emergencial: z.boolean().optional(),
+    }),
   ),
   createStreamEventSchema('device_revoked', z.object({ dispositivo_id: uuidSchema })),
 ]);
@@ -111,6 +144,9 @@ export const tvChamadaItemSchema = z
 export type TvChamadaItem = z.infer<typeof tvChamadaItemSchema>;
 
 export const tvStreamSnapshotSchema = z.object({
+  organizacao: streamOrganizacaoMetaSchema.optional(),
+  unidade: streamUnidadeMetaSchema.optional(),
+  escopo_ativo: tvEscopoAtivoSchema.optional(),
   ultimas_chamadas: z.array(tvChamadaItemSchema),
   midia_tv: z.boolean(),
   video_propaganda_url: z.string().url().nullable(),
@@ -140,6 +176,7 @@ export const tvStreamEventSchema = z.discriminatedUnion('type', [
       voz_sintetizada: z.boolean(),
       modo_privacidade_lgpd: z.boolean(),
       recepcao_aberta: z.boolean(),
+      escopo_ativo: tvEscopoAtivoSchema.optional(),
     }),
   ),
   createStreamEventSchema('device_revoked', z.object({ dispositivo_id: uuidSchema })),
@@ -150,6 +187,8 @@ export type TvStreamEvent = z.infer<typeof tvStreamEventSchema>;
 // 3. /stream/station
 // ============================================================================
 export const stationStreamSnapshotSchema = z.object({
+  organizacao: streamOrganizacaoMetaSchema.optional(),
+  unidade: streamUnidadeMetaSchema.optional(),
   mesas: z.array(mesaSchema),
   filas: z.array(filaSchema),
   etapas: z.array(etapaSchema),
@@ -195,12 +234,15 @@ export type StationStreamEvent = z.infer<typeof stationStreamEventSchema>;
 // 4. /stream/noc
 // ============================================================================
 export const nocStreamSnapshotSchema = z.object({
+  organizacao: streamOrganizacaoMetaSchema.optional(),
+  unidade: streamUnidadeMetaSchema.optional(),
   mesas: z.array(mesaSchema),
   filas: z.array(filaSchema),
   etapas: z.array(etapaSchema),
   destinos: z.array(destinoSchema),
   passagens_ativas: z.array(passagemSchema),
   passagens_expediente: z.array(passagemSchema).optional(),
+  expediente_status: expedienteStatusSchema.optional(),
   kpis_expediente: kpiExpedienteSchema,
   series_horarias: z.array(serieHorariaSchema),
   dispositivos_status: z.array(dispositivoStatusSchema),
@@ -229,6 +271,10 @@ export const nocStreamEventSchema = z.discriminatedUnion('type', [
       mesa_id: uuidSchema,
       pin_bloqueada_ate: isoDateTimeSchema.nullable(),
     }),
+  ),
+  createStreamEventSchema(
+    'expediente_status_changed',
+    z.object({ status: expedienteStatusSchema, recepcao_aberta: z.boolean() }),
   ),
   createStreamEventSchema('device_revoked', z.object({ dispositivo_id: uuidSchema })),
 ]);

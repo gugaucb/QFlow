@@ -40,9 +40,11 @@ import {
   DomainError,
   PIN_BLOQUEIO_MS,
   PIN_MAX_TENTATIVAS,
+  avaliarHorarioFuncionamento,
   calcularPosicaoSenha,
   calcularTaxaConclusao,
   calcularTmaSegundos,
+  formatProximoRetorno,
   chamarNovamente,
   chamarProximo,
   chamarSenhaEspecifica,
@@ -587,12 +589,19 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
     if (stream === 'totem') {
       const snap: TotemStreamSnapshot = {
+        organizacao: {
+          nome: 'Demonstração QFlow',
+          slug: 'demo-qflow',
+        },
         unidade: {
           id: this.state.unidade.id,
           nome: this.state.unidade.nome,
           slug: this.state.unidade.slug,
           recepcao_aberta: d.recepcao_aberta,
           horario_funcionamento: this.state.unidade.horario_funcionamento,
+          timezone: this.state.unidade.timezone,
+          horarios_funcionamento: this.state.unidade.horarios_funcionamento ?? null,
+          abertura_emergencial: this.state.unidade.abertura_emergencial ?? false,
           fonte_extra_grande_padrao: this.state.unidade.fonte_extra_grande_padrao,
           impressao_termica: this.state.unidade.impressao_termica,
           dicionario_rotulos: this.state.unidade.dicionario_rotulos,
@@ -607,14 +616,33 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
     if (stream === 'tv') {
       const chamadas: TvChamadaItem[] = d.passagens
-        .filter((p) => p.estado === 'em_atendimento' && p.ultima_chamada_em !== null)
+        .filter(
+          (p) =>
+            (p.estado === 'em_atendimento' || p.estado === 'concluida') &&
+            p.mesa_id !== null &&
+            p.chamada_em !== null &&
+            p.ultima_chamada_em !== null,
+        )
         .sort((a, b) =>
           (b.ultima_chamada_em ?? '').localeCompare(a.ultima_chamada_em ?? ''),
         )
-        .slice(0, 5)
+        .slice(0, 6)
         .map((p) => this.buildTvChamadaItem(p, serverNow));
 
       const snap: TvStreamSnapshot = {
+        organizacao: {
+          nome: 'Demonstração QFlow',
+          slug: 'demo-qflow',
+        },
+        unidade: {
+          nome: this.state.unidade.nome,
+          slug: this.state.unidade.slug,
+        },
+        escopo_ativo: {
+          filtrado: false,
+          quantidade_filtros: 0,
+          rotulos: [],
+        },
         ultimas_chamadas: chamadas,
         midia_tv: this.state.unidade.midia_tv,
         video_propaganda_url: this.state.unidade.video_propaganda_url,
@@ -629,6 +657,14 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
     if (stream === 'station') {
       const snap: StationStreamSnapshot = {
+        organizacao: {
+          nome: 'Demonstração QFlow',
+          slug: 'demo-qflow',
+        },
+        unidade: {
+          nome: this.state.unidade.nome,
+          slug: this.state.unidade.slug,
+        },
         mesas: d.mesas.map((m) => this.mapMesaDto(m)),
         filas: this.mapFilasDto(),
         etapas: this.mapEtapasDto(),
@@ -675,6 +711,14 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         }
       }
       const snap: NocStreamSnapshot = {
+        organizacao: {
+          nome: 'Demonstração QFlow',
+          slug: 'demo-qflow',
+        },
+        unidade: {
+          nome: this.state.unidade.nome,
+          slug: this.state.unidade.slug,
+        },
         mesas: d.mesas.map((m) => this.mapMesaDto(m)),
         filas: this.mapFilasDto(),
         etapas: this.mapEtapasDto(),
@@ -734,6 +778,9 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
             data: {
               recepcao_aberta: d.recepcao_aberta,
               horario_funcionamento: this.state.unidade.horario_funcionamento,
+              timezone: this.state.unidade.timezone,
+              horarios_funcionamento: this.state.unidade.horarios_funcionamento ?? null,
+              abertura_emergencial: this.state.unidade.abertura_emergencial ?? false,
               fonte_extra_grande_padrao: this.state.unidade.fonte_extra_grande_padrao,
               impressao_termica: this.state.unidade.impressao_termica,
               dicionario_rotulos: this.state.unidade.dicionario_rotulos,
@@ -748,6 +795,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
             data: {
               status: d.expediente.status,
               recepcao_aberta: d.recepcao_aberta,
+              abertura_emergencial: this.state.unidade.abertura_emergencial ?? false,
             },
           });
         }
@@ -980,7 +1028,28 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     input: EmitirSenhaInput,
     _options?: IdempotentMutationOptions,
   ): Promise<EmitirSenhaResponse> {
-    const nowIso = this.nowIso();
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    if (
+      this.state.unidade.horarios_funcionamento &&
+      !this.state.unidade.abertura_emergencial
+    ) {
+      const avaliacao = avaliarHorarioFuncionamento(
+        this.state.unidade.horarios_funcionamento,
+        this.state.unidade.timezone,
+        nowMs,
+      );
+      if (!avaliacao.dentroHorario) {
+        throw new DomainError(
+          'RECEPTION_CLOSED',
+          `Fora do horário de atendimento. ${formatProximoRetorno(avaliacao.proximoPeriodo)}`,
+          {
+            motivo: 'fora_horario_funcionamento',
+            proximo_periodo: avaliacao.proximoPeriodo,
+          },
+        );
+      }
+    }
     const senhaId = this.nextUuid();
     const passagemId = this.nextUuid();
     const res = emitirSenha(this.state.domainState, {
@@ -1403,10 +1472,15 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   async toggleRecepcao(
     _unidadeId: string,
     recepcaoAberta: boolean,
+    options?: { aberturaEmergencial?: boolean },
   ): Promise<{ unidade: UnidadeDto }> {
+    const nextEmergencial = recepcaoAberta
+      ? (options?.aberturaEmergencial ?? false)
+      : false;
     const nextUnidade: UnidadeDto = {
       ...this.state.unidade,
       recepcao_aberta: recepcaoAberta,
+      abertura_emergencial: nextEmergencial,
       atualizado_em: this.nowIso(),
     };
     this.commitState(
@@ -1437,6 +1511,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         unidade: {
           ...this.state.unidade,
           recepcao_aberta: res.state.recepcao_aberta,
+          abertura_emergencial: false,
           atualizado_em: this.nowIso(),
         },
         domainState: res.state,

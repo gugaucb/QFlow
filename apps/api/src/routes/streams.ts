@@ -1,16 +1,22 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import {
+  nocStreamSnapshotSchema,
+  stationStreamSnapshotSchema,
+  totemStreamSnapshotSchema,
   tvChamadaItemSchema,
+  tvStreamSnapshotSchema,
   uuidSchema,
   type DispositivoStatusDto,
   type NocStreamSnapshot,
   type QflowNotifyPayload,
   type StationStreamSnapshot,
+  type StreamOrganizacaoMeta,
   type TicketPublicProjection,
   type TicketStreamSnapshot,
   type TotemStreamSnapshot,
   type TvChamadaItem,
+  type TvEscopoAtivo,
   type TvStreamSnapshot,
 } from '@qflow/contracts';
 import {
@@ -114,18 +120,31 @@ function openSseConnection(params: {
     if (closed || reply.raw.destroyed || reply.raw.writableEnded) {
       return;
     }
-    reply.raw.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+    try {
+      reply.raw.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch {
+      close();
+    }
   };
 
   unregisterBusClose = context.eventBus.registerStreamClose(close);
   request.raw.on('close', close);
   request.raw.on('error', close);
+  reply.raw.on('close', close);
+  reply.raw.on('error', close);
+  request.socket?.on('close', close);
+  request.socket?.on('error', close);
 
   heartbeatTimer = setInterval(() => {
     if (closed || reply.raw.destroyed || reply.raw.writableEnded) {
+      close();
       return;
     }
-    reply.raw.write(': heartbeat\n\n');
+    try {
+      reply.raw.write(': heartbeat\n\n');
+    } catch {
+      close();
+    }
   }, SSE_HEARTBEAT_INTERVAL_MS);
   heartbeatTimer.unref();
 
@@ -150,10 +169,36 @@ async function fetchLastSeqForUnit(
   return Number(rows[0]?.max_seq ?? 0);
 }
 
+async function fetchStreamOrganizacaoMeta(
+  tx: postgres.Sql,
+  organizacaoId: string,
+): Promise<StreamOrganizacaoMeta> {
+  const rows = await tx<StreamOrganizacaoMeta[]>`
+    SELECT nome, slug
+    FROM organizacoes
+    WHERE id = ${organizacaoId}
+    LIMIT 1
+  `;
+  const orgMeta = rows[0];
+  if (!orgMeta) {
+    throw new ApiHttpError(404, 'NOT_FOUND', 'Organização não encontrada');
+  }
+  return orgMeta;
+}
+
 interface TvScopeFilter {
   readonly etapaIds: Set<string>;
   readonly destinoIds: Set<string>;
   readonly hasFilter: boolean;
+  readonly filterCount: number;
+  readonly labels: readonly string[];
+}
+
+interface TvScopeQueryRow {
+  etapa_id: string | null;
+  destino_id: string | null;
+  etapa_nome: string | null;
+  destino_nome: string | null;
 }
 
 async function loadTvScopeFilter(
@@ -161,26 +206,75 @@ async function loadTvScopeFilter(
   actor: AuthenticatedUnitActor,
 ): Promise<TvScopeFilter> {
   if (actor.kind !== 'device') {
-    return { etapaIds: new Set(), destinoIds: new Set(), hasFilter: false };
+    return {
+      etapaIds: new Set(),
+      destinoIds: new Set(),
+      hasFilter: false,
+      filterCount: 0,
+      labels: [],
+    };
   }
-  const rows = await tx<{ etapa_id: string | null; destino_id: string | null }[]>`
-    SELECT etapa_id, destino_id
-    FROM dispositivo_escopos
-    WHERE dispositivo_id = ${actor.device.dispositivoId}
+  const rows = await tx<TvScopeQueryRow[]>`
+    SELECT
+      de.etapa_id,
+      de.destino_id,
+      e.nome AS etapa_nome,
+      d.nome AS destino_nome
+    FROM dispositivo_escopos de
+    LEFT JOIN etapas e ON e.id = de.etapa_id
+    LEFT JOIN destinos d ON d.id = de.destino_id
+    WHERE de.dispositivo_id = ${actor.device.dispositivoId}
+    ORDER BY COALESCE(d.nome, e.nome, '') ASC
   `;
   const etapaIds = new Set<string>();
   const destinoIds = new Set<string>();
+  const labelsSet = new Set<string>();
   for (const r of rows) {
     if (r.destino_id) {
       destinoIds.add(r.destino_id);
+      const label = r.destino_nome?.trim();
+      if (label) {
+        labelsSet.add(label);
+      }
     } else if (r.etapa_id) {
       etapaIds.add(r.etapa_id);
+      const label = r.etapa_nome?.trim();
+      if (label) {
+        labelsSet.add(label);
+      }
     }
   }
   return {
     etapaIds,
     destinoIds,
     hasFilter: rows.length > 0,
+    filterCount: rows.length,
+    labels: Array.from(labelsSet),
+  };
+}
+
+function buildTvEscopoAtivo(
+  scope: TvScopeFilter,
+  modoPrivacidadeLgpd: boolean,
+): TvEscopoAtivo {
+  if (!scope.hasFilter) {
+    return {
+      filtrado: false,
+      quantidade_filtros: 0,
+      rotulos: [],
+    };
+  }
+  if (modoPrivacidadeLgpd) {
+    return {
+      filtrado: true,
+      quantidade_filtros: scope.filterCount,
+      rotulos: [],
+    };
+  }
+  return {
+    filtrado: true,
+    quantidade_filtros: scope.filterCount,
+    rotulos: [...scope.labels],
   };
 }
 
@@ -271,15 +365,25 @@ async function fetchDispositivosStatus(
     ORDER BY criado_em ASC
   `;
   const nowMs = Date.now();
-  return rows.map((d) => ({
-    dispositivo_id: d.id,
-    tipo: d.tipo,
-    apelido: d.apelido,
-    online: context.eventBus.isDeviceOnline(d.id, d.ultimo_heartbeat_em, nowMs),
-    ultimo_heartbeat_em: d.ultimo_heartbeat_em
-      ? toIsoString(d.ultimo_heartbeat_em)
-      : null,
-  }));
+  return rows.map((d) => {
+    const dbIso = d.ultimo_heartbeat_em ? toIsoString(d.ultimo_heartbeat_em) : null;
+    const liveIso = context.deviceHeartbeatTracker.getLastSeenIso(d.id);
+    let effectiveIso = dbIso;
+    if (liveIso) {
+      const liveMs = Date.parse(liveIso);
+      const dbMs = dbIso ? Date.parse(dbIso) : NaN;
+      if (Number.isNaN(dbMs) || (!Number.isNaN(liveMs) && liveMs > dbMs)) {
+        effectiveIso = liveIso;
+      }
+    }
+    return {
+      dispositivo_id: d.id,
+      tipo: d.tipo,
+      apelido: d.apelido,
+      online: context.eventBus.isDeviceOnline(d.id, d.ultimo_heartbeat_em, nowMs),
+      ultimo_heartbeat_em: effectiveIso,
+    };
+  });
 }
 
 const TV_TERMINATED_EVENT_TYPES = new Set([
@@ -351,6 +455,7 @@ export async function registerStreamsRoutes(
         actor.organizacaoId,
         async (tx) => {
           await assertUnitActorAccess(actor, unidadeId, tx);
+          const orgMeta = await fetchStreamOrganizacaoMeta(tx, actor.organizacaoId);
           const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
             tx,
             unidadeId,
@@ -358,13 +463,20 @@ export async function registerStreamsRoutes(
           const ctx = await loadUnitOperationalContext(tx, unidadeId, expediente);
           const lastSeq = await fetchLastSeqForUnit(tx, unidadeId);
 
-          return {
+          return totemStreamSnapshotSchema.parse({
+            organizacao: {
+              nome: orgMeta.nome,
+              slug: orgMeta.slug,
+            },
             unidade: {
               id: ctx.unidade.id,
               nome: ctx.unidade.nome,
               slug: ctx.unidade.slug,
               recepcao_aberta: ctx.unidade.recepcao_aberta,
               horario_funcionamento: ctx.unidade.horario_funcionamento,
+              timezone: ctx.unidade.timezone,
+              horarios_funcionamento: ctx.unidade.horarios_funcionamento ?? null,
+              abertura_emergencial: ctx.unidade.abertura_emergencial ?? false,
               fonte_extra_grande_padrao: ctx.unidade.fonte_extra_grande_padrao,
               impressao_termica: ctx.unidade.impressao_termica,
               dicionario_rotulos: ctx.unidade.dicionario_rotulos,
@@ -373,7 +485,7 @@ export async function registerStreamsRoutes(
             expediente_status: expediente?.status ?? 'aberto',
             last_seq: lastSeq,
             server_now: serverNow,
-          };
+          });
         },
       );
 
@@ -430,6 +542,9 @@ export async function registerStreamsRoutes(
                   data: {
                     recepcao_aberta: ctx.unidade.recepcao_aberta,
                     horario_funcionamento: ctx.unidade.horario_funcionamento,
+                    timezone: ctx.unidade.timezone,
+                    horarios_funcionamento: ctx.unidade.horarios_funcionamento ?? null,
+                    abertura_emergencial: ctx.unidade.abertura_emergencial ?? false,
                     fonte_extra_grande_padrao: ctx.unidade.fonte_extra_grande_padrao,
                     impressao_termica: ctx.unidade.impressao_termica,
                     dicionario_rotulos: ctx.unidade.dicionario_rotulos,
@@ -443,6 +558,7 @@ export async function registerStreamsRoutes(
                   data: {
                     status: expediente?.status ?? 'aberto',
                     recepcao_aberta: ctx.unidade.recepcao_aberta,
+                    abertura_emergencial: ctx.unidade.abertura_emergencial ?? false,
                   },
                 });
               }
@@ -471,6 +587,7 @@ export async function registerStreamsRoutes(
       actor.organizacaoId,
       async (tx) => {
         await assertUnitActorAccess(actor, unidadeId, tx);
+        const orgMeta = await fetchStreamOrganizacaoMeta(tx, actor.organizacaoId);
         const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
           tx,
           unidadeId,
@@ -481,38 +598,142 @@ export async function registerStreamsRoutes(
 
         let ultimasChamadas: TvChamadaItem[] = [];
         if (expediente) {
-          const callRows = await tx<TvCallQueryRow[]>`
-            SELECT
-              p.id AS passagem_id,
-              s.codigo,
-              f.nome AS fila_nome,
-              d.nome AS destino_nome,
-              m.nome AS mesa_nome,
-              e.rotulo_mesa,
-              f.cor_swatch,
-              p.chamada_em,
-              p.total_chamadas,
-              p.etapa_id,
-              p.destino_id
-            FROM passagens p
-            INNER JOIN senhas s ON s.id = p.senha_id
-            INNER JOIN filas f ON f.id = p.fila_id
-            INNER JOIN etapas e ON e.id = p.etapa_id
-            INNER JOIN destinos d ON d.id = p.destino_id
-            INNER JOIN mesas m ON m.id = p.mesa_id
-            WHERE p.expediente_id = ${expediente.id}
-              AND p.estado = 'em_atendimento'
-              AND p.ultima_chamada_em IS NOT NULL
-            ORDER BY p.ultima_chamada_em DESC
-            LIMIT 10
-          `;
+          const destinoIds = Array.from(scope.destinoIds);
+          const etapaIds = Array.from(scope.etapaIds);
+
+          let callRows: TvCallQueryRow[];
+          if (!scope.hasFilter) {
+            callRows = await tx<TvCallQueryRow[]>`
+              SELECT
+                p.id AS passagem_id,
+                s.codigo,
+                f.nome AS fila_nome,
+                d.nome AS destino_nome,
+                m.nome AS mesa_nome,
+                e.rotulo_mesa,
+                f.cor_swatch,
+                p.chamada_em,
+                p.total_chamadas,
+                p.etapa_id,
+                p.destino_id
+              FROM passagens p
+              INNER JOIN senhas s ON s.id = p.senha_id
+              INNER JOIN filas f ON f.id = p.fila_id
+              INNER JOIN etapas e ON e.id = p.etapa_id
+              INNER JOIN destinos d ON d.id = p.destino_id
+              INNER JOIN mesas m ON m.id = p.mesa_id
+              WHERE p.expediente_id = ${expediente.id}
+                AND p.estado IN ('em_atendimento', 'concluida')
+                AND p.chamada_em IS NOT NULL
+                AND p.ultima_chamada_em IS NOT NULL
+              ORDER BY p.ultima_chamada_em DESC
+              LIMIT 6
+            `;
+          } else if (destinoIds.length > 0 && etapaIds.length > 0) {
+            callRows = await tx<TvCallQueryRow[]>`
+              SELECT
+                p.id AS passagem_id,
+                s.codigo,
+                f.nome AS fila_nome,
+                d.nome AS destino_nome,
+                m.nome AS mesa_nome,
+                e.rotulo_mesa,
+                f.cor_swatch,
+                p.chamada_em,
+                p.total_chamadas,
+                p.etapa_id,
+                p.destino_id
+              FROM passagens p
+              INNER JOIN senhas s ON s.id = p.senha_id
+              INNER JOIN filas f ON f.id = p.fila_id
+              INNER JOIN etapas e ON e.id = p.etapa_id
+              INNER JOIN destinos d ON d.id = p.destino_id
+              INNER JOIN mesas m ON m.id = p.mesa_id
+              WHERE p.expediente_id = ${expediente.id}
+                AND p.estado IN ('em_atendimento', 'concluida')
+                AND p.chamada_em IS NOT NULL
+                AND p.ultima_chamada_em IS NOT NULL
+                AND (
+                  p.destino_id = ANY(${destinoIds}::uuid[])
+                  OR p.etapa_id = ANY(${etapaIds}::uuid[])
+                )
+              ORDER BY p.ultima_chamada_em DESC
+              LIMIT 6
+            `;
+          } else if (destinoIds.length > 0) {
+            callRows = await tx<TvCallQueryRow[]>`
+              SELECT
+                p.id AS passagem_id,
+                s.codigo,
+                f.nome AS fila_nome,
+                d.nome AS destino_nome,
+                m.nome AS mesa_nome,
+                e.rotulo_mesa,
+                f.cor_swatch,
+                p.chamada_em,
+                p.total_chamadas,
+                p.etapa_id,
+                p.destino_id
+              FROM passagens p
+              INNER JOIN senhas s ON s.id = p.senha_id
+              INNER JOIN filas f ON f.id = p.fila_id
+              INNER JOIN etapas e ON e.id = p.etapa_id
+              INNER JOIN destinos d ON d.id = p.destino_id
+              INNER JOIN mesas m ON m.id = p.mesa_id
+              WHERE p.expediente_id = ${expediente.id}
+                AND p.estado IN ('em_atendimento', 'concluida')
+                AND p.chamada_em IS NOT NULL
+                AND p.ultima_chamada_em IS NOT NULL
+                AND p.destino_id = ANY(${destinoIds}::uuid[])
+              ORDER BY p.ultima_chamada_em DESC
+              LIMIT 6
+            `;
+          } else {
+            callRows = await tx<TvCallQueryRow[]>`
+              SELECT
+                p.id AS passagem_id,
+                s.codigo,
+                f.nome AS fila_nome,
+                d.nome AS destino_nome,
+                m.nome AS mesa_nome,
+                e.rotulo_mesa,
+                f.cor_swatch,
+                p.chamada_em,
+                p.total_chamadas,
+                p.etapa_id,
+                p.destino_id
+              FROM passagens p
+              INNER JOIN senhas s ON s.id = p.senha_id
+              INNER JOIN filas f ON f.id = p.fila_id
+              INNER JOIN etapas e ON e.id = p.etapa_id
+              INNER JOIN destinos d ON d.id = p.destino_id
+              INNER JOIN mesas m ON m.id = p.mesa_id
+              WHERE p.expediente_id = ${expediente.id}
+                AND p.estado IN ('em_atendimento', 'concluida')
+                AND p.chamada_em IS NOT NULL
+                AND p.ultima_chamada_em IS NOT NULL
+                AND p.etapa_id = ANY(${etapaIds}::uuid[])
+              ORDER BY p.ultima_chamada_em DESC
+              LIMIT 6
+            `;
+          }
+
           ultimasChamadas = callRows
             .filter((r) => matchesTvScope(scope, r.etapa_id, r.destino_id))
-            .slice(0, 5)
+            .slice(0, 6)
             .map((r) => formatTvChamadaItem(r, ctx.unidade.modo_privacidade_lgpd));
         }
 
-        const snap: TvStreamSnapshot = {
+        const snap: TvStreamSnapshot = tvStreamSnapshotSchema.parse({
+          organizacao: {
+            nome: orgMeta.nome,
+            slug: orgMeta.slug,
+          },
+          unidade: {
+            nome: ctx.unidade.nome,
+            slug: ctx.unidade.slug,
+          },
+          escopo_ativo: buildTvEscopoAtivo(scope, ctx.unidade.modo_privacidade_lgpd),
           ultimas_chamadas: ultimasChamadas,
           midia_tv: ctx.unidade.midia_tv,
           video_propaganda_url: ctx.unidade.video_propaganda_url,
@@ -521,7 +742,7 @@ export async function registerStreamsRoutes(
           recepcao_aberta: ctx.unidade.recepcao_aberta,
           last_seq: lastSeq,
           server_now: serverNow,
-        };
+        });
         return { snapshot: snap, scopeFilter: scope };
       },
     );
@@ -602,6 +823,10 @@ export async function registerStreamsRoutes(
                   voz_sintetizada: unidade.voz_sintetizada,
                   modo_privacidade_lgpd: unidade.modo_privacidade_lgpd,
                   recepcao_aberta: unidade.recepcao_aberta,
+                  escopo_ativo: buildTvEscopoAtivo(
+                    scopeFilter,
+                    unidade.modo_privacidade_lgpd,
+                  ),
                 },
               });
             }
@@ -631,6 +856,7 @@ export async function registerStreamsRoutes(
         actor.organizacaoId,
         async (tx) => {
           await assertUnitActorAccess(actor, unidadeId, tx);
+          const orgMeta = await fetchStreamOrganizacaoMeta(tx, actor.organizacaoId);
           const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
             tx,
             unidadeId,
@@ -638,7 +864,15 @@ export async function registerStreamsRoutes(
           const ctx = await loadUnitOperationalContext(tx, unidadeId, expediente);
           const lastSeq = await fetchLastSeqForUnit(tx, unidadeId);
 
-          return {
+          return stationStreamSnapshotSchema.parse({
+            organizacao: {
+              nome: orgMeta.nome,
+              slug: orgMeta.slug,
+            },
+            unidade: {
+              nome: ctx.unidade.nome,
+              slug: ctx.unidade.slug,
+            },
             mesas: ctx.mesas,
             filas: ctx.filas,
             etapas: ctx.etapas,
@@ -653,7 +887,7 @@ export async function registerStreamsRoutes(
             swrr_scopes: ctx.swrrScopes,
             last_seq: lastSeq,
             server_now: serverNow,
-          };
+          });
         },
       );
 
@@ -809,6 +1043,7 @@ export async function registerStreamsRoutes(
       actor.organizacaoId,
       async (tx) => {
         await assertUnitActorAccess(actor, unidadeId, tx);
+        const orgMeta = await fetchStreamOrganizacaoMeta(tx, actor.organizacaoId);
         const { expediente, serverNow } = await getCurrentExpedienteReadOnly(
           tx,
           unidadeId,
@@ -826,7 +1061,15 @@ export async function registerStreamsRoutes(
         });
         const lastSeq = await fetchLastSeqForUnit(tx, unidadeId);
 
-        return {
+        return nocStreamSnapshotSchema.parse({
+          organizacao: {
+            nome: orgMeta.nome,
+            slug: orgMeta.slug,
+          },
+          unidade: {
+            nome: ctx.unidade.nome,
+            slug: ctx.unidade.slug,
+          },
           mesas: ctx.mesas,
           filas: ctx.filas,
           etapas: ctx.etapas,
@@ -835,13 +1078,14 @@ export async function registerStreamsRoutes(
             (p) => p.estado === 'esperando' || p.estado === 'em_atendimento',
           ),
           passagens_expediente: ctx.passagens,
+          expediente_status: expediente?.status ?? 'aberto',
           kpis_expediente: metricsData.kpis_expediente,
           series_horarias: metricsData.series_horarias,
           dispositivos_status: dispositivosStatus,
           alertas_ativos: metricsData.alertas_ativos,
           last_seq: lastSeq,
           server_now: serverNow,
-        };
+        });
       },
     );
 
@@ -1008,6 +1252,15 @@ export async function registerStreamsRoutes(
             }
 
             if (event.tipo === 'expediente_status_changed') {
+              handle.sendEvent('expediente_status_changed', {
+                type: 'expediente_status_changed',
+                seq: event.seq,
+                server_now: serverNow,
+                data: {
+                  status: expediente?.status ?? 'aberto',
+                  recepcao_aberta: ctx.unidade.recepcao_aberta,
+                },
+              });
               handle.sendEvent('kpis_updated', {
                 type: 'kpis_updated',
                 seq: event.seq,

@@ -671,6 +671,10 @@ function makeDispositivo(tipo: DispositivoPareadoDto['tipo']): DispositivoParead
     ultimo_heartbeat_em: BASE_NOW,
     revogado_em: null,
     criado_em: BASE_NOW,
+    organizacao_slug: 'clinica-teste',
+    organizacao_nome: 'Clínica Teste',
+    unidade_slug: 'unidade-centro',
+    unidade_nome: 'Unidade Centro',
   };
 }
 
@@ -832,10 +836,17 @@ describe('Seam 4: NocView & /noc route (polarity lock, synchronized Etapa filter
       });
     });
 
-    // 1. Human attendant -> redirected to /mesa
+    const org = {
+      id: ORG_ID,
+      nome: 'Clínica Teste',
+      slug: 'clinica-teste',
+    };
+
+    // 1. Human attendant -> blocked from /noc without connecting to /stream/noc
     useAuthStore.getState().setHumanSession({
       accessToken: 'jwt-att',
       usuario: makeUsuario('attendant', [UNIT_ID]),
+      organizacao: org,
       unidades: [makeUnidade(UNIT_ID, 'Unidade Centro')],
     });
     const { unmount } = render(
@@ -843,14 +854,18 @@ describe('Seam 4: NocView & /noc route (polarity lock, synchronized Etapa filter
         <AppRoutes />
       </MemoryRouter>,
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(screen.queryByRole('heading', { name: 'NOC gerencial' })).toBeNull();
     unmount();
 
-    // 2. Multi-unit org_admin -> enters /noc with unit selector and switches unit stream
+    // 2. Multi-unit org_admin -> /noc shows explicit Unit selector, navigates canonically, and switches unit stream
     const unit2Id = '01950000-0000-7000-8000-000000000099';
     useAuthStore.getState().setHumanSession({
       accessToken: 'jwt-org',
       usuario: makeUsuario('org_admin', [UNIT_ID, unit2Id]),
+      organizacao: org,
       unidades: [makeUnidade(UNIT_ID, 'Unidade Centro'), makeUnidade(unit2Id, 'Unidade Sul')],
     });
     const { unmount: unmountOrg } = render(
@@ -858,20 +873,31 @@ describe('Seam 4: NocView & /noc route (polarity lock, synchronized Etapa filter
         <AppRoutes />
       </MemoryRouter>,
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(
+      screen.getByRole('heading', { name: /Escolha a Unidade para abrir o NOC Gerencial/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: /Unidade Centro/i }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(screen.getByRole('heading', { name: 'NOC gerencial' })).toBeInTheDocument();
     const unitSelect = screen.getByLabelText('Selecionar unidade');
     await act(async () => {
       fireEvent.change(unitSelect, { target: { value: unit2Id } });
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(requestedUrls.some((u) => u.includes(`/unidades/${UNIT_ID}/stream/noc`))).toBe(true);
     expect(requestedUrls.some((u) => u.includes(`/unidades/${unit2Id}/stream/noc`))).toBe(true);
     unmountOrg();
 
-    // 3. Single-unit unit_admin -> enters /noc without unit selector
+    // 3. Single-unit unit_admin -> enters /o/:orgSlug/u/:unitSlug/noc without unit selector
     useAuthStore.getState().setHumanSession({
       accessToken: 'jwt-unit',
       usuario: makeUsuario('unit_admin', [UNIT_ID]),
+      organizacao: org,
       unidades: [makeUnidade(UNIT_ID, 'Unidade Centro')],
     });
     const { unmount: unmountUnit } = render(
@@ -879,11 +905,14 @@ describe('Seam 4: NocView & /noc route (polarity lock, synchronized Etapa filter
         <AppRoutes />
       </MemoryRouter>,
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(screen.getByRole('heading', { name: 'NOC gerencial' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Selecionar unidade')).toBeNull();
     unmountUnit();
 
-    // 4. Paired tv device -> redirected away from /noc
+    // 4. Paired tv device -> blocked from /noc
     useAuthStore.getState().clearHumanSession();
     useAuthStore.getState().setPairedDevice(makeDispositivo('tv'));
     const { unmount: unmount2 } = render(
@@ -891,21 +920,30 @@ describe('Seam 4: NocView & /noc route (polarity lock, synchronized Etapa filter
         <AppRoutes />
       </MemoryRouter>,
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(screen.queryByRole('heading', { name: 'NOC gerencial' })).toBeNull();
     unmount2();
 
-    // 5. Paired noc device -> enters /noc and redirects to /parear?revoked=1 on revocation
+    // 5. Paired noc device -> enters canonical /noc and redirects to /parear?revoked=1 on revocation
     useAuthStore.getState().setPairedDevice(makeDispositivo('noc'));
     render(
       <MemoryRouter initialEntries={['/noc']}>
         <AppRoutes />
       </MemoryRouter>,
     );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(screen.getByRole('heading', { name: 'NOC gerencial' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Selecionar unidade')).toBeNull();
 
     act(() => {
       useConnectionStore.getState().markRevoked('01950000-0000-7000-8000-000000000801');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.queryByRole('heading', { name: 'NOC gerencial' })).toBeNull();
   });

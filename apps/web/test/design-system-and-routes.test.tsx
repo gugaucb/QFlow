@@ -215,6 +215,10 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
                 ultimo_heartbeat_em: null,
                 revogado_em: null,
                 criado_em: new Date().toISOString(),
+                organizacao_slug: 'clinica-teste',
+                organizacao_nome: 'Clínica Teste',
+                unidade_slug: 'matriz',
+                unidade_nome: 'Matriz',
               },
               device_secret: 'secret-token-value',
             },
@@ -222,6 +226,13 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
+      }
+
+      if (url.includes('/stream/totem')) {
+        return new Response(new ReadableStream({ start() {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
       }
 
       throw new Error(`Unexpected fetch: ${url}`);

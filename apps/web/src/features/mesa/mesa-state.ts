@@ -6,6 +6,8 @@ import type {
   PassagemDto,
   StationStreamEvent,
   StationStreamSnapshot,
+  StreamOrganizacaoMeta,
+  StreamUnidadeMeta,
   SwrrScopeDto,
 } from '@qflow/contracts';
 import {
@@ -19,6 +21,8 @@ import {
 } from '@qflow/domain';
 
 export interface MesaStreamState {
+  readonly organizacao: StreamOrganizacaoMeta | null;
+  readonly unidade: StreamUnidadeMeta | null;
   readonly mesas: readonly MesaDto[];
   readonly filas: readonly FilaDto[];
   readonly etapas: readonly EtapaDto[];
@@ -100,6 +104,8 @@ export function applyStationSnapshot(
 ): MesaStreamState {
   const inferredMultiEtapa = snapshot.etapas.filter((e) => e.ativo).length > 1;
   return {
+    organizacao: snapshot.organizacao ?? prev?.organizacao ?? null,
+    unidade: snapshot.unidade ?? prev?.unidade ?? null,
     mesas: snapshot.mesas,
     filas: snapshot.filas,
     etapas: snapshot.etapas,

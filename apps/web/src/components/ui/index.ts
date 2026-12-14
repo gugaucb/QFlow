@@ -7,6 +7,13 @@ export {
   type SegmentedControlProps,
   type SegmentedOption,
 } from './SegmentedControl.js';
+export {
+  SurfaceContextLockup,
+  SurfaceSessionModeIndicator,
+  type SurfaceContextLockupProps,
+  type SurfaceSessionMode,
+  type SurfaceSessionModeIndicatorProps,
+} from './SurfaceContextMeta.js';
 export { SurfaceFrame, type SurfaceFrameProps } from './SurfaceFrame.js';
 export { SwatchSelector, type SwatchSelectorProps } from './SwatchSelector.js';
 export {

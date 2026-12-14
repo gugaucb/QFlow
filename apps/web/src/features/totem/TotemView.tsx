@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Clock } from 'lucide-react';
+import { formatHorariosFuncionamentoResumo } from '@qflow/domain';
 import type {
   EmitirSenhaResponse,
   FilaDto,
@@ -10,6 +11,7 @@ import type {
 import {
   ConnectionBanner,
   QFlowLogo,
+  SurfaceContextLockup,
   SurfaceFrame,
   TextScaleToggle,
 } from '../../components/ui/index.js';
@@ -41,6 +43,8 @@ export interface TotemPostEmitAction {
 export interface TotemViewProps {
   transport: QueueTransport;
   unidadeId: string;
+  organizacaoNome?: string | undefined;
+  unidadeNome?: string | undefined;
   isRoot?: boolean;
   origin?: string;
   onDeviceRevoked?: () => void;
@@ -71,6 +75,8 @@ function getViewportWidth(): number {
 export function TotemView({
   transport,
   unidadeId,
+  organizacaoNome,
+  unidadeNome,
   isRoot = true,
   origin,
   onDeviceRevoked,
@@ -87,10 +93,12 @@ export function TotemView({
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const [viewportWidth, setViewportWidth] = useState<number>(getViewportWidth);
   const [hasMoreBelow, setHasMoreBelow] = useState<boolean>(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const isXl = useUiStore((s) => s.textScaleXl.totem);
   const resetTotemTextScale = useUiStore((s) => s.resetTotemTextScale);
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
+  const serverOffsetMs = useConnectionStore((s) => s.serverOffsetMs);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
   const markRevoked = useConnectionStore((s) => s.markRevoked);
 
@@ -129,10 +137,18 @@ export function TotemView({
         onSnapshot: (snap) => {
           setSnapshot(snap);
           syncFromServerNow(snap.server_now);
+          const parsedNow = Date.parse(snap.server_now);
+          if (!Number.isNaN(parsedNow)) {
+            setNowMs(parsedNow);
+          }
           syncDefaultTextScale(snap.unidade.fonte_extra_grande_padrao);
         },
         onEvent: (event) => {
           syncFromServerNow(event.server_now);
+          const parsedEventNow = Date.parse(event.server_now);
+          if (!Number.isNaN(parsedEventNow)) {
+            setNowMs(parsedEventNow);
+          }
           if (event.type === 'filas_updated') {
             setSnapshot((prev) =>
               prev ? { ...prev, filas_ativas: event.data.filas_ativas } : prev,
@@ -152,6 +168,15 @@ export function TotemView({
                       ...(event.data.horario_funcionamento !== undefined
                         ? { horario_funcionamento: event.data.horario_funcionamento }
                         : {}),
+                      ...(event.data.timezone !== undefined
+                        ? { timezone: event.data.timezone }
+                        : {}),
+                      ...(event.data.horarios_funcionamento !== undefined
+                        ? { horarios_funcionamento: event.data.horarios_funcionamento }
+                        : {}),
+                      ...(event.data.abertura_emergencial !== undefined
+                        ? { abertura_emergencial: event.data.abertura_emergencial }
+                        : {}),
                     },
                   }
                 : prev,
@@ -165,6 +190,9 @@ export function TotemView({
                     unidade: {
                       ...prev.unidade,
                       recepcao_aberta: event.data.recepcao_aberta,
+                      ...(event.data.abertura_emergencial !== undefined
+                        ? { abertura_emergencial: event.data.abertura_emergencial }
+                        : {}),
                     },
                   }
                 : prev,
@@ -268,11 +296,32 @@ export function TotemView({
     [sortedFilas.length, isXl, viewportWidth],
   );
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now() + serverOffsetMs);
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [serverOffsetMs]);
+
   const operationalBlock = useMemo(() => {
     if (!snapshot) {
       return null;
     }
-    return getTotemOperationalBlock(snapshot.unidade, snapshot.expediente_status);
+    return getTotemOperationalBlock(
+      snapshot.unidade,
+      snapshot.expediente_status,
+      nowMs,
+    );
+  }, [snapshot, nowMs]);
+
+  const horarioExibicao = useMemo(() => {
+    if (!snapshot) {
+      return '';
+    }
+    if (snapshot.unidade.horarios_funcionamento) {
+      return formatHorariosFuncionamentoResumo(snapshot.unidade.horarios_funcionamento);
+    }
+    return snapshot.unidade.horario_funcionamento ?? '';
   }, [snapshot]);
 
   const updateScrollIndicator = useCallback(() => {
@@ -290,6 +339,8 @@ export function TotemView({
   }, [updateScrollIndicator, sortedFilas.length, isXl, viewportWidth]);
 
   const isNetworkBlocked = streamStatus !== 'connected';
+  const displayOrgNome = snapshot?.organizacao?.nome ?? organizacaoNome ?? null;
+  const displayUnitNome = snapshot?.unidade.nome ?? unidadeNome ?? null;
 
   const handleSelectFila = useCallback(
     async (fila: FilaDto) => {
@@ -369,13 +420,14 @@ export function TotemView({
       className={`flex flex-col @container ${isRoot ? 'min-h-screen' : 'min-h-full'}`}
     >
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4">
           <QFlowLogo size="md" />
-          {snapshot ? (
-            <span className="truncate text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]">
-              {snapshot.unidade.nome}
-            </span>
-          ) : null}
+          <SurfaceContextLockup
+            testId="totem-context-lockup"
+            organizacaoNome={displayOrgNome}
+            unidadeNome={displayUnitNome}
+            variant="plain"
+          />
         </div>
       </header>
 
@@ -417,7 +469,7 @@ export function TotemView({
                 {operationalBlock.message}
               </p>
 
-              {snapshot.unidade.horario_funcionamento ? (
+              {horarioExibicao ? (
                 <div className="mt-6 flex items-center gap-3 border-t border-[var(--qf-border)] pt-5 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]">
                   <Clock
                     size={20}
@@ -427,9 +479,7 @@ export function TotemView({
                   />
                   <span>
                     Horário de funcionamento:{' '}
-                    <strong className="font-semibold">
-                      {snapshot.unidade.horario_funcionamento}
-                    </strong>
+                    <strong className="font-semibold">{horarioExibicao}</strong>
                   </span>
                 </div>
               ) : null}
