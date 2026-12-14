@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { SurfaceSessionMode } from '../components/ui/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
 import { ensureFreshHumanAccessToken } from '../transports/human-session-manager.js';
 import type { UnitScopeOutletContext } from './UnitScopeLayout.js';
+
+export function resolveScopeSessionMode(
+  scope: UnitScopeOutletContext,
+  defaultDeviceApelido: string,
+): SurfaceSessionMode {
+  return scope.actorMode === 'device'
+    ? {
+        kind: 'device',
+        apelido: scope.dispositivo?.apelido ?? defaultDeviceApelido,
+      }
+    : {
+        kind: 'human',
+        nome: scope.usuario?.nome ?? null,
+      };
+}
 
 export interface ScopedRealtimeTransportResult {
   readonly transport: ApiRealtimeTransport;

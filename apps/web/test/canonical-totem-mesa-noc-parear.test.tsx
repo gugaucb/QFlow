@@ -1050,10 +1050,11 @@ describe('Seam 1: Totem, Mesa e NOC canônicos, exibição de Unidade, redirecio
     });
     rSingleMesa.unmount();
 
-    // 3. Multi-unit human on /totem, /mesa, /noc -> shows UnitSelectorScreen without connecting to stream
+    // 3. Multi-unit human on /totem, /mesa, /mesa?mesa=<id>, /noc -> shows UnitSelectorScreen without connecting to stream
     for (const entry of [
       { path: '/totem', heading: /Escolha a Unidade para abrir o Totem/i, expected: '/o/clinica-alfa/u/unidade-sul/totem' },
       { path: '/mesa', heading: /Escolha a Unidade para abrir o Painel da Mesa/i, expected: '/o/clinica-alfa/u/unidade-sul/mesa' },
+      { path: `/mesa?mesa=${MESA_1_ID}`, heading: /Escolha a Unidade para abrir o Painel da Mesa/i, expected: `/o/clinica-alfa/u/unidade-sul/mesa?mesa=${MESA_1_ID}` },
       { path: '/noc', heading: /Escolha a Unidade para abrir o NOC Gerencial/i, expected: '/o/clinica-alfa/u/unidade-sul/noc' },
     ]) {
       resetStores();

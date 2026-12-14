@@ -231,7 +231,7 @@ export function NocView({
               testId="noc-context-lockup"
               organizacaoNome={displayOrgNome}
               unidadeNome={displayUnitNome}
-              variant="pill"
+              variant="divided"
             />
             <SurfaceSessionModeIndicator
               testId="noc-session-mode"

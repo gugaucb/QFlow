@@ -267,6 +267,7 @@ export function LegacyUnitSurfaceRedirect({
             surface={surface}
             organizacao={organizacao}
             unidades={unidades}
+            searchSuffix={preservedSuffix}
           />
         );
       }

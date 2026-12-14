@@ -1,15 +1,15 @@
 import { useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  SurfaceFrame,
-  type SurfaceSessionMode,
-} from '../components/ui/index.js';
+import { useNavigate } from 'react-router-dom';
 import { NocView } from '../features/noc/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
+import { ScopedAuthErrorScreen } from './ScopeFallbackScreens.js';
 import { useUnitScope } from './UnitScopeLayout.js';
 import { buildCanonicalUnitPath, isValidCanonicalSlug } from './canonical-paths.js';
-import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
+import {
+  resolveScopeSessionMode,
+  useScopedRealtimeTransport,
+} from './use-scoped-realtime-transport.js';
 
 /**
  * Canonical isolated NOC Gerencial route (`/o/:orgSlug/u/:unitSlug/noc`).
@@ -37,39 +37,17 @@ export function CanonicalNocRoute() {
     [unidades, setSelectedUnidadeId, navigate, scope.organizacao.slug],
   );
 
-  const sessionMode: SurfaceSessionMode = isDeviceMode
-    ? {
-        kind: 'device',
-        apelido: scope.dispositivo?.apelido ?? 'Painel NOC pareado',
-      }
-    : {
-        kind: 'human',
-        nome: scope.usuario?.nome ?? null,
-      };
+  const sessionMode = resolveScopeSessionMode(scope, 'Painel NOC pareado');
 
   if (authError) {
     return (
-      <SurfaceFrame
+      <ScopedAuthErrorScreen
         surface="noc"
-        root
-        className="flex flex-col items-center justify-center gap-4 p-6 text-center"
-      >
-        <h1 className="text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)]">
-          NOC gerencial
-        </h1>
-        <p
-          role="alert"
-          className="max-w-md text-[length:var(--qf-text-body-base)] text-[var(--qf-status-error-ink)]"
-        >
-          {authError}
-        </p>
-        <Link
-          to={isDeviceMode ? '/parear' : '/login'}
-          className="inline-flex min-h-[44px] items-center rounded-full bg-[var(--qf-primary)] px-5 py-2 font-semibold text-[var(--qf-on-primary)]"
-        >
-          {isDeviceMode ? 'Parear dispositivo' : 'Ir para o login'}
-        </Link>
-      </SurfaceFrame>
+        title="NOC gerencial"
+        message={authError}
+        primaryTo={isDeviceMode ? '/parear' : '/login'}
+        primaryLabel={isDeviceMode ? 'Parear dispositivo' : 'Ir para o login'}
+      />
     );
   }
 

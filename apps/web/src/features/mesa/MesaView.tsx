@@ -1081,7 +1081,7 @@ export function MesaView({
               testId="mesa-context-lockup"
               organizacaoNome={displayOrgNome}
               unidadeNome={displayUnitNome}
-              variant="pill"
+              variant="divided"
             />
             <SurfaceSessionModeIndicator
               testId="mesa-session-mode"

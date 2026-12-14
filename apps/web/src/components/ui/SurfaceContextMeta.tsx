@@ -8,13 +8,13 @@ export interface SurfaceContextLockupProps {
   readonly testId: string;
   readonly organizacaoNome?: string | null;
   readonly unidadeNome?: string | null;
-  readonly variant?: 'plain' | 'pill';
+  readonly variant?: 'plain' | 'divided';
 }
 
 /**
  * Accessible `Organização · Unidade` context lockup for operational surface headers.
- * Plain variant uses primary/muted ink on `--qf-surface`; pill variant uses `--qf-ink`
- * on `--qf-surface-recessed` so contrast stays WCAG AAA (>= 7:1) in both polarities.
+ * Uses pure typographic hierarchy (`--qf-ink` / `--qf-ink-muted` on `--qf-surface`)
+ * without non-interactive badge/pill chrome, preserving WCAG AAA (>= 7:1) contrast.
  */
 export function SurfaceContextLockup({
   testId,
@@ -29,30 +29,19 @@ export function SurfaceContextLockup({
     return null;
   }
 
-  if (variant === 'pill') {
-    return (
-      <div
-        data-testid={testId}
-        className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[var(--qf-surface-recessed)] px-3 py-1 text-[length:var(--qf-text-body-sm)] leading-snug text-[var(--qf-ink)]"
-      >
-        {org ? <span className="min-w-0 truncate font-semibold">{org}</span> : null}
-        {org && unit ? (
-          <span aria-hidden="true" className="shrink-0">
-            ·
-          </span>
-        ) : null}
-        {unit ? <span className="min-w-0 truncate font-medium">{unit}</span> : null}
-      </div>
-    );
-  }
-
   return (
     <div
       data-testid={testId}
-      className="flex min-w-0 items-center gap-2 text-[length:var(--qf-text-body-base)] leading-snug"
+      className={`flex min-w-0 max-w-full items-center gap-1.5 leading-snug ${
+        variant === 'divided'
+          ? 'border-l border-[var(--qf-border-strong)] pl-3 text-[length:var(--qf-text-body-sm)]'
+          : 'gap-2 text-[length:var(--qf-text-body-base)]'
+      }`}
     >
       {org ? (
-        <span className="truncate font-semibold text-[var(--qf-ink)]">{org}</span>
+        <span className="min-w-0 truncate font-semibold text-[var(--qf-ink)]">
+          {org}
+        </span>
       ) : null}
       {org && unit ? (
         <span aria-hidden="true" className="shrink-0 text-[var(--qf-ink-muted)]">
@@ -60,7 +49,9 @@ export function SurfaceContextLockup({
         </span>
       ) : null}
       {unit ? (
-        <span className="truncate font-medium text-[var(--qf-ink-muted)]">{unit}</span>
+        <span className="min-w-0 truncate font-medium text-[var(--qf-ink-muted)]">
+          {unit}
+        </span>
       ) : null}
     </div>
   );
