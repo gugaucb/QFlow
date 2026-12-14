@@ -9,7 +9,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "cli:migrate": "node dist/cli/migrate.js",
+    "cli:bootstrap-admin": "node dist/cli/bootstrap-admin.js",
+    "cli:privacy": "node dist/cli/qflow-privacy.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

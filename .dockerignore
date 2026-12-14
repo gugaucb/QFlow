@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.git/
+.gitignore
+.pnpm-store/
+.scratch/
+.stitch/
+.agents/
+prototypes/
+backups/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo

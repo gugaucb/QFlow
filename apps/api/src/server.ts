@@ -37,6 +37,7 @@ import { registerOrganizacaoRoutes } from './routes/organizacao.js';
 import { registerPareamentoRoutes } from './routes/pareamento.js';
 import { registerPlatformRoutes } from './routes/platform.js';
 import { registerPublicoRoutes } from './routes/publico.js';
+import { registerStaticWebRoutes } from './routes/static-web.js';
 import { registerStreamsRoutes } from './routes/streams.js';
 import { registerUnidadeAdminRoutes } from './routes/unidade-admin.js';
 import { registerUnidadeMesaRoutes } from './routes/unidade-mesa.js';
@@ -173,9 +174,9 @@ export async function buildServer(
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         imgSrc: ["'self'", 'data:', 'blob:'],
-        fontSrc: ["'self'", 'data:'],
+        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         connectSrc: ["'self'"],
         mediaSrc: ["'self'", 'https:', 'blob:'],
         frameSrc: [
@@ -349,9 +350,17 @@ export async function buildServer(
     await options.registerExtraRoutes(app, context);
   }
 
+  if (env.WEB_DIST_DIR) {
+    await registerStaticWebRoutes(app, env.WEB_DIST_DIR);
+  }
+
   const purgeJob = startPurgeEphemeralsJob(dbRuntime, app.log);
   const rolloverJob = startExpedienteRolloverJob(dbRuntime, app.log);
   eventBus.startOfflineDeviceMonitor();
+
+  app.addHook('preClose', async () => {
+    eventBus.closeAllStreams();
+  });
 
   app.addHook('onClose', async () => {
     purgeJob.stop();

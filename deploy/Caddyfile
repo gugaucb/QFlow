@@ -1,0 +1,15 @@
+{$QFLOW_DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Block external access to Prometheus /metrics (scrape internally on Docker network)
+	@metrics path /metrics
+	respond @metrics 403
+
+	# SSE streams and REST/SPA traffic with immediate flush
+	reverse_proxy qflow-app:3000 {
+		flush_interval -1
+		transport http {
+			versions 2 1.1
+		}
+	}
+}

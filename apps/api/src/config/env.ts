@@ -42,6 +42,7 @@ export interface ApiEnv {
   readonly APP_ORIGIN: string;
   readonly TRUST_PROXY_CIDRS: readonly string[];
   readonly METRICS_TOKEN?: string;
+  readonly WEB_DIST_DIR?: string;
 }
 
 function requiredSecret(name: string) {
@@ -133,6 +134,10 @@ const rawEnvSchema = z.object({
   APP_ORIGIN: z.string().optional(),
   TRUST_PROXY_CIDRS: z.string().optional(),
   METRICS_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
+  WEB_DIST_DIR: z
     .string()
     .optional()
     .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
@@ -240,5 +245,6 @@ export function parseEnv(
     APP_ORIGIN: appOrigin,
     TRUST_PROXY_CIDRS: trustProxyCidrs,
     METRICS_TOKEN: data.METRICS_TOKEN,
+    WEB_DIST_DIR: data.WEB_DIST_DIR,
   };
 }
