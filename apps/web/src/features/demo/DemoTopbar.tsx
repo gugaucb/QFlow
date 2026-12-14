@@ -71,7 +71,7 @@ export function DemoTopbar({
             ))}
           </select>
 
-          <span className="hidden whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] xl:inline">
+          <span className="whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
             Modo demonstração local
           </span>
 

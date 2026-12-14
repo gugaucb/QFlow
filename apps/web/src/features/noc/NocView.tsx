@@ -289,7 +289,7 @@ export function NocView({
         {/* 4 KPIs in Plus Jakarta Sans tabular-nums */}
         <section
           aria-label="Indicadores principais do expediente"
-          className="grid grid-cols-2 gap-4 @4xl:grid-cols-4"
+          className="grid grid-cols-1 gap-4 @md:grid-cols-2 @4xl:grid-cols-4"
         >
           <article
             data-testid="noc-kpi-fila"

@@ -6,6 +6,7 @@ import type {
 } from '@qflow/contracts';
 import {
   CODIGO_SEGURO_ALFABETO,
+  calcularDataOperacional,
   chamarSenhaEspecifica,
   concluirPassagem,
   emitirSenha,
@@ -39,6 +40,7 @@ export interface DemoMesaLockMeta {
 export interface DemoPersistedState {
   version: 1;
   seq: number;
+  resetVersion: number;
   idCounter: number;
   unidade: UnidadeDto;
   atendentes: DemoAtendenteRecord[];
@@ -54,6 +56,11 @@ export function makeDemoUuid(counter: number): string {
   return `01950000-0000-7000-8000-${hex}`;
 }
 
+export function stripPinFromAtendente(atendente: DemoAtendenteRecord): AtendenteDto {
+  const { pin: _pin, ...dto } = atendente;
+  return dto;
+}
+
 export function generateSafeVerifierCode(seedIndex: number): string {
   const len = CODIGO_SEGURO_ALFABETO.length;
   const c0 = CODIGO_SEGURO_ALFABETO[(seedIndex * 7 + 3) % len]!;
@@ -63,7 +70,7 @@ export function generateSafeVerifierCode(seedIndex: number): string {
   return `${c0}${c1}${c2}${c3}`;
 }
 
-function mapDomainEventoToDto(
+export function mapDomainEventoToDto(
   ev: EventoDominio,
   seq: number,
   eventoId: string,
@@ -88,7 +95,7 @@ function mapDomainEventoToDto(
 }
 
 /**
- * Builds a deterministic 12-ticket, 5-desk (4 open + 1 paused), 6-hour
+ * Builds a deterministic 12-Senha, 5-Mesa (4 open + 1 paused), 6-hour
  * operational seed for `/demo` across the 3 niche templates (`saude`, `varejo`, `direto`).
  */
 export function buildDemoSeedState(
@@ -96,9 +103,11 @@ export function buildDemoSeedState(
   nowMs: number,
 ): DemoPersistedState {
   const tpl = getNicheTemplate(templateKey);
+  const timezone = 'America/Sao_Paulo';
+  const horaVirada = '00:00';
   const nowIso = new Date(nowMs).toISOString();
   const sixHoursAgoIso = new Date(nowMs - 6 * 3_600_000).toISOString();
-  const dataOperacional = nowIso.slice(0, 10);
+  const dataOperacional = calcularDataOperacional(nowIso, timezone, horaVirada);
 
   let counter = 100;
   const nextId = () => {
@@ -114,8 +123,8 @@ export function buildDemoSeedState(
     organizacao_id: DEMO_ORG_ID,
     nome: `Unidade Demo (${tpl.nome})`,
     slug: `demo-${templateKey}`,
-    timezone: 'America/Sao_Paulo',
-    hora_virada_expediente: '00:00',
+    timezone,
+    hora_virada_expediente: horaVirada,
     recepcao_aberta: true,
     horario_funcionamento: 'Segunda a Sexta, 07h às 19h',
     template_nicho: templateKey,
@@ -305,20 +314,20 @@ export function buildDemoSeedState(
   const filaByPrefix = (prefixo: string) =>
     filas.find((f) => f.prefixo === prefixo) ?? filas[0]!;
 
-  // 12 chronological emissions across the last 6 hours
+  // 12 chronological Senha emissions across the last 6 hours
   const emissionPlan: readonly { prefixo: string; emitMinsAgo: number }[] = [
-    { prefixo: 'G', emitMinsAgo: 340 }, // #0: concluded (multi-etapa)
-    { prefixo: 'P', emitMinsAgo: 280 }, // #1: concluded (multi-etapa)
-    { prefixo: 'E', emitMinsAgo: 220 }, // #2: concluded (Etapa 1)
-    { prefixo: 'R', emitMinsAgo: 160 }, // #3: concluded (Etapa 1)
-    { prefixo: 'G', emitMinsAgo: 105 }, // #4: concluded (multi-etapa)
-    { prefixo: 'P', emitMinsAgo: 65 }, // #5: pulada
-    { prefixo: 'E', emitMinsAgo: 25 }, // #6: forwarded to Etapa 2 (or active on mesa 2)
-    { prefixo: 'P', emitMinsAgo: 22 }, // #7: em_atendimento on mesa 0
-    { prefixo: 'G', emitMinsAgo: 19 }, // #8: em_atendimento on mesa 1
-    { prefixo: 'E', emitMinsAgo: 14 }, // #9: esperando > SLA (10m)
-    { prefixo: 'G', emitMinsAgo: 8 }, // #10: esperando
-    { prefixo: 'R', emitMinsAgo: 3 }, // #11: esperando
+    { prefixo: 'G', emitMinsAgo: 340 },
+    { prefixo: 'P', emitMinsAgo: 280 },
+    { prefixo: 'E', emitMinsAgo: 220 },
+    { prefixo: 'R', emitMinsAgo: 160 },
+    { prefixo: 'G', emitMinsAgo: 105 },
+    { prefixo: 'P', emitMinsAgo: 65 },
+    { prefixo: 'E', emitMinsAgo: 25 },
+    { prefixo: 'P', emitMinsAgo: 22 },
+    { prefixo: 'G', emitMinsAgo: 19 },
+    { prefixo: 'E', emitMinsAgo: 14 },
+    { prefixo: 'G', emitMinsAgo: 8 },
+    { prefixo: 'R', emitMinsAgo: 3 },
   ];
 
   const initialPassagemIds: string[] = [];
@@ -349,16 +358,34 @@ export function buildDemoSeedState(
   const mesa3 = mesas[3]!.id;
   const etapa2Destino = secondaryDestinos[0]?.id ?? null;
 
-  const callAndConcludeEtapa1 = (passagemId: string, mesaId: string, callAt: number, endAt: number) => {
+  const callPassagemOnMesa = (passagemId: string, mesaId: string, callMinsAgo: number) => {
     const called = chamarSenhaEspecifica(domainState, {
       mesa_id: mesaId,
       passagem_id: passagemId,
-      server_now: minsAgo(callAt),
+      server_now: minsAgo(callMinsAgo),
     });
     domainState = called.state;
     recordEventos(called.eventos);
+  };
 
-    if (tpl.modo_multi_etapa && etapa2Destino) {
+  const concludeOnMesa = (mesaId: string, endMinsAgo: number) => {
+    const done = concluirPassagem(domainState, {
+      mesa_id: mesaId,
+      server_now: minsAgo(endMinsAgo),
+    });
+    domainState = done.state;
+    recordEventos(done.eventos);
+  };
+
+  const serveHistoricalPassagem = (
+    passagemId: string,
+    mesaId: string,
+    callAt: number,
+    endAt: number,
+    forwardToEtapa2: boolean,
+  ) => {
+    callPassagemOnMesa(passagemId, mesaId, callAt);
+    if (forwardToEtapa2 && tpl.modo_multi_etapa && etapa2Destino) {
       const fwd = encaminharPassagem(domainState, {
         mesa_id: mesaId,
         destino_id: etapa2Destino,
@@ -368,72 +395,39 @@ export function buildDemoSeedState(
       domainState = fwd.state;
       recordEventos(fwd.eventos);
 
-      const called2 = chamarSenhaEspecifica(domainState, {
-        mesa_id: mesa3,
-        passagem_id: fwd.nova_passagem.id,
-        server_now: minsAgo(callAt - 8),
-      });
-      domainState = called2.state;
-      recordEventos(called2.eventos);
-
-      const done2 = concluirPassagem(domainState, {
-        mesa_id: mesa3,
-        server_now: minsAgo(endAt),
-      });
-      domainState = done2.state;
-      recordEventos(done2.eventos);
-    } else {
-      const done = concluirPassagem(domainState, {
-        mesa_id: mesaId,
-        server_now: minsAgo(endAt),
-      });
-      domainState = done.state;
-      recordEventos(done.eventos);
+      callPassagemOnMesa(fwd.nova_passagem.id, mesa3, callAt - 8);
+      concludeOnMesa(mesa3, endAt);
+      return;
     }
+    concludeOnMesa(mesaId, endAt);
   };
 
-  // Historical concluded tickets across the 6h window
-  callAndConcludeEtapa1(initialPassagemIds[0]!, mesa0, 336, 315);
-  callAndConcludeEtapa1(initialPassagemIds[1]!, mesa1, 275, 254);
+  const concludedHistory: readonly {
+    idx: number;
+    mesaId: string;
+    callAt: number;
+    endAt: number;
+    forwardToEtapa2: boolean;
+  }[] = [
+    { idx: 0, mesaId: mesa0, callAt: 336, endAt: 315, forwardToEtapa2: true },
+    { idx: 1, mesaId: mesa1, callAt: 275, endAt: 254, forwardToEtapa2: true },
+    { idx: 2, mesaId: mesa0, callAt: 216, endAt: 209, forwardToEtapa2: false },
+    { idx: 3, mesaId: mesa2, callAt: 157, endAt: 152, forwardToEtapa2: false },
+    { idx: 4, mesaId: mesa1, callAt: 100, endAt: 78, forwardToEtapa2: true },
+  ];
 
-  const call3 = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa0,
-    passagem_id: initialPassagemIds[2]!,
-    server_now: minsAgo(216),
-  });
-  domainState = call3.state;
-  recordEventos(call3.eventos);
-  const done3 = concluirPassagem(domainState, {
-    mesa_id: mesa0,
-    server_now: minsAgo(209),
-  });
-  domainState = done3.state;
-  recordEventos(done3.eventos);
+  for (const step of concludedHistory) {
+    serveHistoricalPassagem(
+      initialPassagemIds[step.idx]!,
+      step.mesaId,
+      step.callAt,
+      step.endAt,
+      step.forwardToEtapa2,
+    );
+  }
 
-  const call4 = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa2,
-    passagem_id: initialPassagemIds[3]!,
-    server_now: minsAgo(157),
-  });
-  domainState = call4.state;
-  recordEventos(call4.eventos);
-  const done4 = concluirPassagem(domainState, {
-    mesa_id: mesa2,
-    server_now: minsAgo(152),
-  });
-  domainState = done4.state;
-  recordEventos(done4.eventos);
-
-  callAndConcludeEtapa1(initialPassagemIds[4]!, mesa1, 100, 78);
-
-  // #5: pulada
-  const callSkip = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa2,
-    passagem_id: initialPassagemIds[5]!,
-    server_now: minsAgo(58),
-  });
-  domainState = callSkip.state;
-  recordEventos(callSkip.eventos);
+  // Skipped Senha in Etapa 1
+  callPassagemOnMesa(initialPassagemIds[5]!, mesa2, 58);
   const skipped = pularPassagem(domainState, {
     mesa_id: mesa2,
     server_now: minsAgo(55),
@@ -442,45 +436,27 @@ export function buildDemoSeedState(
   domainState = skipped.state;
   recordEventos(skipped.eventos);
 
-  // #6: forwarded to Etapa 2 (or active on mesa2 in direto)
-  const call6 = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa2,
-    passagem_id: initialPassagemIds[6]!,
-    server_now: minsAgo(14),
-  });
-  domainState = call6.state;
-  recordEventos(call6.eventos);
+  // Forwarded Senha waiting in Etapa 2 (or active on Mesa 3 in direto)
+  callPassagemOnMesa(initialPassagemIds[6]!, mesa2, 14);
   if (tpl.modo_multi_etapa && etapa2Destino) {
-    const fwd6 = encaminharPassagem(domainState, {
+    const fwdEtapa2 = encaminharPassagem(domainState, {
       mesa_id: mesa2,
       destino_id: etapa2Destino,
       nova_passagem_id: nextId(),
       server_now: minsAgo(9),
     });
-    domainState = fwd6.state;
-    recordEventos(fwd6.eventos);
+    domainState = fwdEtapa2.state;
+    recordEventos(fwdEtapa2.eventos);
   }
 
-  // #7 & #8: currently em_atendimento on mesa0 and mesa1
-  const call7 = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa0,
-    passagem_id: initialPassagemIds[7]!,
-    server_now: minsAgo(4),
-  });
-  domainState = call7.state;
-  recordEventos(call7.eventos);
-
-  const call8 = chamarSenhaEspecifica(domainState, {
-    mesa_id: mesa1,
-    passagem_id: initialPassagemIds[8]!,
-    server_now: minsAgo(2),
-  });
-  domainState = call8.state;
-  recordEventos(call8.eventos);
+  // Currently active Senhas on Mesa 01 and Mesa 02
+  callPassagemOnMesa(initialPassagemIds[7]!, mesa0, 4);
+  callPassagemOnMesa(initialPassagemIds[8]!, mesa1, 2);
 
   return {
     version: 1,
     seq: Math.max(1, seqCounter),
+    resetVersion: 1,
     idCounter: counter,
     unidade,
     atendentes,

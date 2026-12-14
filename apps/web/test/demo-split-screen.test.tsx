@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { NocStreamSnapshot, StationStreamSnapshot } from '@qflow/contracts';
+import type {
+  NocStreamSnapshot,
+  StationStreamSnapshot,
+  TvStreamEvent,
+  TvStreamSnapshot,
+} from '@qflow/contracts';
 import { CODIGO_SEGURO_ALFABETO, TEMPLATE_NICHO_KEYS } from '@qflow/domain';
 import DemoRoute from '../src/routes/demo.js';
 import { buildDemoSeedState } from '../src/transports/demo-seed.js';
@@ -82,7 +87,7 @@ describe('Demo Seed Determinístico (12 senhas, 5 mesas, 6h)', () => {
       expect(passagens.some((p) => p.estado === 'pulada')).toBe(true);
       expect(passagens.some((p) => p.estado === 'esperando')).toBe(true);
 
-      // At least 1 waiting passagem exceeding SLA (e.g. E ticket > 10m)
+      // At least 1 waiting passagem exceeding SLA (e.g. E Senha > 10m)
       const esperandoAbove10m = passagens.some(
         (p) =>
           p.estado === 'esperando' &&
@@ -102,6 +107,13 @@ describe('Demo Seed Determinístico (12 senhas, 5 mesas, 6h)', () => {
       }
     },
   );
+
+  it('computes data_operacional using unit timezone (America/Sao_Paulo) rather than UTC', () => {
+    // 2026-12-14T01:30:00Z is 22:30 BRT on 2026-12-13
+    const lateEveningBrt = Date.parse('2026-12-14T01:30:00.000Z');
+    const seed = buildDemoSeedState('saude', lateEveningBrt);
+    expect(seed.domainState.expediente.data_operacional).toBe('2026-12-13');
+  });
 });
 
 class TestBroadcastBus {
@@ -230,7 +242,7 @@ describe('LocalDemoTransport Multi-Tab Sync, Offline AdminApi & Zero Auto-Bot', 
     expect(tabBStations[0]!.passagens_ativas.length).toBeGreaterThanOrEqual(5);
     expect(tabBNocs[0]!.dispositivos_status.length).toBe(4);
 
-    // Emit test ticket on Tab A -> syncs to Tab B
+    // Emit test Senha on Tab A -> syncs to Tab B
     const emitted = await tabA.emitirSenhaTeste();
     expect(emitted.codigo_verificador).toHaveLength(4);
     for (const ch of emitted.codigo_verificador) {
@@ -242,6 +254,43 @@ describe('LocalDemoTransport Multi-Tab Sync, Offline AdminApi & Zero Auto-Bot', 
         (p) => p.codigo === emitted.senha.codigo,
       ),
     ).toBe(true);
+
+    // Live chamarProximo on Tab A delivers call_announced to TV stream on both Tab A and Tab B with seq > last_seq
+    const tabATvSnapshots: TvStreamSnapshot[] = [];
+    const tabATvEvents: TvStreamEvent[] = [];
+    const tabBTvSnapshots: TvStreamSnapshot[] = [];
+    const tabBTvEvents: TvStreamEvent[] = [];
+    const subTvA = tabA.connect(
+      'tv',
+      { unidade_id: tabA.getUnidadeId() },
+      {
+        onSnapshot: (s) => tabATvSnapshots.push(s),
+        onEvent: (e) => tabATvEvents.push(e),
+      },
+    );
+    const subTvB = tabB.connect(
+      'tv',
+      { unidade_id: tabB.getUnidadeId() },
+      {
+        onSnapshot: (s) => tabBTvSnapshots.push(s),
+        onEvent: (e) => tabBTvEvents.push(e),
+      },
+    );
+    const openMesa = tabBStations[0]!.mesas.find((m) => m.status === 'aberta')!;
+    const called = await tabA.chamarProximo(tabA.getUnidadeId(), openMesa.id);
+    expect(tabATvSnapshots).toHaveLength(1);
+    expect(tabBTvSnapshots).toHaveLength(1);
+    const annA = tabATvEvents.find((e) => e.type === 'call_announced');
+    const annB = tabBTvEvents.find((e) => e.type === 'call_announced');
+    expect(annA).toBeDefined();
+    expect(annB).toBeDefined();
+    expect(annA!.seq).toBeGreaterThan(tabATvSnapshots[0]!.last_seq);
+    expect(annB!.seq).toBeGreaterThan(tabBTvSnapshots[0]!.last_seq);
+    if (annB?.type === 'call_announced') {
+      expect(annB.data.codigo).toBe(called.passagem.codigo);
+    }
+    subTvA.close();
+    subTvB.close();
 
     // Offline Admin API mutation on Tab A -> syncs to Tab B
     const adminApiA = tabA.createDemoAdminApi();
@@ -260,8 +309,8 @@ describe('LocalDemoTransport Multi-Tab Sync, Offline AdminApi & Zero Auto-Bot', 
       tabBStations[tabBStations.length - 1]!.filas.some((f) => f.prefixo === 'RT'),
     ).toBe(true);
 
-    const rtTicket = await tabA.emitirSenhaTeste(createdQueue.fila.id);
-    expect(rtTicket.senha.codigo).toBe('RT-001');
+    const rtSenha = await tabA.emitirSenhaTeste(createdQueue.fila.id);
+    expect(rtSenha.senha.codigo).toBe('RT-001');
 
     const csv = await adminApiA.exportarCsvAuditoria(tabA.getUnidadeId(), {
       de: '2026-12-13',
@@ -285,7 +334,7 @@ describe('LocalDemoTransport Multi-Tab Sync, Offline AdminApi & Zero Auto-Bot', 
     fetchSpy.mockRestore();
   });
 
-  it('never emits automatic background tickets over elapsed time', async () => {
+  it('never emits automatic background Senhas over elapsed time', async () => {
     vi.useFakeTimers();
     const storage = createMemoryStorage();
     const bus = new TestBroadcastBus();
@@ -366,7 +415,7 @@ describe('/demo Topbar & Split-Screen 2x2 UI', () => {
     const unmuteBtn = await within(q3).findByRole('button', { name: 'Ativar som' });
     expect(unmuteBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Visão 1: emit ticket in Totem -> click post-emission shortcut to open Celular
+    // Visão 1: emit Senha in Totem -> click post-emission shortcut to open Celular
     const v1Toggle = within(q1).getByRole('tablist', { name: 'Modo da Visão 1' });
     expect(within(v1Toggle).getByRole('tab', { name: 'Totem' })).toHaveAttribute(
       'aria-selected',

@@ -27,10 +27,10 @@ export function DemoQuadrant({
     <section
       data-testid={testId}
       aria-label={title}
-      className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[20px] border ${
+      className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border ${
         darkHeader
           ? 'border-[#27272a] bg-[#09090b]'
-          : 'border-[var(--qf-border-strong)] bg-[var(--qf-surface)]'
+          : 'border-[var(--qf-border)] bg-[var(--qf-bg)]'
       }`}
     >
       <div

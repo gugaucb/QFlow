@@ -37,6 +37,7 @@ export interface DemoWorkspaceProps {
   readonly unidade: UnidadeDto;
   readonly mesas: readonly MesaDto[];
   readonly senhas: readonly DemoSenhaOption[];
+  readonly resetVersion?: number;
   readonly busy: boolean;
   readonly onEmitirSenhaTeste: () => void;
   readonly onResetarCenario: () => void;
@@ -60,6 +61,7 @@ export function DemoWorkspace({
   unidade,
   mesas,
   senhas,
+  resetVersion = 1,
   busy,
   onEmitirSenhaTeste,
   onResetarCenario,
@@ -268,7 +270,7 @@ export function DemoWorkspace({
 
   const renderVisao4 = () => (
     <AdminView
-      key={`admin-${unidade.template_nicho}`}
+      key={`admin-${unidade.template_nicho}-${resetVersion}`}
       transport={transport}
       adminApi={adminApi}
       unidade={unidade}

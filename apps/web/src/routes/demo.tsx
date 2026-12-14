@@ -7,13 +7,14 @@ import { LocalDemoTransport } from '../transports/local-demo-transport.js';
 
 /**
  * Isolated demonstration route (`/demo`). Only this route may import
- * `LocalDemoTransport` and `DemoTransportControls`.
+ * `LocalDemoTransport`.
  */
 export default function DemoRoute() {
   const [transport, setTransport] = useState<LocalDemoTransport | null>(null);
   const [unidade, setUnidade] = useState<UnidadeDto | null>(null);
   const [senhas, setSenhas] = useState<readonly DemoSenhaOption[]>([]);
   const [mesas, setMesas] = useState<readonly MesaDto[]>([]);
+  const [resetVersion, setResetVersion] = useState<number>(1);
   const [busy, setBusy] = useState(false);
 
   const adminApi = useMemo(
@@ -28,6 +29,7 @@ export default function DemoRoute() {
     const syncDemoSnapshot = () => {
       setUnidade(instance.getUnidade());
       setSenhas(instance.getDemoSenhasSummary());
+      setResetVersion(instance.getResetVersion());
     };
     syncDemoSnapshot();
 
@@ -100,6 +102,7 @@ export default function DemoRoute() {
       unidade={unidade}
       mesas={mesas}
       senhas={senhas}
+      resetVersion={resetVersion}
       busy={busy}
       onEmitirSenhaTeste={() => void handleEmitirSenhaTeste()}
       onResetarCenario={() => void handleResetarCenario()}

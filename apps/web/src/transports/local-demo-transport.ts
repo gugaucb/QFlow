@@ -2,7 +2,6 @@ import type {
   AlertaOperacionalDto,
   AtendenteDto,
   DestinoDto,
-  DispositivoPareadoDto,
   DispositivoStatusDto,
   EmitirSenhaInput,
   EmitirSenhaResponse,
@@ -38,7 +37,6 @@ import type {
 } from '@qflow/contracts';
 import type { DemoTransportControls } from '@qflow/contracts/demo';
 import {
-  CSV_UTF8_BOM,
   DomainError,
   PIN_BLOQUEIO_MS,
   PIN_MAX_TENTATIVAS,
@@ -53,33 +51,30 @@ import {
   encaminharPassagem,
   encerrarExpediente,
   forcarPausaMesa,
-  formatarLinhaCsv,
-  isPinTrivial,
   pularPassagem,
   reencaminharPassagem,
   reinserirPassagem,
   resolverSlaMinutosVigente,
   trocarAtendenteMesa,
-  validarConfiguracaoFilas,
-  validarEdicaoFila,
-  validarPinAtendente,
-  validarPrefixoFila,
-  validarReaplicacaoTemplateNicho,
   type EventoDominio,
   type ExpedienteEncerramentoModo,
-  type Fila,
   type ForcarPausaDesfecho,
   type Mesa,
   type Passagem,
   type TemplateNichoKey,
 } from '@qflow/domain';
-import type { AdminUnitApi, DispositivoEscopoPayload } from './admin-api.js';
+import type { AdminUnitApi } from './admin-api.js';
+import {
+  createDemoAdminApiAdapter,
+  type DemoMutationHints,
+} from './demo-admin-api.js';
 import {
   DEMO_ORG_ID,
   buildDemoSeedState,
   generateSafeVerifierCode,
   makeDemoUuid,
-  type DemoAtendenteRecord,
+  mapDomainEventoToDto,
+  stripPinFromAtendente,
   type DemoPersistedState,
 } from './demo-seed.js';
 
@@ -102,9 +97,15 @@ export interface DemoSenhaSummary {
   readonly filaNome: string;
 }
 
+interface BroadcastEventHints extends DemoMutationHints {
+  eventos?: readonly EventoDominio[];
+  expedienteStatusChanged?: boolean;
+}
+
 interface DemoBroadcastMessage {
   type: 'state_sync';
   state: DemoPersistedState;
+  hints?: BroadcastEventHints;
 }
 
 export interface LocalDemoTransportOptions {
@@ -120,20 +121,13 @@ interface ActiveSub {
   handlers: StreamHandlers<SseStreamName>;
 }
 
-interface MutationDispatchHints {
-  eventos?: readonly EventoDominio[];
-  updatedMesaIds?: readonly string[];
-  unitConfigUpdated?: boolean;
-  expedienteStatusChanged?: boolean;
-  filasUpdated?: boolean;
-}
-
 const WEIGHTED_DEMO_PREFIXES = ['G', 'P', 'G', 'E', 'R', 'G', 'P', 'G'] as const;
-
-function stripPin(atendente: DemoAtendenteRecord): AtendenteDto {
-  const { pin: _pin, ...dto } = atendente;
-  return dto;
-}
+const NON_TV_STREAMS: readonly SseStreamName[] = [
+  'totem',
+  'station',
+  'noc',
+  'ticket',
+];
 
 function isValidPersistedState(parsed: unknown): parsed is DemoPersistedState {
   if (!parsed || typeof parsed !== 'object') {
@@ -175,6 +169,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     if (restored && !options.initialTemplate) {
       this.state = {
         ...restored,
+        resetVersion: restored.resetVersion ?? 1,
         mesaLockById: restored.mesaLockById ?? {},
       };
     } else {
@@ -197,15 +192,37 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       this.channel.onmessage = (event: MessageEvent<DemoBroadcastMessage>) => {
         const msg = event.data;
         if (msg && msg.type === 'state_sync' && isValidPersistedState(msg.state)) {
-          this.state = {
-            ...msg.state,
-            mesaLockById: msg.state.mesaLockById ?? {},
-          };
-          this.pushSnapshotsToAll();
-          this.notifyDemoListeners();
+          this.applyRemoteSync(msg.state, msg.hints);
         }
       };
     }
+  }
+
+  private applyRemoteSync(
+    remoteState: DemoPersistedState,
+    hints?: BroadcastEventHints,
+  ): void {
+    const normalized: DemoPersistedState = {
+      ...remoteState,
+      resetVersion: remoteState.resetVersion ?? 1,
+      mesaLockById: remoteState.mesaLockById ?? {},
+    };
+
+    if (!hints || hints.fullReset) {
+      this.state = normalized;
+      this.pushSnapshotsToAll();
+      this.notifyDemoListeners();
+      return;
+    }
+
+    // Deliver non-TV snapshots at `snapshotSeq < finalSeq`, then emit live events
+    // at `finalSeq` so `TvView` processes `call_announced`/`call_recalled` without dropping them.
+    const snapshotSeq = Math.max(1, normalized.seq - 1);
+    this.state = { ...normalized, seq: snapshotSeq };
+    this.pushSnapshotsToAll(NON_TV_STREAMS);
+    this.state = normalized;
+    this.pushEventsToAll(hints, normalized.seq);
+    this.notifyDemoListeners();
   }
 
   getUnidadeId(): string {
@@ -214,6 +231,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   getUnidade(): UnidadeDto {
     return this.state.unidade;
+  }
+
+  getResetVersion(): number {
+    return this.state.resetVersion;
   }
 
   getDemoSenhasSummary(): readonly DemoSenhaSummary[] {
@@ -277,55 +298,75 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   private commitState(
     next: DemoPersistedState,
-    hints?: MutationDispatchHints,
+    hints?: BroadcastEventHints,
   ): void {
-    let nextSeq = next.seq + 1;
+    const isFullReset = !hints || Boolean(hints.fullReset);
+    const snapshotSeq = next.seq + 1;
     let nextIdCounter = next.idCounter;
     let nextEventos = next.eventos;
 
     if (hints?.eventos && hints.eventos.length > 0) {
+      let evSeq = snapshotSeq;
       const appended: EventoSenhaDto[] = hints.eventos.map((ev) => {
-        nextSeq += 1;
+        evSeq += 1;
         nextIdCounter += 1;
-        return {
-          seq: nextSeq,
-          id: makeDemoUuid(nextIdCounter),
-          organizacao_id: DEMO_ORG_ID,
-          unidade_id: next.unidade.id,
-          expediente_id: next.domainState.expediente.id,
-          senha_id: ev.senha_id,
-          passagem_id: ev.passagem_id,
-          tipo: ev.tipo,
-          mesa_id: ev.mesa_id,
-          atendente_id: ev.atendente_id,
-          ator_usuario_id: null,
-          payload: { ...ev.payload },
-          criado_em: ev.criado_em,
-        };
+        return mapDomainEventoToDto(
+          ev,
+          evSeq,
+          makeDemoUuid(nextIdCounter),
+          next.unidade.id,
+          next.domainState.expediente.id,
+        );
       });
       nextEventos = [...nextEventos, ...appended];
     }
 
-    this.state = {
+    const finalSeq = isFullReset ? snapshotSeq : snapshotSeq + Math.max(1, hints?.eventos?.length ?? 0);
+    const resetVersion = isFullReset ? next.resetVersion + 1 : next.resetVersion;
+
+    const finalState: DemoPersistedState = {
       ...next,
-      seq: nextSeq,
+      seq: finalSeq,
+      resetVersion,
       idCounter: nextIdCounter,
       eventos: nextEventos,
     };
+
+    if (isFullReset) {
+      this.state = finalState;
+      this.writeToStorage();
+      this.broadcastState(finalState, hints);
+      this.pushSnapshotsToAll();
+      this.notifyDemoListeners();
+      return;
+    }
+
+    // Incremental mutations emit non-TV snapshots at `snapshotSeq < finalSeq`,
+    // then dispatch live events at `finalSeq` so `TvView` announces every call.
+    this.state = { ...finalState, seq: snapshotSeq };
+    this.pushSnapshotsToAll(NON_TV_STREAMS);
+    this.state = finalState;
     this.writeToStorage();
+    this.broadcastState(finalState, hints);
+    if (hints) {
+      this.pushEventsToAll(hints, finalSeq);
+    }
+    this.notifyDemoListeners();
+  }
+
+  private broadcastState(
+    state: DemoPersistedState,
+    hints?: BroadcastEventHints,
+  ): void {
     try {
       this.channel?.postMessage({
         type: 'state_sync',
-        state: this.state,
+        state,
+        ...(hints ? { hints } : {}),
       } satisfies DemoBroadcastMessage);
     } catch {
       // Ignore BroadcastChannel InvalidStateError if disposed during StrictMode remount
     }
-    this.pushSnapshotsToAll();
-    if (hints) {
-      this.pushEventsToAll(hints);
-    }
-    this.notifyDemoListeners();
   }
 
   private nextUuid(): string {
@@ -660,15 +701,17 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     return snap as StreamSnapshotMap[K];
   }
 
-  private pushSnapshotsToAll(): void {
+  private pushSnapshotsToAll(streams?: readonly SseStreamName[]): void {
     for (const sub of this.subs) {
+      if (streams && !streams.includes(sub.stream)) {
+        continue;
+      }
       sub.handlers.onSnapshot(this.buildSnapshot(sub.stream, sub.params));
     }
   }
 
-  private pushEventsToAll(hints: MutationDispatchHints): void {
+  private pushEventsToAll(hints: BroadcastEventHints, seq: number): void {
     const serverNow = this.nowIso();
-    const seq = this.state.seq;
     const d = this.state.domainState;
 
     for (const sub of this.subs) {
@@ -903,7 +946,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       template ?? this.state.unidade.template_nicho,
       this.nowFn(),
     );
-    this.commitState(next);
+    this.commitState(
+      { ...next, resetVersion: this.state.resetVersion },
+      { fullReset: true },
+    );
   }
 
   async trocarTemplateDemo(template: TemplateNichoKey): Promise<void> {
@@ -913,508 +959,18 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   // --- Offline AdminUnitApi for /demo ---
 
   createDemoAdminApi(): AdminUnitApi {
-    return {
-      listarFilas: async () => ({ filas: this.mapFilasDto() }),
-
-      criarFila: async (_unidadeId, input) => {
-        const prefixo = input.prefixo.trim().toUpperCase();
-        validarPrefixoFila(prefixo);
-        const novaFila: Fila = {
-          id: this.nextUuid(),
-          unidade_id: this.state.unidade.id,
-          nome: input.nome.trim(),
-          prefixo,
-          obrigatoria: false,
-          peso: input.peso,
-          sla_minutos: input.sla_minutos,
-          encaminha_por_padrao: input.encaminha_por_padrao,
-          descricao_curta: input.descricao_curta,
-          icone: input.icone,
-          cor_swatch: input.cor_swatch,
-          ativo: true,
-        };
-        const nextFilas = [...this.state.domainState.filas, novaFila];
-        validarConfiguracaoFilas(nextFilas);
-        this.commitState(
-          {
-            ...this.state,
-            domainState: { ...this.state.domainState, filas: nextFilas },
-          },
-          { filasUpdated: true },
-        );
-        return {
-          fila: {
-            ...novaFila,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      atualizarFila: async (_unidadeId, filaId, input) => {
-        const atual = this.state.domainState.filas.find((f) => f.id === filaId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Fila não encontrada.');
-        }
-        const atualizada = validarEdicaoFila(
-          atual,
-          input,
-          this.state.domainState.filas,
-        );
-        const nextFilas = this.state.domainState.filas.map((f) =>
-          f.id === filaId ? atualizada : f,
-        );
-        this.commitState(
-          {
-            ...this.state,
-            domainState: { ...this.state.domainState, filas: nextFilas },
-          },
-          { filasUpdated: true },
-        );
-        return {
-          fila: {
-            ...atualizada,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      listarEtapas: async () => ({ etapas: this.mapEtapasDto() }),
-
-      criarEtapa: async (_unidadeId, input) => {
-        const nova = {
-          id: this.nextUuid(),
-          unidade_id: this.state.unidade.id,
-          nome: input.nome.trim(),
-          ordem: input.ordem,
-          rotulo_mesa: input.rotulo_mesa.trim(),
-          meta_tma_minutos: input.meta_tma_minutos,
-          ativo: true,
-        };
-        this.commitState({
-          ...this.state,
-          domainState: {
-            ...this.state.domainState,
-            etapas: [...this.state.domainState.etapas, nova],
-          },
-        });
-        return {
-          etapa: {
-            ...nova,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      atualizarEtapa: async (_unidadeId, etapaId, input) => {
-        const atual = this.state.domainState.etapas.find((e) => e.id === etapaId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Etapa não encontrada.');
-        }
-        const atualizada = { ...atual, ...input };
-        this.commitState({
-          ...this.state,
-          domainState: {
-            ...this.state.domainState,
-            etapas: this.state.domainState.etapas.map((e) =>
-              e.id === etapaId ? atualizada : e,
-            ),
-          },
-        });
-        return {
-          etapa: {
-            ...atualizada,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      listarDestinos: async () => ({ destinos: this.mapDestinosDto() }),
-
-      criarDestino: async (_unidadeId, input) => {
-        const novo = {
-          id: this.nextUuid(),
-          unidade_id: this.state.unidade.id,
-          etapa_id: input.etapa_id,
-          nome: input.nome.trim(),
-          sla_minutos: input.sla_minutos,
-          ativo: true,
-        };
-        this.commitState({
-          ...this.state,
-          domainState: {
-            ...this.state.domainState,
-            destinos: [...this.state.domainState.destinos, novo],
-          },
-        });
-        return {
-          destino: {
-            ...novo,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      atualizarDestino: async (_unidadeId, destinoId, input) => {
-        const atual = this.state.domainState.destinos.find((d) => d.id === destinoId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Destino não encontrado.');
-        }
-        const atualizado = { ...atual, ...input };
-        this.commitState({
-          ...this.state,
-          domainState: {
-            ...this.state.domainState,
-            destinos: this.state.domainState.destinos.map((d) =>
-              d.id === destinoId ? atualizado : d,
-            ),
-          },
-        });
-        return {
-          destino: {
-            ...atualizado,
-            organizacao_id: DEMO_ORG_ID,
-            criado_em: this.state.unidade.criado_em,
-          },
-        };
-      },
-
-      listarMesas: async () => ({
-        mesas: this.state.domainState.mesas.map((m) => this.mapMesaDto(m)),
-      }),
-
-      criarMesa: async (_unidadeId, input) => {
-        const nova: Mesa = {
-          id: this.nextUuid(),
-          unidade_id: this.state.unidade.id,
-          etapa_id: input.etapa_id,
-          destino_id: input.destino_id,
-          nome: input.nome.trim(),
-          status: 'fechada',
-          atendente_atual_id: null,
-          fila_ids: [...input.fila_ids],
-          ativo: true,
-        };
-        this.commitState(
-          {
-            ...this.state,
-            domainState: {
-              ...this.state.domainState,
-              mesas: [...this.state.domainState.mesas, nova],
-            },
-          },
-          { updatedMesaIds: [nova.id] },
-        );
-        return { mesa: this.mapMesaDto(nova) };
-      },
-
-      atualizarMesa: async (_unidadeId, mesaId, input) => {
-        const atual = this.state.domainState.mesas.find((m) => m.id === mesaId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Mesa não encontrada.');
-        }
-        const atualizada: Mesa = { ...atual, ...input };
-        this.commitState(
-          {
-            ...this.state,
-            domainState: {
-              ...this.state.domainState,
-              mesas: this.state.domainState.mesas.map((m) =>
-                m.id === mesaId ? atualizada : m,
-              ),
-            },
-          },
-          { updatedMesaIds: [mesaId] },
-        );
-        return { mesa: this.mapMesaDto(atualizada) };
-      },
-
-      atualizarConfiguracoes: async (_unidadeId, input) => {
-        const updatedUnidade: UnidadeDto = {
-          ...this.state.unidade,
-          ...input,
-          atualizado_em: this.nowIso(),
-        };
-        this.commitState(
-          {
-            ...this.state,
-            unidade: updatedUnidade,
-            domainState: {
-              ...this.state.domainState,
-              modo_multi_etapa: updatedUnidade.modo_multi_etapa,
-            },
-          },
-          { unitConfigUpdated: true },
-        );
-        return { unidade: updatedUnidade };
-      },
-
-      reaplicarTemplate: async (_unidadeId, templateNicho) => {
-        validarReaplicacaoTemplateNicho(this.state.domainState);
-        const fresh = buildDemoSeedState(templateNicho, this.nowFn());
-        const nextUnidade: UnidadeDto = {
-          ...fresh.unidade,
-          recepcao_aberta: this.state.domainState.recepcao_aberta,
-        };
-        this.commitState(
-          {
-            ...this.state,
-            unidade: nextUnidade,
-            domainState: {
-              ...this.state.domainState,
-              modo_multi_etapa: fresh.domainState.modo_multi_etapa,
-              etapas: fresh.domainState.etapas,
-              destinos: fresh.domainState.destinos,
-              filas: fresh.domainState.filas,
-              mesas: fresh.domainState.mesas,
-              swrr_scopes: [],
-            },
-          },
-          { unitConfigUpdated: true, filasUpdated: true },
-        );
-        return {
-          unidade: nextUnidade,
-          etapas: this.mapEtapasDto(),
-          destinos: this.mapDestinosDto(),
-          filas: this.mapFilasDto(),
-          mesas: this.state.domainState.mesas.map((m) => this.mapMesaDto(m)),
-        };
-      },
-
-      listarAtendentes: async () => ({
-        atendentes: this.state.atendentes.map(stripPin),
-      }),
-
-      criarAtendente: async (_unidadeId, input) => {
-        let pin = input.pin ?? '';
-        if (input.modo_autenticacao === 'pin') {
-          validarPinAtendente(pin);
-          const duplicate = this.state.atendentes.some(
-            (a) => a.ativo && a.pin === pin,
-          );
-          if (duplicate) {
-            throw new DomainError(
-              'PIN_DUPLICATE',
-              'Este PIN já está em uso por outro Atendente ativo.',
-            );
-          }
-        } else {
-          pin = '0000';
-        }
-        const nowIso = this.nowIso();
-        const novo: DemoAtendenteRecord = {
-          id: this.nextUuid(),
-          organizacao_id: DEMO_ORG_ID,
-          unidade_id: this.state.unidade.id,
-          usuario_id: input.usuario_id ?? null,
-          nome: input.nome.trim(),
-          modo_autenticacao: input.modo_autenticacao,
-          ativo: true,
-          pin,
-          criado_em: nowIso,
-          atualizado_em: nowIso,
-        };
-        this.commitState({
-          ...this.state,
-          atendentes: [...this.state.atendentes, novo],
-        });
-        return { atendente: stripPin(novo) };
-      },
-
-      atualizarAtendente: async (_unidadeId, atendenteId, input) => {
-        const atual = this.state.atendentes.find((a) => a.id === atendenteId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Atendente não encontrado.');
-        }
-        const atualizado: DemoAtendenteRecord = {
-          ...atual,
-          ...input,
-          atualizado_em: this.nowIso(),
-        };
-        this.commitState({
-          ...this.state,
-          atendentes: this.state.atendentes.map((a) =>
-            a.id === atendenteId ? atualizado : a,
-          ),
-        });
-        return { atendente: stripPin(atualizado) };
-      },
-
-      redefinirPinAtendente: async (_unidadeId, atendenteId) => {
-        const atual = this.state.atendentes.find((a) => a.id === atendenteId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Atendente não encontrado.');
-        }
-        const usedPins = new Set(
-          this.state.atendentes
-            .filter((a) => a.ativo && a.id !== atendenteId)
-            .map((a) => a.pin),
-        );
-        let generatedPin = '7391';
-        for (let candidate = 1357; candidate <= 9753; candidate += 113) {
-          const str = String(candidate).padStart(4, '0');
-          if (!isPinTrivial(str) && !usedPins.has(str)) {
-            generatedPin = str;
-            break;
-          }
-        }
-        const atualizado: DemoAtendenteRecord = {
-          ...atual,
-          pin: generatedPin,
-          atualizado_em: this.nowIso(),
-        };
-        this.commitState({
-          ...this.state,
-          atendentes: this.state.atendentes.map((a) =>
-            a.id === atendenteId ? atualizado : a,
-          ),
-        });
-        return { atendente: stripPin(atualizado), pin_gerado: generatedPin };
-      },
-
-      listarDispositivos: async () => ({
-        dispositivos: this.state.dispositivos.filter((d) => d.revogado_em === null),
-      }),
-
-      confirmarDispositivo: async (_unidadeId, input) => {
-        const escopos = (input.escopos ?? []).map((esc: DispositivoEscopoPayload) => ({
-          id: this.nextUuid(),
-          etapa_id: esc.etapa_id ?? null,
-          destino_id: esc.destino_id ?? null,
-        }));
-        const nowIso = this.nowIso();
-        const novo: DispositivoPareadoDto = {
-          id: this.nextUuid(),
-          organizacao_id: DEMO_ORG_ID,
-          unidade_id: this.state.unidade.id,
-          tipo: input.tipo,
-          apelido: input.apelido.trim(),
-          mesa_padrao_id: input.mesa_padrao_id ?? null,
-          escopos,
-          ultimo_heartbeat_em: nowIso,
-          revogado_em: null,
-          criado_em: nowIso,
-        };
-        this.commitState({
-          ...this.state,
-          dispositivos: [...this.state.dispositivos, novo],
-        });
-        return { dispositivo: novo };
-      },
-
-      atualizarDispositivo: async (_unidadeId, dispositivoId, input) => {
-        const atual = this.state.dispositivos.find((d) => d.id === dispositivoId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Dispositivo não encontrado.');
-        }
-        const atualizado: DispositivoPareadoDto = {
-          ...atual,
-          ...(input.apelido !== undefined ? { apelido: input.apelido.trim() } : {}),
-          ...(input.mesa_padrao_id !== undefined
-            ? { mesa_padrao_id: input.mesa_padrao_id }
-            : {}),
-          ...(input.escopos !== undefined
-            ? {
-                escopos: input.escopos.map((esc: DispositivoEscopoPayload) => ({
-                  id: this.nextUuid(),
-                  etapa_id: esc.etapa_id ?? null,
-                  destino_id: esc.destino_id ?? null,
-                })),
-              }
-            : {}),
-        };
-        this.commitState({
-          ...this.state,
-          dispositivos: this.state.dispositivos.map((d) =>
-            d.id === dispositivoId ? atualizado : d,
-          ),
-        });
-        return { dispositivo: atualizado };
-      },
-
-      revogarDispositivo: async (_unidadeId, dispositivoId) => {
-        const atual = this.state.dispositivos.find((d) => d.id === dispositivoId);
-        if (!atual) {
-          throw new DomainError('NOT_FOUND', 'Dispositivo não encontrado.');
-        }
-        const revogado: DispositivoPareadoDto = {
-          ...atual,
-          revogado_em: this.nowIso(),
-        };
-        this.commitState({
-          ...this.state,
-          dispositivos: this.state.dispositivos.map((d) =>
-            d.id === dispositivoId ? revogado : d,
-          ),
-        });
-        return { dispositivo: revogado };
-      },
-
-      listarPendencias: async () => {
-        const passagens = this.state.domainState.passagens;
-        return {
-          puladas: passagens
-            .filter((p) => p.estado === 'pulada')
-            .map((p) => this.mapPassagemDto(p)),
-          encaminhadas_aguardando: passagens
-            .filter((p) => p.estado === 'esperando' && p.ordem > 1)
-            .map((p) => this.mapPassagemDto(p)),
-        };
-      },
-
-      listarEventos: async (_unidadeId, query = {}) => {
-        const filtered = this.state.eventos
-          .filter((ev) => (query.tipo ? ev.tipo === query.tipo : true))
-          .filter((ev) =>
-            query.cursor_seq !== undefined ? ev.seq < query.cursor_seq : true,
-          )
-          .sort((a, b) => b.seq - a.seq);
-        const limite = query.limite ?? 50;
-        const page = filtered.slice(0, limite);
-        const nextCursor =
-          filtered.length > limite ? page[page.length - 1]!.seq : null;
-        return { eventos: page, next_cursor_seq: nextCursor };
-      },
-
-      exportarCsvAuditoria: async (_unidadeId, query) => {
-        const d = this.state.domainState;
-        const senhasById = new Map(d.senhas.map((s) => [s.id, s]));
-        const filasById = new Map(d.filas.map((f) => [f.id, f]));
-        const mesasById = new Map(d.mesas.map((m) => [m.id, m]));
-
-        const header = formatarLinhaCsv([
-          'Seq',
-          'Data/Hora',
-          'Tipo',
-          'Senha',
-          'Fila',
-          'Mesa',
-        ]);
-        const rows = this.state.eventos
-          .filter((ev) => (query.tipo ? ev.tipo === query.tipo : true))
-          .map((ev) => {
-            const senha = senhasById.get(ev.senha_id);
-            const fila = senha ? filasById.get(senha.fila_id) : undefined;
-            const mesa = ev.mesa_id ? mesasById.get(ev.mesa_id) : undefined;
-            return formatarLinhaCsv([
-              ev.seq,
-              ev.criado_em,
-              ev.tipo,
-              senha?.codigo ?? '',
-              fila ? `${fila.prefixo} - ${fila.nome}` : '',
-              mesa?.nome ?? '',
-            ]);
-          });
-        return {
-          filename: `qflow-auditoria-demo-${query.de}-a-${query.ate}.csv`,
-          content: `${CSV_UTF8_BOM}${[header, ...rows].join('\n')}`,
-        };
-      },
-    };
+    return createDemoAdminApiAdapter({
+      getState: () => this.state,
+      nextUuid: () => this.nextUuid(),
+      nowIso: () => this.nowIso(),
+      nowMs: () => this.nowFn(),
+      commit: (next, hints) => this.commitState(next, hints),
+      mapPassagemDto: (p) => this.mapPassagemDto(p),
+      mapMesaDto: (m) => this.mapMesaDto(m),
+      mapFilasDto: () => this.mapFilasDto(),
+      mapEtapasDto: () => this.mapEtapasDto(),
+      mapDestinosDto: () => this.mapDestinosDto(),
+    });
   }
 
   // --- QueueTransport Methods ---
@@ -1549,7 +1105,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       { updatedMesaIds: [mesaId] },
     );
     const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
-    return { mesa: this.mapMesaDto(updatedMesa), atendente: stripPin(atendente) };
+    return {
+      mesa: this.mapMesaDto(updatedMesa),
+      atendente: stripPinFromAtendente(atendente),
+    };
   }
 
   async entrarMesa(
@@ -1593,7 +1152,10 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       { updatedMesaIds: [mesaId] },
     );
     const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
-    return { mesa: this.mapMesaDto(updatedMesa), atendente: stripPin(atendente) };
+    return {
+      mesa: this.mapMesaDto(updatedMesa),
+      atendente: stripPinFromAtendente(atendente),
+    };
   }
 
   async sairMesa(_unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
