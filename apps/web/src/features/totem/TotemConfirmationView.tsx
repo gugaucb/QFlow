@@ -1,8 +1,8 @@
-import { Check, Plus, Printer, QrCode } from 'lucide-react';
+import { Check, Plus, Printer, QrCode, Smartphone } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { EmitirSenhaResponse, FilaDto, TotemStreamSnapshot } from '@qflow/contracts';
 import type { ThermalPrintResult, ThermalSenhaPayload } from '../../lib/print-80mm.js';
-import { TactileButton } from '../../components/ui/index.js';
+import { PillButton, TactileButton } from '../../components/ui/index.js';
 import { TotemPrintReceipt } from './TotemPrintReceipt.js';
 import { TotemQrCode } from './TotemQrCode.js';
 import { getSwatchInkOnWhite } from './totem-layout.js';
@@ -14,6 +14,10 @@ export interface TotemConfirmationViewProps {
   receiptPayload: ThermalSenhaPayload;
   remainingSeconds: number;
   printResult: ThermalPrintResult | null;
+  postEmitAction?: {
+    label: string;
+    onClick: (issued: EmitirSenhaResponse) => void;
+  };
   onExtendTimer: () => void;
   onDone: () => void;
 }
@@ -25,6 +29,7 @@ export function TotemConfirmationView({
   receiptPayload,
   remainingSeconds,
   printResult,
+  postEmitAction,
   onExtendTimer,
   onDone,
 }: TotemConfirmationViewProps) {
@@ -36,7 +41,7 @@ export function TotemConfirmationView({
     <section
       data-testid="totem-confirmation"
       aria-live="polite"
-      className="qf-transition-enter overflow-hidden rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)]"
+      className="qf-transition-enter @container overflow-hidden rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)]"
     >
       <div
         className="h-2.5 w-full"
@@ -44,7 +49,7 @@ export function TotemConfirmationView({
         aria-hidden="true"
       />
 
-      <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+      <div className="grid gap-8 p-6 sm:p-8 @2xl:grid-cols-[1.15fr_0.85fr] @2xl:items-center">
         <div>
           <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
             Sua senha está pronta
@@ -111,6 +116,17 @@ export function TotemConfirmationView({
                 {issued.codigo_verificador}
               </span>
             </p>
+            {postEmitAction ? (
+              <div className="mt-3 flex justify-center">
+                <PillButton
+                  variant="secondary"
+                  icon={<Smartphone size={16} strokeWidth={2.25} />}
+                  onClick={() => postEmitAction.onClick(issued)}
+                >
+                  {postEmitAction.label}
+                </PillButton>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

@@ -33,12 +33,19 @@ import {
   sortFilasForTotem,
 } from './totem-layout.js';
 
+export interface TotemPostEmitAction {
+  label: string;
+  onClick: (issued: EmitirSenhaResponse) => void;
+}
+
 export interface TotemViewProps {
   transport: QueueTransport;
   unidadeId: string;
   isRoot?: boolean;
   origin?: string;
   onDeviceRevoked?: () => void;
+  onSenhaEmitida?: (issued: EmitirSenhaResponse) => void;
+  postEmitAction?: TotemPostEmitAction;
   printFn?: () => void;
   serialPort?: SerialPortLike | null;
 }
@@ -67,6 +74,8 @@ export function TotemView({
   isRoot = true,
   origin,
   onDeviceRevoked,
+  onSenhaEmitida,
+  postEmitAction,
   printFn,
   serialPort,
 }: TotemViewProps) {
@@ -334,6 +343,7 @@ export function TotemView({
           receiptPayload,
           printResult: null,
         });
+        onSenhaEmitida?.(res);
       } catch (err) {
         setEmitError(
           err instanceof Error
@@ -345,7 +355,7 @@ export function TotemView({
         setEmittingFilaId(null);
       }
     },
-    [snapshot, isNetworkBlocked, operationalBlock, transport, unidadeId, origin],
+    [snapshot, isNetworkBlocked, operationalBlock, transport, unidadeId, origin, onSenhaEmitida],
   );
 
   const handleExtendTimer = useCallback(() => {
@@ -353,7 +363,11 @@ export function TotemView({
   }, []);
 
   return (
-    <SurfaceFrame surface="totem" root={isRoot} className="flex min-h-screen flex-col">
+    <SurfaceFrame
+      surface="totem"
+      root={isRoot}
+      className={`flex flex-col @container ${isRoot ? 'min-h-screen' : 'min-h-full'}`}
+    >
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
           <QFlowLogo size="md" />
@@ -386,6 +400,7 @@ export function TotemView({
               receiptPayload={issuedState.receiptPayload}
               remainingSeconds={remainingSeconds}
               printResult={issuedState.printResult}
+              {...(postEmitAction ? { postEmitAction } : {})}
               onExtendTimer={handleExtendTimer}
               onDone={handleReturnHome}
             />

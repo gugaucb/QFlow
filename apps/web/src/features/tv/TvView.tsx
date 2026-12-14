@@ -362,10 +362,10 @@ export function TvView({
       onMouseMove={resetControlBarTimer}
       onTouchStart={resetControlBarTimer}
       onKeyDown={resetControlBarTimer}
-      className={`relative flex flex-col ${
+      className={`relative flex flex-col @container ${
         isRoot
           ? 'min-h-screen lg:h-screen lg:overflow-hidden'
-          : 'min-h-[540px] lg:h-full lg:overflow-hidden'
+          : 'min-h-full'
       }`}
     >
       <div className="flex min-h-0 flex-1 flex-col">

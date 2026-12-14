@@ -2,10 +2,13 @@ import type {
   AlertaOperacionalDto,
   AtendenteDto,
   DestinoDto,
+  DispositivoPareadoDto,
+  DispositivoStatusDto,
   EmitirSenhaInput,
   EmitirSenhaResponse,
   EntrarPinInput,
   EtapaDto,
+  EventoSenhaDto,
   FilaDto,
   IdempotentMutationOptions,
   KpiExpedienteDto,
@@ -35,6 +38,7 @@ import type {
 } from '@qflow/contracts';
 import type { DemoTransportControls } from '@qflow/contracts/demo';
 import {
+  CSV_UTF8_BOM,
   DomainError,
   PIN_BLOQUEIO_MS,
   PIN_MAX_TENTATIVAS,
@@ -49,51 +53,53 @@ import {
   encaminharPassagem,
   encerrarExpediente,
   forcarPausaMesa,
-  getNicheTemplate,
+  formatarLinhaCsv,
+  isPinTrivial,
   pularPassagem,
   reencaminharPassagem,
   reinserirPassagem,
   resolverSlaMinutosVigente,
   trocarAtendenteMesa,
+  validarConfiguracaoFilas,
+  validarEdicaoFila,
+  validarPinAtendente,
+  validarPrefixoFila,
+  validarReaplicacaoTemplateNicho,
   type EventoDominio,
   type ExpedienteEncerramentoModo,
+  type Fila,
   type ForcarPausaDesfecho,
   type Mesa,
   type Passagem,
   type TemplateNichoKey,
-  type UnidadeOperacionalState,
 } from '@qflow/domain';
+import type { AdminUnitApi, DispositivoEscopoPayload } from './admin-api.js';
+import {
+  DEMO_ORG_ID,
+  buildDemoSeedState,
+  generateSafeVerifierCode,
+  makeDemoUuid,
+  type DemoAtendenteRecord,
+  type DemoPersistedState,
+} from './demo-seed.js';
 
 export const DEMO_BROADCAST_CHANNEL = 'qflow-demo-v1';
 export const DEMO_STORAGE_KEY = 'qflow-demo-state-v1';
 
-const DEMO_ORG_ID = '01950000-0000-7000-8000-000000000010';
-const DEMO_UNIDADE_ID = '01950000-0000-7000-8000-000000000020';
-const DEMO_EXPEDIENTE_ID = '01950000-0000-7000-8000-000000000030';
+export type {
+  DemoAtendenteRecord,
+  DemoMesaLockMeta,
+  DemoPersistedState,
+  DemoSenhaMeta,
+} from './demo-seed.js';
 
-interface DemoAtendenteRecord extends AtendenteDto {
-  pin: string;
-}
-
-interface DemoSenhaMeta {
-  token_publico: string;
-  codigo_verificador: string;
-}
-
-interface DemoMesaLockMeta {
-  pin_tentativas_falhas: number;
-  pin_bloqueada_ate: string | null;
-}
-
-export interface DemoPersistedState {
-  version: 1;
-  seq: number;
-  idCounter: number;
-  unidade: UnidadeDto;
-  atendentes: DemoAtendenteRecord[];
-  senhasMetaById: Record<string, DemoSenhaMeta>;
-  mesaLockById: Record<string, DemoMesaLockMeta>;
-  domainState: UnidadeOperacionalState;
+export interface DemoSenhaSummary {
+  readonly senhaId: string;
+  readonly codigo: string;
+  readonly tokenPublico: string;
+  readonly codigoVerificador: string;
+  readonly estado: Passagem['estado'];
+  readonly filaNome: string;
 }
 
 interface DemoBroadcastMessage {
@@ -108,187 +114,6 @@ export interface LocalDemoTransportOptions {
   initialTemplate?: TemplateNichoKey;
 }
 
-function makeUuid(counter: number): string {
-  const hex = counter.toString(16).padStart(12, '0');
-  return `01950000-0000-7000-8000-${hex}`;
-}
-
-function buildInitialDemoState(
-  templateKey: TemplateNichoKey,
-  nowMs: number,
-): DemoPersistedState {
-  const tpl = getNicheTemplate(templateKey);
-  const nowIso = new Date(nowMs).toISOString();
-  const sixHoursAgoIso = new Date(nowMs - 6 * 3_600_000).toISOString();
-  const dataOperacional = nowIso.slice(0, 10);
-
-  let counter = 100;
-  const nextId = () => {
-    counter += 1;
-    return makeUuid(counter);
-  };
-
-  const unidade: UnidadeDto = {
-    id: DEMO_UNIDADE_ID,
-    organizacao_id: DEMO_ORG_ID,
-    nome: `Unidade Demo (${tpl.nome})`,
-    slug: `demo-${templateKey}`,
-    timezone: 'America/Sao_Paulo',
-    hora_virada_expediente: '00:00',
-    recepcao_aberta: true,
-    horario_funcionamento: 'Segunda a Sexta, 07h às 19h',
-    template_nicho: templateKey,
-    modo_multi_etapa: tpl.modo_multi_etapa,
-    dicionario_rotulos: { ...tpl.dicionario_rotulos },
-    voz_sintetizada: true,
-    fonte_extra_grande_padrao: false,
-    impressao_termica: false,
-    midia_tv: false,
-    video_propaganda_url: null,
-    modo_privacidade_lgpd: tpl.modo_privacidade_lgpd,
-    criado_em: sixHoursAgoIso,
-    atualizado_em: nowIso,
-  };
-
-  const etapas = tpl.etapas.map((etapaTpl) => ({
-    id: nextId(),
-    unidade_id: DEMO_UNIDADE_ID,
-    nome: etapaTpl.nome,
-    ordem: etapaTpl.ordem,
-    rotulo_mesa: etapaTpl.rotulo_mesa,
-    meta_tma_minutos: etapaTpl.meta_tma_minutos,
-    ativo: true,
-  }));
-
-  const destinos = tpl.etapas.flatMap((etapaTpl, idx) => {
-    const etapa = etapas[idx]!;
-    return etapaTpl.destinos.map((destTpl) => ({
-      id: nextId(),
-      unidade_id: DEMO_UNIDADE_ID,
-      etapa_id: etapa.id,
-      nome: destTpl.nome,
-      sla_minutos: destTpl.sla_minutos,
-      ativo: true,
-    }));
-  });
-
-  const filas = tpl.filas_iniciais.map((filaTpl) => ({
-    id: nextId(),
-    unidade_id: DEMO_UNIDADE_ID,
-    nome: filaTpl.nome,
-    prefixo: filaTpl.prefixo,
-    obrigatoria: filaTpl.obrigatoria,
-    peso: filaTpl.peso,
-    sla_minutos: filaTpl.sla_minutos,
-    encaminha_por_padrao: filaTpl.encaminha_por_padrao,
-    descricao_curta: filaTpl.descricao_curta,
-    icone: filaTpl.icone,
-    cor_swatch: filaTpl.cor_swatch,
-    ativo: true,
-  }));
-
-  const pins = ['2580', '3691', '4712', '5823', '6934'];
-  const nomes = [
-    'Ana Paula Silva',
-    'Carlos Eduardo Lima',
-    'Mariana Souza',
-    'Roberto Ferreira',
-    'Juliana Costa',
-  ];
-
-  const atendentes: DemoAtendenteRecord[] = nomes.map((nome, idx) => ({
-    id: nextId(),
-    organizacao_id: DEMO_ORG_ID,
-    unidade_id: DEMO_UNIDADE_ID,
-    usuario_id: null,
-    nome,
-    modo_autenticacao: 'pin',
-    ativo: true,
-    pin: pins[idx]!,
-    criado_em: sixHoursAgoIso,
-    atualizado_em: nowIso,
-  }));
-
-  const firstEtapa = etapas[0]!;
-  const firstDestino = destinos.find((d) => d.etapa_id === firstEtapa.id)!;
-  const secondaryDestinos = destinos.filter((d) => d.etapa_id !== firstEtapa.id);
-  const allFilaIds = filas.map((f) => f.id);
-
-  const mesas: Mesa[] = Array.from({ length: 5 }, (_, idx) => {
-    const dest =
-      idx >= 3 && secondaryDestinos.length > 0
-        ? secondaryDestinos[(idx - 3) % secondaryDestinos.length]!
-        : firstDestino;
-    const etapa = etapas.find((e) => e.id === dest.etapa_id)!;
-    return {
-      id: nextId(),
-      unidade_id: DEMO_UNIDADE_ID,
-      etapa_id: etapa.id,
-      destino_id: dest.id,
-      nome: `${etapa.rotulo_mesa} ${String(idx + 1).padStart(2, '0')}`,
-      status: idx === 4 ? 'pausa' : 'aberta',
-      atendente_atual_id: atendentes[idx]!.id,
-      fila_ids: etapa.ordem === 1 ? [...allFilaIds] : [],
-      ativo: true,
-    };
-  });
-
-  let domainState: UnidadeOperacionalState = {
-    unidade_id: DEMO_UNIDADE_ID,
-    recepcao_aberta: true,
-    modo_multi_etapa: tpl.modo_multi_etapa,
-    expediente: {
-      id: DEMO_EXPEDIENTE_ID,
-      unidade_id: DEMO_UNIDADE_ID,
-      data_operacional: dataOperacional,
-      status: 'aberto',
-      aberto_em: sixHoursAgoIso,
-      encerrado_em: null,
-      encerrado_por: null,
-    },
-    etapas,
-    destinos,
-    filas,
-    mesas,
-    senhas: [],
-    passagens: [],
-    swrr_scopes: [],
-    contadores_por_fila: {},
-  };
-
-  const senhasMetaById: Record<string, DemoSenhaMeta> = {};
-
-  const filaSequence = [filas[0]!, filas[1]!, filas[2]!, filas[2]!, filas[3]!, filas[1]!];
-  for (let i = 0; i < filaSequence.length; i++) {
-    const fila = filaSequence[i]!;
-    const senhaId = nextId();
-    const passagemId = nextId();
-    const emitIso = new Date(nowMs - (30 - i * 4) * 60_000).toISOString();
-    const emitted = emitirSenha(domainState, {
-      fila_id: fila.id,
-      senha_id: senhaId,
-      passagem_id: passagemId,
-      server_now: emitIso,
-    });
-    domainState = emitted.state;
-    senhasMetaById[senhaId] = {
-      token_publico: `demo-token-${senhaId}`,
-      codigo_verificador: `${2 + (i % 7)}A${3 + (i % 5)}B`,
-    };
-  }
-
-  return {
-    version: 1,
-    seq: 1,
-    idCounter: counter,
-    unidade,
-    atendentes,
-    senhasMetaById,
-    mesaLockById: {},
-    domainState,
-  };
-}
-
 interface ActiveSub {
   stream: SseStreamName;
   params: StreamParamsMap[SseStreamName];
@@ -300,6 +125,28 @@ interface MutationDispatchHints {
   updatedMesaIds?: readonly string[];
   unitConfigUpdated?: boolean;
   expedienteStatusChanged?: boolean;
+  filasUpdated?: boolean;
+}
+
+const WEIGHTED_DEMO_PREFIXES = ['G', 'P', 'G', 'E', 'R', 'G', 'P', 'G'] as const;
+
+function stripPin(atendente: DemoAtendenteRecord): AtendenteDto {
+  const { pin: _pin, ...dto } = atendente;
+  return dto;
+}
+
+function isValidPersistedState(parsed: unknown): parsed is DemoPersistedState {
+  if (!parsed || typeof parsed !== 'object') {
+    return false;
+  }
+  const candidate = parsed as Partial<DemoPersistedState>;
+  return (
+    candidate.version === 1 &&
+    Array.isArray(candidate.eventos) &&
+    Array.isArray(candidate.dispositivos) &&
+    Boolean(candidate.domainState) &&
+    Boolean(candidate.unidade)
+  );
 }
 
 /**
@@ -312,6 +159,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   private readonly channel: BroadcastChannel | null;
   private readonly nowFn: () => number;
   private readonly subs = new Set<ActiveSub>();
+  private readonly demoStateListeners = new Set<() => void>();
   private state: DemoPersistedState;
 
   constructor(options: LocalDemoTransportOptions = {}) {
@@ -330,7 +178,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         mesaLockById: restored.mesaLockById ?? {},
       };
     } else {
-      this.state = buildInitialDemoState(
+      this.state = buildDemoSeedState(
         options.initialTemplate ?? 'saude',
         this.nowFn(),
       );
@@ -348,12 +196,13 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     if (this.channel) {
       this.channel.onmessage = (event: MessageEvent<DemoBroadcastMessage>) => {
         const msg = event.data;
-        if (msg && msg.type === 'state_sync' && msg.state) {
+        if (msg && msg.type === 'state_sync' && isValidPersistedState(msg.state)) {
           this.state = {
             ...msg.state,
             mesaLockById: msg.state.mesaLockById ?? {},
           };
           this.pushSnapshotsToAll();
+          this.notifyDemoListeners();
         }
       };
     }
@@ -361,6 +210,42 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   getUnidadeId(): string {
     return this.state.unidade.id;
+  }
+
+  getUnidade(): UnidadeDto {
+    return this.state.unidade;
+  }
+
+  getDemoSenhasSummary(): readonly DemoSenhaSummary[] {
+    const d = this.state.domainState;
+    const filasById = new Map(d.filas.map((f) => [f.id, f]));
+    return [...d.senhas].reverse().map((s) => {
+      const meta = this.state.senhasMetaById[s.id];
+      const latest = [...d.passagens]
+        .filter((p) => p.senha_id === s.id)
+        .sort((a, b) => b.ordem - a.ordem)[0];
+      return {
+        senhaId: s.id,
+        codigo: s.codigo,
+        tokenPublico: meta?.token_publico ?? `demo-token-${s.id}`,
+        codigoVerificador: meta?.codigo_verificador ?? '2B4C',
+        estado: latest?.estado ?? 'esperando',
+        filaNome: filasById.get(s.fila_id)?.nome ?? 'Fila',
+      };
+    });
+  }
+
+  subscribeDemoState(listener: () => void): () => void {
+    this.demoStateListeners.add(listener);
+    return () => {
+      this.demoStateListeners.delete(listener);
+    };
+  }
+
+  private notifyDemoListeners(): void {
+    for (const listener of this.demoStateListeners) {
+      listener();
+    }
   }
 
   private readFromStorage(): DemoPersistedState | null {
@@ -372,8 +257,8 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       if (!raw) {
         return null;
       }
-      const parsed = JSON.parse(raw) as DemoPersistedState;
-      return parsed && parsed.version === 1 ? parsed : null;
+      const parsed: unknown = JSON.parse(raw);
+      return isValidPersistedState(parsed) ? parsed : null;
     } catch {
       return null;
     }
@@ -394,9 +279,38 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     next: DemoPersistedState,
     hints?: MutationDispatchHints,
   ): void {
+    let nextSeq = next.seq + 1;
+    let nextIdCounter = next.idCounter;
+    let nextEventos = next.eventos;
+
+    if (hints?.eventos && hints.eventos.length > 0) {
+      const appended: EventoSenhaDto[] = hints.eventos.map((ev) => {
+        nextSeq += 1;
+        nextIdCounter += 1;
+        return {
+          seq: nextSeq,
+          id: makeDemoUuid(nextIdCounter),
+          organizacao_id: DEMO_ORG_ID,
+          unidade_id: next.unidade.id,
+          expediente_id: next.domainState.expediente.id,
+          senha_id: ev.senha_id,
+          passagem_id: ev.passagem_id,
+          tipo: ev.tipo,
+          mesa_id: ev.mesa_id,
+          atendente_id: ev.atendente_id,
+          ator_usuario_id: null,
+          payload: { ...ev.payload },
+          criado_em: ev.criado_em,
+        };
+      });
+      nextEventos = [...nextEventos, ...appended];
+    }
+
     this.state = {
       ...next,
-      seq: next.seq + 1,
+      seq: nextSeq,
+      idCounter: nextIdCounter,
+      eventos: nextEventos,
     };
     this.writeToStorage();
     try {
@@ -411,11 +325,12 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     if (hints) {
       this.pushEventsToAll(hints);
     }
+    this.notifyDemoListeners();
   }
 
   private nextUuid(): string {
     this.state.idCounter += 1;
-    return makeUuid(this.state.idCounter);
+    return makeDemoUuid(this.state.idCounter);
   }
 
   private nowIso(): string {
@@ -495,6 +410,18 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       organizacao_id: DEMO_ORG_ID,
       criado_em: this.state.unidade.criado_em,
     }));
+  }
+
+  private mapDispositivosStatus(): DispositivoStatusDto[] {
+    return this.state.dispositivos
+      .filter((disp) => disp.revogado_em === null)
+      .map((disp) => ({
+        dispositivo_id: disp.id,
+        tipo: disp.tipo,
+        apelido: disp.apelido,
+        online: true,
+        ultimo_heartbeat_em: this.nowIso(),
+      }));
   }
 
   private buildTvChamadaItem(p: Passagem, serverNow: string): TvChamadaItem {
@@ -675,7 +602,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
           .filter((p) => p.estado === 'esperando' && p.ordem > 1)
           .map((p) => this.mapPassagemDto(p)),
         swrr_scopes: d.swrr_scopes.map((s, idx) => ({
-          id: makeUuid(9000 + idx),
+          id: makeDemoUuid(9000 + idx),
           expediente_id: d.expediente.id,
           escopo_tipo: s.escopo_tipo,
           escopo_id: s.escopo_id,
@@ -717,7 +644,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         passagens_expediente: d.passagens.map((p) => this.mapPassagemDto(p)),
         kpis_expediente: kpis,
         series_horarias: series,
-        dispositivos_status: [],
+        dispositivos_status: this.mapDispositivosStatus(),
         alertas_ativos: alertasAtivos,
         last_seq: this.state.seq,
         server_now: serverNow,
@@ -748,6 +675,14 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       if (sub.stream === 'totem') {
         const emitTotem = (ev: TotemStreamEvent) =>
           (sub.handlers as StreamHandlers<'totem'>).onEvent(ev);
+        if (hints.filasUpdated) {
+          emitTotem({
+            type: 'filas_updated',
+            seq,
+            server_now: serverNow,
+            data: { filas_ativas: this.mapFilasDto().filter((f) => f.ativo) },
+          });
+        }
         if (hints.unitConfigUpdated) {
           emitTotem({
             type: 'unit_config_updated',
@@ -949,8 +884,13 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   async emitirSenhaTeste(filaId?: string): Promise<EmitirSenhaResponse> {
     const activeFilas = this.state.domainState.filas.filter((f) => f.ativo);
+    const targetPrefix =
+      WEIGHTED_DEMO_PREFIXES[
+        this.state.domainState.senhas.length % WEIGHTED_DEMO_PREFIXES.length
+      ];
     const chosenFila =
       (filaId ? activeFilas.find((f) => f.id === filaId) : undefined) ??
+      activeFilas.find((f) => f.prefixo === targetPrefix) ??
       activeFilas[this.state.seq % activeFilas.length];
     if (!chosenFila) {
       throw new DomainError('VALIDATION_ERROR', 'Nenhuma Fila ativa para emissão.');
@@ -959,7 +899,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   }
 
   async resetarCenario(template?: TemplateNichoKey): Promise<void> {
-    const next = buildInitialDemoState(
+    const next = buildDemoSeedState(
       template ?? this.state.unidade.template_nicho,
       this.nowFn(),
     );
@@ -968,6 +908,513 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   async trocarTemplateDemo(template: TemplateNichoKey): Promise<void> {
     await this.resetarCenario(template);
+  }
+
+  // --- Offline AdminUnitApi for /demo ---
+
+  createDemoAdminApi(): AdminUnitApi {
+    return {
+      listarFilas: async () => ({ filas: this.mapFilasDto() }),
+
+      criarFila: async (_unidadeId, input) => {
+        const prefixo = input.prefixo.trim().toUpperCase();
+        validarPrefixoFila(prefixo);
+        const novaFila: Fila = {
+          id: this.nextUuid(),
+          unidade_id: this.state.unidade.id,
+          nome: input.nome.trim(),
+          prefixo,
+          obrigatoria: false,
+          peso: input.peso,
+          sla_minutos: input.sla_minutos,
+          encaminha_por_padrao: input.encaminha_por_padrao,
+          descricao_curta: input.descricao_curta,
+          icone: input.icone,
+          cor_swatch: input.cor_swatch,
+          ativo: true,
+        };
+        const nextFilas = [...this.state.domainState.filas, novaFila];
+        validarConfiguracaoFilas(nextFilas);
+        this.commitState(
+          {
+            ...this.state,
+            domainState: { ...this.state.domainState, filas: nextFilas },
+          },
+          { filasUpdated: true },
+        );
+        return {
+          fila: {
+            ...novaFila,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      atualizarFila: async (_unidadeId, filaId, input) => {
+        const atual = this.state.domainState.filas.find((f) => f.id === filaId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Fila não encontrada.');
+        }
+        const atualizada = validarEdicaoFila(
+          atual,
+          input,
+          this.state.domainState.filas,
+        );
+        const nextFilas = this.state.domainState.filas.map((f) =>
+          f.id === filaId ? atualizada : f,
+        );
+        this.commitState(
+          {
+            ...this.state,
+            domainState: { ...this.state.domainState, filas: nextFilas },
+          },
+          { filasUpdated: true },
+        );
+        return {
+          fila: {
+            ...atualizada,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      listarEtapas: async () => ({ etapas: this.mapEtapasDto() }),
+
+      criarEtapa: async (_unidadeId, input) => {
+        const nova = {
+          id: this.nextUuid(),
+          unidade_id: this.state.unidade.id,
+          nome: input.nome.trim(),
+          ordem: input.ordem,
+          rotulo_mesa: input.rotulo_mesa.trim(),
+          meta_tma_minutos: input.meta_tma_minutos,
+          ativo: true,
+        };
+        this.commitState({
+          ...this.state,
+          domainState: {
+            ...this.state.domainState,
+            etapas: [...this.state.domainState.etapas, nova],
+          },
+        });
+        return {
+          etapa: {
+            ...nova,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      atualizarEtapa: async (_unidadeId, etapaId, input) => {
+        const atual = this.state.domainState.etapas.find((e) => e.id === etapaId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Etapa não encontrada.');
+        }
+        const atualizada = { ...atual, ...input };
+        this.commitState({
+          ...this.state,
+          domainState: {
+            ...this.state.domainState,
+            etapas: this.state.domainState.etapas.map((e) =>
+              e.id === etapaId ? atualizada : e,
+            ),
+          },
+        });
+        return {
+          etapa: {
+            ...atualizada,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      listarDestinos: async () => ({ destinos: this.mapDestinosDto() }),
+
+      criarDestino: async (_unidadeId, input) => {
+        const novo = {
+          id: this.nextUuid(),
+          unidade_id: this.state.unidade.id,
+          etapa_id: input.etapa_id,
+          nome: input.nome.trim(),
+          sla_minutos: input.sla_minutos,
+          ativo: true,
+        };
+        this.commitState({
+          ...this.state,
+          domainState: {
+            ...this.state.domainState,
+            destinos: [...this.state.domainState.destinos, novo],
+          },
+        });
+        return {
+          destino: {
+            ...novo,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      atualizarDestino: async (_unidadeId, destinoId, input) => {
+        const atual = this.state.domainState.destinos.find((d) => d.id === destinoId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Destino não encontrado.');
+        }
+        const atualizado = { ...atual, ...input };
+        this.commitState({
+          ...this.state,
+          domainState: {
+            ...this.state.domainState,
+            destinos: this.state.domainState.destinos.map((d) =>
+              d.id === destinoId ? atualizado : d,
+            ),
+          },
+        });
+        return {
+          destino: {
+            ...atualizado,
+            organizacao_id: DEMO_ORG_ID,
+            criado_em: this.state.unidade.criado_em,
+          },
+        };
+      },
+
+      listarMesas: async () => ({
+        mesas: this.state.domainState.mesas.map((m) => this.mapMesaDto(m)),
+      }),
+
+      criarMesa: async (_unidadeId, input) => {
+        const nova: Mesa = {
+          id: this.nextUuid(),
+          unidade_id: this.state.unidade.id,
+          etapa_id: input.etapa_id,
+          destino_id: input.destino_id,
+          nome: input.nome.trim(),
+          status: 'fechada',
+          atendente_atual_id: null,
+          fila_ids: [...input.fila_ids],
+          ativo: true,
+        };
+        this.commitState(
+          {
+            ...this.state,
+            domainState: {
+              ...this.state.domainState,
+              mesas: [...this.state.domainState.mesas, nova],
+            },
+          },
+          { updatedMesaIds: [nova.id] },
+        );
+        return { mesa: this.mapMesaDto(nova) };
+      },
+
+      atualizarMesa: async (_unidadeId, mesaId, input) => {
+        const atual = this.state.domainState.mesas.find((m) => m.id === mesaId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Mesa não encontrada.');
+        }
+        const atualizada: Mesa = { ...atual, ...input };
+        this.commitState(
+          {
+            ...this.state,
+            domainState: {
+              ...this.state.domainState,
+              mesas: this.state.domainState.mesas.map((m) =>
+                m.id === mesaId ? atualizada : m,
+              ),
+            },
+          },
+          { updatedMesaIds: [mesaId] },
+        );
+        return { mesa: this.mapMesaDto(atualizada) };
+      },
+
+      atualizarConfiguracoes: async (_unidadeId, input) => {
+        const updatedUnidade: UnidadeDto = {
+          ...this.state.unidade,
+          ...input,
+          atualizado_em: this.nowIso(),
+        };
+        this.commitState(
+          {
+            ...this.state,
+            unidade: updatedUnidade,
+            domainState: {
+              ...this.state.domainState,
+              modo_multi_etapa: updatedUnidade.modo_multi_etapa,
+            },
+          },
+          { unitConfigUpdated: true },
+        );
+        return { unidade: updatedUnidade };
+      },
+
+      reaplicarTemplate: async (_unidadeId, templateNicho) => {
+        validarReaplicacaoTemplateNicho(this.state.domainState);
+        const fresh = buildDemoSeedState(templateNicho, this.nowFn());
+        const nextUnidade: UnidadeDto = {
+          ...fresh.unidade,
+          recepcao_aberta: this.state.domainState.recepcao_aberta,
+        };
+        this.commitState(
+          {
+            ...this.state,
+            unidade: nextUnidade,
+            domainState: {
+              ...this.state.domainState,
+              modo_multi_etapa: fresh.domainState.modo_multi_etapa,
+              etapas: fresh.domainState.etapas,
+              destinos: fresh.domainState.destinos,
+              filas: fresh.domainState.filas,
+              mesas: fresh.domainState.mesas,
+              swrr_scopes: [],
+            },
+          },
+          { unitConfigUpdated: true, filasUpdated: true },
+        );
+        return {
+          unidade: nextUnidade,
+          etapas: this.mapEtapasDto(),
+          destinos: this.mapDestinosDto(),
+          filas: this.mapFilasDto(),
+          mesas: this.state.domainState.mesas.map((m) => this.mapMesaDto(m)),
+        };
+      },
+
+      listarAtendentes: async () => ({
+        atendentes: this.state.atendentes.map(stripPin),
+      }),
+
+      criarAtendente: async (_unidadeId, input) => {
+        let pin = input.pin ?? '';
+        if (input.modo_autenticacao === 'pin') {
+          validarPinAtendente(pin);
+          const duplicate = this.state.atendentes.some(
+            (a) => a.ativo && a.pin === pin,
+          );
+          if (duplicate) {
+            throw new DomainError(
+              'PIN_DUPLICATE',
+              'Este PIN já está em uso por outro Atendente ativo.',
+            );
+          }
+        } else {
+          pin = '0000';
+        }
+        const nowIso = this.nowIso();
+        const novo: DemoAtendenteRecord = {
+          id: this.nextUuid(),
+          organizacao_id: DEMO_ORG_ID,
+          unidade_id: this.state.unidade.id,
+          usuario_id: input.usuario_id ?? null,
+          nome: input.nome.trim(),
+          modo_autenticacao: input.modo_autenticacao,
+          ativo: true,
+          pin,
+          criado_em: nowIso,
+          atualizado_em: nowIso,
+        };
+        this.commitState({
+          ...this.state,
+          atendentes: [...this.state.atendentes, novo],
+        });
+        return { atendente: stripPin(novo) };
+      },
+
+      atualizarAtendente: async (_unidadeId, atendenteId, input) => {
+        const atual = this.state.atendentes.find((a) => a.id === atendenteId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Atendente não encontrado.');
+        }
+        const atualizado: DemoAtendenteRecord = {
+          ...atual,
+          ...input,
+          atualizado_em: this.nowIso(),
+        };
+        this.commitState({
+          ...this.state,
+          atendentes: this.state.atendentes.map((a) =>
+            a.id === atendenteId ? atualizado : a,
+          ),
+        });
+        return { atendente: stripPin(atualizado) };
+      },
+
+      redefinirPinAtendente: async (_unidadeId, atendenteId) => {
+        const atual = this.state.atendentes.find((a) => a.id === atendenteId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Atendente não encontrado.');
+        }
+        const usedPins = new Set(
+          this.state.atendentes
+            .filter((a) => a.ativo && a.id !== atendenteId)
+            .map((a) => a.pin),
+        );
+        let generatedPin = '7391';
+        for (let candidate = 1357; candidate <= 9753; candidate += 113) {
+          const str = String(candidate).padStart(4, '0');
+          if (!isPinTrivial(str) && !usedPins.has(str)) {
+            generatedPin = str;
+            break;
+          }
+        }
+        const atualizado: DemoAtendenteRecord = {
+          ...atual,
+          pin: generatedPin,
+          atualizado_em: this.nowIso(),
+        };
+        this.commitState({
+          ...this.state,
+          atendentes: this.state.atendentes.map((a) =>
+            a.id === atendenteId ? atualizado : a,
+          ),
+        });
+        return { atendente: stripPin(atualizado), pin_gerado: generatedPin };
+      },
+
+      listarDispositivos: async () => ({
+        dispositivos: this.state.dispositivos.filter((d) => d.revogado_em === null),
+      }),
+
+      confirmarDispositivo: async (_unidadeId, input) => {
+        const escopos = (input.escopos ?? []).map((esc: DispositivoEscopoPayload) => ({
+          id: this.nextUuid(),
+          etapa_id: esc.etapa_id ?? null,
+          destino_id: esc.destino_id ?? null,
+        }));
+        const nowIso = this.nowIso();
+        const novo: DispositivoPareadoDto = {
+          id: this.nextUuid(),
+          organizacao_id: DEMO_ORG_ID,
+          unidade_id: this.state.unidade.id,
+          tipo: input.tipo,
+          apelido: input.apelido.trim(),
+          mesa_padrao_id: input.mesa_padrao_id ?? null,
+          escopos,
+          ultimo_heartbeat_em: nowIso,
+          revogado_em: null,
+          criado_em: nowIso,
+        };
+        this.commitState({
+          ...this.state,
+          dispositivos: [...this.state.dispositivos, novo],
+        });
+        return { dispositivo: novo };
+      },
+
+      atualizarDispositivo: async (_unidadeId, dispositivoId, input) => {
+        const atual = this.state.dispositivos.find((d) => d.id === dispositivoId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Dispositivo não encontrado.');
+        }
+        const atualizado: DispositivoPareadoDto = {
+          ...atual,
+          ...(input.apelido !== undefined ? { apelido: input.apelido.trim() } : {}),
+          ...(input.mesa_padrao_id !== undefined
+            ? { mesa_padrao_id: input.mesa_padrao_id }
+            : {}),
+          ...(input.escopos !== undefined
+            ? {
+                escopos: input.escopos.map((esc: DispositivoEscopoPayload) => ({
+                  id: this.nextUuid(),
+                  etapa_id: esc.etapa_id ?? null,
+                  destino_id: esc.destino_id ?? null,
+                })),
+              }
+            : {}),
+        };
+        this.commitState({
+          ...this.state,
+          dispositivos: this.state.dispositivos.map((d) =>
+            d.id === dispositivoId ? atualizado : d,
+          ),
+        });
+        return { dispositivo: atualizado };
+      },
+
+      revogarDispositivo: async (_unidadeId, dispositivoId) => {
+        const atual = this.state.dispositivos.find((d) => d.id === dispositivoId);
+        if (!atual) {
+          throw new DomainError('NOT_FOUND', 'Dispositivo não encontrado.');
+        }
+        const revogado: DispositivoPareadoDto = {
+          ...atual,
+          revogado_em: this.nowIso(),
+        };
+        this.commitState({
+          ...this.state,
+          dispositivos: this.state.dispositivos.map((d) =>
+            d.id === dispositivoId ? revogado : d,
+          ),
+        });
+        return { dispositivo: revogado };
+      },
+
+      listarPendencias: async () => {
+        const passagens = this.state.domainState.passagens;
+        return {
+          puladas: passagens
+            .filter((p) => p.estado === 'pulada')
+            .map((p) => this.mapPassagemDto(p)),
+          encaminhadas_aguardando: passagens
+            .filter((p) => p.estado === 'esperando' && p.ordem > 1)
+            .map((p) => this.mapPassagemDto(p)),
+        };
+      },
+
+      listarEventos: async (_unidadeId, query = {}) => {
+        const filtered = this.state.eventos
+          .filter((ev) => (query.tipo ? ev.tipo === query.tipo : true))
+          .filter((ev) =>
+            query.cursor_seq !== undefined ? ev.seq < query.cursor_seq : true,
+          )
+          .sort((a, b) => b.seq - a.seq);
+        const limite = query.limite ?? 50;
+        const page = filtered.slice(0, limite);
+        const nextCursor =
+          filtered.length > limite ? page[page.length - 1]!.seq : null;
+        return { eventos: page, next_cursor_seq: nextCursor };
+      },
+
+      exportarCsvAuditoria: async (_unidadeId, query) => {
+        const d = this.state.domainState;
+        const senhasById = new Map(d.senhas.map((s) => [s.id, s]));
+        const filasById = new Map(d.filas.map((f) => [f.id, f]));
+        const mesasById = new Map(d.mesas.map((m) => [m.id, m]));
+
+        const header = formatarLinhaCsv([
+          'Seq',
+          'Data/Hora',
+          'Tipo',
+          'Senha',
+          'Fila',
+          'Mesa',
+        ]);
+        const rows = this.state.eventos
+          .filter((ev) => (query.tipo ? ev.tipo === query.tipo : true))
+          .map((ev) => {
+            const senha = senhasById.get(ev.senha_id);
+            const fila = senha ? filasById.get(senha.fila_id) : undefined;
+            const mesa = ev.mesa_id ? mesasById.get(ev.mesa_id) : undefined;
+            return formatarLinhaCsv([
+              ev.seq,
+              ev.criado_em,
+              ev.tipo,
+              senha?.codigo ?? '',
+              fila ? `${fila.prefixo} - ${fila.nome}` : '',
+              mesa?.nome ?? '',
+            ]);
+          });
+        return {
+          filename: `qflow-auditoria-demo-${query.de}-a-${query.ate}.csv`,
+          content: `${CSV_UTF8_BOM}${[header, ...rows].join('\n')}`,
+        };
+      },
+    };
   }
 
   // --- QueueTransport Methods ---
@@ -987,7 +1434,9 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       server_now: nowIso,
     });
     const tokenPublico = `demo-token-${senhaId}`;
-    const codigoVerificador = '2B4C';
+    const codigoVerificador = generateSafeVerifierCode(
+      this.state.domainState.senhas.length,
+    );
     this.commitState(
       {
         ...this.state,
@@ -1100,8 +1549,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       { updatedMesaIds: [mesaId] },
     );
     const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
-    const { pin: _pin, ...atendenteDto } = atendente;
-    return { mesa: this.mapMesaDto(updatedMesa), atendente: atendenteDto };
+    return { mesa: this.mapMesaDto(updatedMesa), atendente: stripPin(atendente) };
   }
 
   async entrarMesa(
@@ -1145,8 +1593,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       { updatedMesaIds: [mesaId] },
     );
     const updatedMesa = nextMesas.find((m) => m.id === mesaId)!;
-    const { pin: _pin, ...atendenteDto } = atendente;
-    return { mesa: this.mapMesaDto(updatedMesa), atendente: atendenteDto };
+    return { mesa: this.mapMesaDto(updatedMesa), atendente: stripPin(atendente) };
   }
 
   async sairMesa(_unidadeId: string, mesaId: string): Promise<{ mesa: MesaDto }> {
@@ -1520,6 +1967,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
 
   dispose(): void {
     this.subs.clear();
+    this.demoStateListeners.clear();
     this.channel?.close();
   }
 }

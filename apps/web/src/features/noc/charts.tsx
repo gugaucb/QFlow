@@ -99,7 +99,7 @@ export function NocCharts({
   return (
     <section
       aria-label="Indicadores analíticos"
-      className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+      className="@container grid grid-cols-1 gap-4 @4xl:grid-cols-3"
     >
       {/* 1. Entradas vs. concluídos por hora */}
       <article

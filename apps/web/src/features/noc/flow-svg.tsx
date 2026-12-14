@@ -108,7 +108,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
           viewBox={`0 0 ${graph.width} ${graph.height}`}
           role="img"
           aria-label={`Diagrama de fluxo operacional com ${graph.columnCount} colunas`}
-          className="h-auto w-full min-w-[680px] select-none"
+          className="h-auto w-full min-w-[540px] @2xl:min-w-[680px] select-none"
         >
           {/* Column headers */}
           {graph.columns.map((col) => (

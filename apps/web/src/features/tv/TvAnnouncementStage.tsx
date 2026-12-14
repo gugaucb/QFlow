@@ -191,7 +191,7 @@ export function TvAnnouncementStage({
     : history.slice(0, maxHistory);
 
   return (
-    <main className="grid min-h-0 flex-1 grid-cols-1 gap-5 px-6 pb-6 pt-3 lg:grid-cols-[65fr_35fr] lg:gap-6">
+    <main className="grid min-h-0 flex-1 grid-cols-1 gap-5 px-6 pb-6 pt-3 @4xl:grid-cols-[65fr_35fr] @4xl:gap-6">
       {/* Left 65% Stage */}
       <section
         aria-label="Chamada em destaque"

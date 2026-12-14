@@ -355,9 +355,9 @@ export function DispositivosUnidadeTab({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-12">
       {/* Atendentes & PIN */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-6">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -430,7 +430,7 @@ export function DispositivosUnidadeTab({
       </section>
 
       {/* Dispositivos Pareados */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-6">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -538,7 +538,7 @@ export function DispositivosUnidadeTab({
       </section>
 
       {/* Configurações globais da Unidade */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-12">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
           Configurações da Unidade
         </h2>

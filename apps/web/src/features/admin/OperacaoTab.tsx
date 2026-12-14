@@ -479,9 +479,9 @@ export function OperacaoTab({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-12">
       {/* Card Executivo */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-7">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -540,7 +540,7 @@ export function OperacaoTab({
       </section>
 
       {/* Alertas Ativos Reais */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-5">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-5">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
           Alertas operacionais
         </h2>
@@ -591,7 +591,7 @@ export function OperacaoTab({
       </section>
 
       {/* Mesas */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-12">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -632,7 +632,7 @@ export function OperacaoTab({
                 <div
                   key={mesa.id}
                   data-testid={`mesa-row-${mesa.id}`}
-                  className="flex flex-col justify-between gap-3 py-4 lg:flex-row lg:items-center"
+                  className="flex flex-col justify-between gap-3 py-4 @4xl:flex-row @4xl:items-center"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-2.5">
@@ -711,7 +711,7 @@ export function OperacaoTab({
       </section>
 
       {/* Auditoria */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-12">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -733,7 +733,7 @@ export function OperacaoTab({
         </div>
 
         {auditoriaTab === 'pendencias' ? (
-          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-6 @4xl:grid-cols-2">
             <div>
               <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
                 Senhas puladas ({puladas.length})

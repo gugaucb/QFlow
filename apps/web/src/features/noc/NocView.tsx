@@ -27,6 +27,8 @@ import {
   type NocViewState,
 } from './noc-state.js';
 
+export type NocCompactSection = 'fluxo' | 'graficos';
+
 export interface NocViewProps {
   transport: QueueTransport;
   unidadeId: string;
@@ -34,6 +36,7 @@ export interface NocViewProps {
   onSelectUnidade?: (unidadeId: string) => void;
   isReadOnlyDevice?: boolean;
   isRoot?: boolean;
+  compactSectionToggle?: boolean;
   onDeviceRevoked?: (dispositivoId?: string) => void;
 }
 
@@ -71,12 +74,14 @@ export function NocView({
   onSelectUnidade,
   isReadOnlyDevice = false,
   isRoot = false,
+  compactSectionToggle = false,
   onDeviceRevoked,
 }: NocViewProps) {
   const [nocState, setNocState] = useState<NocViewState>(() =>
     createInitialNocState(),
   );
   const [selectedEtapaId, setSelectedEtapaId] = useState<NocEtapaScope>('all');
+  const [compactSection, setCompactSection] = useState<NocCompactSection>('fluxo');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const serverOffsetMs = useConnectionStore((s) => s.serverOffsetMs);
 
@@ -198,7 +203,7 @@ export function NocView({
   const clockLabel = formatClockHhMm(nowMs, currentUnidade?.timezone);
 
   return (
-    <SurfaceFrame surface="noc" root={isRoot} className="flex flex-col">
+    <SurfaceFrame surface="noc" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -284,7 +289,7 @@ export function NocView({
         {/* 4 KPIs in Plus Jakarta Sans tabular-nums */}
         <section
           aria-label="Indicadores principais do expediente"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-4 @4xl:grid-cols-4"
         >
           <article
             data-testid="noc-kpi-fila"
@@ -359,13 +364,31 @@ export function NocView({
           </article>
         </section>
 
-        <NocFlowSvg graph={flowGraph} />
+        {compactSectionToggle ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SegmentedControl
+              ariaLabel="Seção do NOC"
+              value={compactSection}
+              options={[
+                { value: 'fluxo', label: 'Fluxo' },
+                { value: 'graficos', label: 'Gráficos' },
+              ]}
+              onChange={setCompactSection}
+            />
+          </div>
+        ) : null}
 
-        <NocCharts
-          hourlySeries={hourlySeries}
-          filaDistribution={filaDistribution}
-          tmaByMesa={tmaByMesa}
-        />
+        {!compactSectionToggle || compactSection === 'fluxo' ? (
+          <NocFlowSvg graph={flowGraph} />
+        ) : null}
+
+        {!compactSectionToggle || compactSection === 'graficos' ? (
+          <NocCharts
+            hourlySeries={hourlySeries}
+            filaDistribution={filaDistribution}
+            tmaByMesa={tmaByMesa}
+          />
+        ) : null}
       </main>
     </SurfaceFrame>
   );

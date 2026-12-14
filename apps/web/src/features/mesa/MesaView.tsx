@@ -1019,7 +1019,7 @@ export function MesaView({
     viewModel?.mesa.atendente_atual_nome ?? seatedAtendente?.nome ?? null;
 
   return (
-    <SurfaceFrame surface="mesa" root={isRoot} className="flex flex-col">
+    <SurfaceFrame surface="mesa" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
           <div className="flex items-center gap-3.5">
@@ -1212,7 +1212,7 @@ export function MesaView({
             />
           </section>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-start">
+          <div className="grid gap-4 @4xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] @4xl:items-start">
             <section data-testid="mesa-command-zone" className="space-y-3">
               <MesaStatusBanners
                 actionError={actionError}

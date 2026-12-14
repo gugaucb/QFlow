@@ -25,7 +25,7 @@ export function CelularShell({
     <SurfaceFrame
       surface="celular"
       root={isRoot}
-      className={`flex min-h-screen flex-col ${
+      className={`flex flex-col ${isRoot ? 'min-h-screen' : 'min-h-full'} ${
         turnAlertMode
           ? 'border-4 border-[var(--qf-alert-turn-border)] bg-[var(--qf-alert-turn-bg)]'
           : ''

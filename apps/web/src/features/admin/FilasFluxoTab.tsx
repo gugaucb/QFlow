@@ -446,9 +446,9 @@ export function FilasFluxoTab({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-12">
       {/* Filas de atendimento */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-7">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
@@ -621,7 +621,7 @@ export function FilasFluxoTab({
       </section>
 
       {/* Rótulos e Template de Nicho */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-5">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-5">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
           Rótulos e Template de Nicho
         </h2>
@@ -708,7 +708,7 @@ export function FilasFluxoTab({
       </section>
 
       {/* Etapas e Destinos */}
-      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 lg:col-span-12">
+      <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">

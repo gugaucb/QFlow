@@ -48,6 +48,7 @@ export interface AdminViewProps {
   isOrgAdmin?: boolean;
   onLogout?: () => void;
   isRoot?: boolean;
+  hideExternalNavLinks?: boolean;
   initialTab?: AdminTabKey;
 }
 
@@ -85,6 +86,7 @@ export function AdminView({
   isOrgAdmin = false,
   onLogout,
   isRoot = false,
+  hideExternalNavLinks = false,
   initialTab = 'operacao',
 }: AdminViewProps) {
   const adminTheme = useUiStore((s) => s.adminThemePreference);
@@ -234,7 +236,7 @@ export function AdminView({
   const showUnitSelector = unidades && unidades.length > 1 && onSelectUnidade;
 
   return (
-    <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
+    <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
           <div className="flex items-center gap-3">
@@ -253,13 +255,13 @@ export function AdminView({
                 ))}
               </select>
             ) : (
-              <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              <span className="max-w-[220px] truncate text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] @4xl:max-w-none">
                 {localUnidade.nome}
               </span>
             )}
           </div>
 
-          <div className="max-w-full overflow-x-auto">
+          <div className="order-3 max-w-full w-full overflow-x-auto @4xl:order-none @4xl:w-auto">
             <SegmentedControl
               ariaLabel="Abas do painel administrativo"
               value={activeTab}
@@ -269,7 +271,7 @@ export function AdminView({
           </div>
 
           <div className="flex items-center gap-2">
-            {isOrgAdmin ? (
+            {!hideExternalNavLinks && isOrgAdmin ? (
               <Link
                 to="/org"
                 className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
@@ -279,18 +281,21 @@ export function AdminView({
               </Link>
             ) : null}
 
-            <Link
-              to="/noc"
-              className="qf-transition-colors inline-flex min-h-[42px] items-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
-            >
-              NOC
-            </Link>
+            {!hideExternalNavLinks ? (
+              <Link
+                to="/noc"
+                className="qf-transition-colors inline-flex min-h-[42px] items-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+              >
+                NOC
+              </Link>
+            ) : null}
 
             <PillButton
               variant="secondary"
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
+              className="whitespace-nowrap"
               icon={
                 adminTheme === 'dark' ? (
                   <Sun size={16} strokeWidth={2.25} />
@@ -306,6 +311,7 @@ export function AdminView({
               <PillButton
                 variant="secondary"
                 onClick={onLogout}
+                className="whitespace-nowrap"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
                 Sair
