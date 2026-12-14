@@ -7,6 +7,7 @@ export {
   QUEUE_ICON_OPTIONS,
   TEMPLATE_NICHO_DESCRIPTIONS,
   TIMEZONE_OPTIONS_BR,
+  buildCanonicalUnitSurfaceLinks,
   canReapplyNicheTemplate,
   formatIsoDateTimePtBr,
   getUnitOperationalDateIso,
@@ -19,5 +20,6 @@ export {
   validateFilaForm,
   validatePairingCode,
   type AdminTabKey,
+  type CanonicalUnitSurfaceLink,
   type FilaFormInput,
 } from './admin-state.js';

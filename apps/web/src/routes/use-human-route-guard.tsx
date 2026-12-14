@@ -4,26 +4,30 @@ import type { UsuarioPapel } from '@qflow/domain';
 import { QFlowLogo, SurfaceFrame } from '../components/ui/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
-import { buscarMe, logoutHumano, refreshSessaoHumana } from '../transports/auth-api.js';
+import { buscarMe, logoutHumano } from '../transports/auth-api.js';
+import {
+  ensureFreshHumanAccessToken,
+  initHumanSessionSync,
+} from '../transports/human-session-manager.js';
+import { resolveHumanLandingRoute } from './canonical-paths.js';
 
-function resolveFallbackRouteByRole(papel: UsuarioPapel): string {
-  switch (papel) {
-    case 'super_admin':
-      return '/platform';
-    case 'org_admin':
-      return '/org';
-    case 'unit_admin':
-      return '/admin';
-    case 'attendant':
-      return '/mesa';
-  }
+export function useHumanLogout(): () => void {
+  const navigate = useNavigate();
+  const clearHumanSession = useAuthStore((s) => s.clearHumanSession);
+
+  return useCallback(() => {
+    void logoutHumano().catch(() => {});
+    clearHumanSession();
+    navigate('/login', { replace: true });
+  }, [clearHumanSession, navigate]);
 }
 
 export function useHumanRouteGuard(allowedRoles: readonly UsuarioPapel[]) {
   const navigate = useNavigate();
   const usuario = useAuthStore((s) => s.usuario);
+  const organizacao = useAuthStore((s) => s.organizacao);
+  const unidades = useAuthStore((s) => s.unidades);
   const setHumanSession = useAuthStore((s) => s.setHumanSession);
-  const clearHumanSession = useAuthStore((s) => s.clearHumanSession);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
 
   const [resolvingSession, setResolvingSession] = useState(false);
@@ -31,10 +35,21 @@ export function useHumanRouteGuard(allowedRoles: readonly UsuarioPapel[]) {
   const isAllowed = Boolean(usuario && allowedRoles.includes(usuario.papel));
 
   useEffect(() => {
+    initHumanSessionSync();
+  }, []);
+
+  useEffect(() => {
     if (usuario && !isAllowed) {
-      navigate(resolveFallbackRouteByRole(usuario.papel), { replace: true });
+      navigate(
+        resolveHumanLandingRoute({
+          papel: usuario.papel,
+          organizacao,
+          unidades,
+        }),
+        { replace: true },
+      );
     }
-  }, [usuario, isAllowed, navigate]);
+  }, [usuario, organizacao, unidades, isAllowed, navigate]);
 
   useEffect(() => {
     if (usuario) {
@@ -45,16 +60,24 @@ export function useHumanRouteGuard(allowedRoles: readonly UsuarioPapel[]) {
 
     void (async () => {
       try {
-        const refreshed = await refreshSessaoHumana({
+        const freshToken = await ensureFreshHumanAccessToken(null, {
           onClockSync: syncFromServerNow,
         });
-        const me = await buscarMe(refreshed.access_token, {
+        if (!freshToken) {
+          if (!cancelled) {
+            setResolvingSession(false);
+            navigate('/login', { replace: true });
+          }
+          return;
+        }
+        const me = await buscarMe(freshToken, {
           onClockSync: syncFromServerNow,
         });
         if (!cancelled) {
           setHumanSession({
-            accessToken: refreshed.access_token,
+            accessToken: freshToken,
             usuario: me.usuario,
+            organizacao: me.organizacao ?? null,
             unidades: me.unidades,
           });
           setResolvingSession(false);
@@ -72,11 +95,7 @@ export function useHumanRouteGuard(allowedRoles: readonly UsuarioPapel[]) {
     };
   }, [usuario, navigate, setHumanSession, syncFromServerNow]);
 
-  const handleLogout = useCallback(() => {
-    void logoutHumano().catch(() => {});
-    clearHumanSession();
-    navigate('/login', { replace: true });
-  }, [clearHumanSession, navigate]);
+  const handleLogout = useHumanLogout();
 
   return {
     usuario,

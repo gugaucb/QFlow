@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, LogOut, Moon, Plus, Sun } from 'lucide-react';
 import type {
   UnidadeDto,
@@ -9,8 +10,13 @@ import {
   ConnectionBanner,
   PillButton,
   QFlowLogo,
+  SurfaceContextLockup,
   SurfaceFrame,
 } from '../../components/ui/index.js';
+import {
+  buildCanonicalUnitPath,
+  isValidCanonicalSlug,
+} from '../../routes/canonical-paths.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import type { OrgApi } from '../../transports/org-api.js';
 import { TEMPLATE_NICHO_DESCRIPTIONS } from '../admin/admin-state.js';
@@ -19,8 +25,11 @@ import { OrgUsersSection } from './OrgUsersSection.js';
 
 export interface OrgViewProps {
   orgApi: OrgApi;
+  organizacaoNome?: string | null;
+  organizacaoSlug?: string | null;
   selectedUnidadeId: string | null;
   onSelectUnidadeForAdmin: (unidadeId: string) => void;
+  onUnidadesLoaded?: (unidades: readonly UnidadeResumoDto[]) => void;
   onUnidadeCreated?: (unidade: UnidadeDto) => void;
   onLogout?: () => void;
   isRoot?: boolean;
@@ -28,8 +37,11 @@ export interface OrgViewProps {
 
 export function OrgView({
   orgApi,
+  organizacaoNome,
+  organizacaoSlug,
   selectedUnidadeId,
   onSelectUnidadeForAdmin,
+  onUnidadesLoaded,
   onUnidadeCreated,
   onLogout,
   isRoot = false,
@@ -52,10 +64,11 @@ export function OrgView({
     try {
       const res = await orgApi.listarUnidades();
       setUnidades(res.unidades);
+      onUnidadesLoaded?.(res.unidades);
     } catch {
       // Keep previous list on transient failure
     }
-  }, [orgApi]);
+  }, [orgApi, onUnidadesLoaded]);
 
   const refreshUsuarios = useCallback(async () => {
     try {
@@ -71,19 +84,36 @@ export function OrgView({
     void refreshUsuarios();
   }, [refreshUnidades, refreshUsuarios]);
 
+  const validOrgSlug = isValidCanonicalSlug(organizacaoSlug ?? undefined)
+    ? organizacaoSlug
+    : null;
+  const displayOrgNome = organizacaoNome?.trim() || null;
+
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <QFlowLogo size="md" />
+            <SurfaceContextLockup
+              testId="org-context-lockup"
+              organizacaoNome={displayOrgNome}
+              variant="divided"
+            />
             {unidades.length > 1 ? (
               <select
                 aria-label="Selecionar unidade no cabeçalho"
-                value={selectedUnidadeId ?? unidades[0]?.id ?? ''}
-                onChange={(e) => onSelectUnidadeForAdmin(e.target.value)}
-                className="min-h-[38px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    onSelectUnidadeForAdmin(e.target.value);
+                  }
+                }}
+                className="min-h-[38px] shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
+                <option value="" disabled>
+                  Ir para Unidade...
+                </option>
                 {unidades.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.nome}
@@ -93,7 +123,7 @@ export function OrgView({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <PillButton
               variant="secondary"
               onClick={() =>
@@ -129,10 +159,10 @@ export function OrgView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-              Organização
+              {displayOrgNome ?? 'Organização'}
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Visão consolidada das Unidades e gestão de acessos da rede.
+              Visão consolidada das Unidades e gestão de acessos da Organização.
             </p>
           </div>
           <PillButton
@@ -176,41 +206,63 @@ export function OrgView({
                 Nenhuma Unidade cadastrada ainda. Crie a primeira Unidade pelo botão acima.
               </p>
             ) : (
-              unidades.map((u) => (
-                <div
-                  key={u.id}
-                  data-testid={`org-unit-row-${u.id}`}
-                  className="flex flex-col justify-between gap-3 py-3.5 lg:flex-row lg:items-center"
-                >
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-                    <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
-                      {u.nome}
-                    </span>
-                    <span className="qf-mono text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                      /u/{u.slug}
-                    </span>
-                    <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                      {TEMPLATE_NICHO_DESCRIPTIONS[u.template_nicho].titulo}
-                    </span>
-                  </div>
+              unidades.map((u) => {
+                const canonicalUnitPath = validOrgSlug
+                  ? buildCanonicalUnitPath(validOrgSlug, u.slug)
+                  : `/u/${u.slug}`;
+                const canonicalAdminPath = validOrgSlug
+                  ? buildCanonicalUnitPath(validOrgSlug, u.slug, 'admin')
+                  : null;
+                const isSelected = selectedUnidadeId === u.id;
 
-                  <div className="flex flex-wrap items-center gap-4">
-                    <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] qf-tabular-nums">
-                      {u.recepcao_aberta ? 'Recepção aberta' : 'Recepção fechada'} ·{' '}
-                      {u.aguardando_count} esperando · {u.em_atendimento_count} em atendimento ·{' '}
-                      {u.mesas_abertas} mesas abertas · {u.dispositivos_offline} offline
-                    </span>
+                return (
+                  <div
+                    key={u.id}
+                    data-testid={`org-unit-row-${u.id}`}
+                    className="flex flex-col justify-between gap-3 py-3.5 lg:flex-row lg:items-center"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+                        {u.nome}
+                      </span>
+                      <span className="qf-mono text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                        {canonicalUnitPath}
+                      </span>
+                      <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                        {TEMPLATE_NICHO_DESCRIPTIONS[u.template_nicho].titulo}
+                      </span>
+                    </div>
 
-                    <PillButton
-                      variant="secondary"
-                      icon={<ArrowRight size={15} strokeWidth={2.25} />}
-                      onClick={() => onSelectUnidadeForAdmin(u.id)}
-                    >
-                      Abrir painel
-                    </PillButton>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <span className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+                        {u.recepcao_aberta ? 'Recepção aberta' : 'Recepção fechada'} ·{' '}
+                        {u.aguardando_count} esperando · {u.em_atendimento_count} em atendimento ·{' '}
+                        {u.mesas_abertas} mesas abertas · {u.dispositivos_offline} offline
+                      </span>
+
+                      {canonicalAdminPath ? (
+                        <Link
+                          to={canonicalAdminPath}
+                          onClick={() => onSelectUnidadeForAdmin(u.id)}
+                          aria-current={isSelected ? 'true' : undefined}
+                          className="qf-transition-colors inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                        >
+                          <span>Abrir painel</span>
+                          <ArrowRight size={15} strokeWidth={2.25} aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <PillButton
+                          variant="secondary"
+                          icon={<ArrowRight size={15} strokeWidth={2.25} />}
+                          onClick={() => onSelectUnidadeForAdmin(u.id)}
+                        >
+                          Abrir painel
+                        </PillButton>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </section>
@@ -227,6 +279,7 @@ export function OrgView({
       {wizardOpen ? (
         <NewUnitWizardModal
           orgApi={orgApi}
+          organizacaoSlug={validOrgSlug}
           onClose={() => setWizardOpen(false)}
           onCreated={(created) => {
             setWizardOpen(false);

@@ -5,9 +5,13 @@ import {
   Building2,
   LogOut,
   Monitor,
+  MonitorSmartphone,
   Moon,
   SlidersHorizontal,
+  Smartphone,
   Sun,
+  Ticket,
+  Tv,
 } from 'lucide-react';
 import type {
   AtendenteDto,
@@ -15,14 +19,21 @@ import type {
   QueueTransport,
   UnidadeDto,
 } from '@qflow/contracts';
+import type { ExpedienteStatus } from '@qflow/domain';
 import {
   ConnectionBanner,
   PillButton,
   QFlowLogo,
   SegmentedControl,
+  SurfaceContextLockup,
   SurfaceFrame,
   type SegmentedOption,
 } from '../../components/ui/index.js';
+import {
+  buildCanonicalOrgPath,
+  buildCanonicalUnitPath,
+  isValidCanonicalSlug,
+} from '../../routes/canonical-paths.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
@@ -36,12 +47,18 @@ import {
 import { DispositivosUnidadeTab } from './DispositivosUnidadeTab.js';
 import { FilasFluxoTab } from './FilasFluxoTab.js';
 import { OperacaoTab } from './OperacaoTab.js';
-import type { AdminTabKey } from './admin-state.js';
+import {
+  buildCanonicalUnitSurfaceLinks,
+  type AdminTabKey,
+  type CanonicalUnitSurfaceLink,
+} from './admin-state.js';
 
 export interface AdminViewProps {
   transport: QueueTransport;
   adminApi: AdminUnitApi;
   unidade: UnidadeDto;
+  organizacaoNome?: string | null;
+  organizacaoSlug?: string | null;
   unidades?: readonly UnidadeDto[];
   onSelectUnidade?: (unidadeId: string) => void;
   onUnidadeUpdated?: (unidade: UnidadeDto) => void;
@@ -80,6 +97,8 @@ export function AdminView({
   transport,
   adminApi,
   unidade,
+  organizacaoNome,
+  organizacaoSlug,
   unidades,
   onSelectUnidade,
   onUnidadeUpdated,
@@ -184,6 +203,13 @@ export function AdminView({
         },
         onEvent: (event) => {
           setNocState((prev) => applyNocEvent(prev, event));
+          if (event.type === 'expediente_status_changed') {
+            setLocalUnidade((prev) =>
+              prev.recepcao_aberta === event.data.recepcao_aberta
+                ? prev
+                : { ...prev, recepcao_aberta: event.data.recepcao_aberta },
+            );
+          }
         },
       },
     );
@@ -233,20 +259,58 @@ export function AdminView({
     return [...byId.values()];
   }, [nocState, nowMs]);
 
+  const handleExpedienteStatusChange = useCallback((status: ExpedienteStatus) => {
+    setNocState((prev) => ({ ...prev, expedienteStatus: status }));
+  }, []);
+
   const showUnitSelector = unidades && unidades.length > 1 && onSelectUnidade;
+  const displayOrgNome = nocState.organizacao?.nome ?? organizacaoNome ?? null;
+  const effectiveOrgSlug = nocState.organizacao?.slug ?? organizacaoSlug ?? null;
+  const canShowExternalNav =
+    !hideExternalNavLinks && isValidCanonicalSlug(effectiveOrgSlug ?? undefined);
+  const quickSurfaceLinks = useMemo(
+    () =>
+      canShowExternalNav && effectiveOrgSlug
+        ? buildCanonicalUnitSurfaceLinks(effectiveOrgSlug, localUnidade.slug)
+        : [],
+    [canShowExternalNav, effectiveOrgSlug, localUnidade.slug],
+  );
+
+  function renderQuickSurfaceIcon(key: CanonicalUnitSurfaceLink['key']) {
+    switch (key) {
+      case 'totem':
+        return <Ticket size={15} strokeWidth={2.25} aria-hidden="true" />;
+      case 'mesa':
+        return <Monitor size={15} strokeWidth={2.25} aria-hidden="true" />;
+      case 'tv':
+        return <Tv size={15} strokeWidth={2.25} aria-hidden="true" />;
+      case 'noc':
+        return <Activity size={15} strokeWidth={2.25} aria-hidden="true" />;
+      case 'parear':
+        return <MonitorSmartphone size={15} strokeWidth={2.25} aria-hidden="true" />;
+      case 'celular':
+        return <Smartphone size={15} strokeWidth={2.25} aria-hidden="true" />;
+    }
+  }
 
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <QFlowLogo size="md" />
+            <SurfaceContextLockup
+              testId="admin-context-lockup"
+              organizacaoNome={displayOrgNome}
+              unidadeNome={localUnidade.nome}
+              variant="divided"
+            />
             {showUnitSelector ? (
               <select
                 aria-label="Selecionar unidade"
                 value={localUnidade.id}
                 onChange={(e) => onSelectUnidade(e.target.value)}
-                className="min-h-[38px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+                className="min-h-[38px] shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
                 {unidades.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -254,11 +318,7 @@ export function AdminView({
                   </option>
                 ))}
               </select>
-            ) : (
-              <span className="max-w-[220px] truncate text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] @4xl:max-w-none">
-                {localUnidade.nome}
-              </span>
-            )}
+            ) : null}
           </div>
 
           <div className="order-3 max-w-full w-full overflow-x-auto @4xl:order-none @4xl:w-auto">
@@ -270,10 +330,10 @@ export function AdminView({
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            {!hideExternalNavLinks && isOrgAdmin ? (
+          <div className="flex shrink-0 items-center gap-2">
+            {canShowExternalNav && effectiveOrgSlug && isOrgAdmin ? (
               <Link
-                to="/org"
+                to={buildCanonicalOrgPath(effectiveOrgSlug)}
                 className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
               >
                 <Building2 size={16} strokeWidth={2.25} aria-hidden="true" />
@@ -281,9 +341,13 @@ export function AdminView({
               </Link>
             ) : null}
 
-            {!hideExternalNavLinks ? (
+            {canShowExternalNav && effectiveOrgSlug ? (
               <Link
-                to="/noc"
+                to={buildCanonicalUnitPath(
+                  effectiveOrgSlug,
+                  localUnidade.slug,
+                  'noc',
+                )}
                 className="qf-transition-colors inline-flex min-h-[42px] items-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
               >
                 NOC
@@ -330,10 +394,37 @@ export function AdminView({
               Painel administrativo
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              {localUnidade.nome} · Gestão operacional, filas, etapas e dispositivos pareados.
+              {displayOrgNome
+                ? `${displayOrgNome} · ${localUnidade.nome}`
+                : localUnidade.nome}{' '}
+              · Gestão operacional, filas, etapas e dispositivos pareados.
             </p>
           </div>
         </div>
+
+        {canShowExternalNav && quickSurfaceLinks.length > 0 ? (
+          <nav
+            aria-label="Acesso rápido às telas da Unidade"
+            data-testid="admin-quick-access-screens"
+            className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--qf-border)] bg-[var(--qf-surface)] px-4 py-3"
+          >
+            <span className="mr-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
+              Telas da unidade:
+            </span>
+            {quickSurfaceLinks.map((item) => (
+              <a
+                key={item.key}
+                href={item.path}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="qf-transition-colors inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+              >
+                {renderQuickSurfaceIcon(item.key)}
+                <span>{item.quickLabel}</span>
+              </a>
+            ))}
+          </nav>
+        ) : null}
 
         {feedback ? (
           <div
@@ -367,8 +458,12 @@ export function AdminView({
             atendentes={atendentes}
             passagensAtivas={passagensAtivas}
             alertasAtivos={combinedAlerts}
+            expedienteStatus={nocState.expedienteStatus}
             nowMs={nowMs}
+            organizacaoSlug={effectiveOrgSlug}
+            hideExternalNavLinks={hideExternalNavLinks}
             onUnidadeUpdated={handleUnidadeUpdate}
+            onExpedienteStatusChange={handleExpedienteStatusChange}
             onMesasRefresh={refreshMesas}
             onFeedback={handleFeedback}
           />
@@ -395,6 +490,8 @@ export function AdminView({
             etapas={effectiveEtapas}
             destinos={effectiveDestinos}
             nowMs={nowMs}
+            organizacaoSlug={effectiveOrgSlug}
+            hideExternalNavLinks={hideExternalNavLinks}
             onUnidadeUpdated={handleUnidadeUpdate}
             onRefreshAtendentes={refreshAtendentes}
             onRefreshDispositivos={refreshDispositivos}

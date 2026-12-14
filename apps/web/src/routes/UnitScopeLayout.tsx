@@ -210,7 +210,7 @@ function tryResolveSynchronously(params: {
     };
   }
 
-  if (usuario && accessToken && organizacao) {
+  if (usuario && accessToken && (organizacao || usuario.papel === 'super_admin')) {
     const matchedUnit = findAuthorizedHumanUnit(
       usuario,
       organizacao,
@@ -219,7 +219,7 @@ function tryResolveSynchronously(params: {
       unitSlug,
       surface,
     );
-    if (matchedUnit) {
+    if (matchedUnit && organizacao) {
       return {
         kind: 'resolved',
         targetKey,

@@ -308,6 +308,11 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
                 criado_em: new Date().toISOString(),
                 atualizado_em: new Date().toISOString(),
               },
+              organizacao: {
+                id: '01950000-0000-7000-8000-000000000001',
+                nome: 'Clínica Teste',
+                slug: 'clinica-teste',
+              },
               unidades: [
                 {
                   id: '01950000-0000-7000-8000-000000000002',
@@ -331,6 +336,32 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
                   atualizado_em: new Date().toISOString(),
                 },
               ],
+            },
+            server_now: new Date().toISOString(),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('/stream/noc')) {
+        return new Response(new ReadableStream({ start() {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+
+      if (url.includes('/api/v1/unidades/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              filas: [],
+              etapas: [],
+              destinos: [],
+              mesas: [],
+              atendentes: [],
+              dispositivos: [],
+              puladas: [],
+              encaminhadas_aguardando: [],
             },
             server_now: new Date().toISOString(),
           }),
@@ -407,8 +438,23 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
                 criado_em: new Date().toISOString(),
                 atualizado_em: new Date().toISOString(),
               },
+              organizacao: {
+                id: '01950000-0000-7000-8000-000000000001',
+                nome: 'Clínica Teste',
+                slug: 'clinica-teste',
+              },
               unidades: [],
             },
+            server_now: new Date().toISOString(),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.includes('/api/v1/organizacao/')) {
+        return new Response(
+          JSON.stringify({
+            data: { unidades: [], usuarios: [] },
             server_now: new Date().toISOString(),
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -446,7 +492,7 @@ describe('Entry Routes (/parear, /login, /convites/:token) & Production Isolatio
     fireEvent.click(screen.getByRole('button', { name: 'Ativar conta e entrar' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Organização' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Clínica Teste' })).toBeInTheDocument();
     });
     expect(useAuthStore.getState().accessToken).toBe('invite-jwt');
   });

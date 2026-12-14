@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ApiTransportError } from '../transports/api-realtime-transport.js';
 import { aceitarConvite, buscarMe } from '../transports/auth-api.js';
-import { resolveHumanLandingRoute } from './login.js';
+import { resolveHumanLandingRoute } from './canonical-paths.js';
 
 export function ConvitesRoute() {
   const { token = '' } = useParams<{ token: string }>();
@@ -49,10 +49,15 @@ export function ConvitesRoute() {
       setHumanSession({
         accessToken: acceptRes.access_token,
         usuario: meRes.usuario,
+        organizacao: meRes.organizacao ?? null,
         unidades: meRes.unidades,
       });
       navigate(
-        resolveHumanLandingRoute(meRes.usuario.papel, meRes.unidades.length),
+        resolveHumanLandingRoute({
+          papel: meRes.usuario.papel,
+          organizacao: meRes.organizacao ?? null,
+          unidades: meRes.unidades,
+        }),
         { replace: true },
       );
     } catch (err) {

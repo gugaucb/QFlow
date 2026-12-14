@@ -1,15 +1,21 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import type { UnidadeDto } from '@qflow/contracts';
+import { slugSchema, type UnidadeDto } from '@qflow/contracts';
 import {
   NICHE_TEMPLATES,
   TEMPLATE_NICHO_KEYS,
+  createDefaultHorariosFuncionamento,
+  formatHorariosFuncionamentoResumo,
+  validateHorariosFuncionamento,
+  type HorariosFuncionamentoPorDia,
   type TemplateNichoKey,
 } from '@qflow/domain';
 import { PillButton } from '../../components/ui/index.js';
+import { isValidCanonicalSlug } from '../../routes/canonical-paths.js';
 import type { OrgApi } from '../../transports/org-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { ModalDialog } from '../admin/AdminPrimitives.js';
+import { OperatingHoursEditor } from '../admin/OperatingHoursEditor.js';
 import {
   TEMPLATE_NICHO_DESCRIPTIONS,
   TIMEZONE_OPTIONS_BR,
@@ -18,12 +24,14 @@ import {
 
 export interface NewUnitWizardModalProps {
   orgApi: OrgApi;
+  organizacaoSlug?: string | null;
   onClose: () => void;
   onCreated: (unidade: UnidadeDto) => void;
 }
 
 export function NewUnitWizardModal({
   orgApi,
+  organizacaoSlug,
   onClose,
   onCreated,
 }: NewUnitWizardModalProps) {
@@ -33,9 +41,10 @@ export function NewUnitWizardModal({
   const [slugTouched, setSlugTouched] = useState(false);
   const [timezone, setTimezone] = useState('America/Sao_Paulo');
   const [horaVirada, setHoraVirada] = useState('00:00');
-  const [horarioFuncionamento, setHorarioFuncionamento] = useState(
-    'Segunda a Sexta, 08h as 18h',
-  );
+  const [horariosFuncionamento, setHorariosFuncionamento] =
+    useState<HorariosFuncionamentoPorDia | null>(() =>
+      createDefaultHorariosFuncionamento(),
+    );
   const [templateKey, setTemplateKey] = useState<TemplateNichoKey>('saude');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -54,10 +63,21 @@ export function NewUnitWizardModal({
       setErrorMessage('Informe o nome da Unidade (mínimo 2 caracteres).');
       return;
     }
-    const cleanSlug = slug.trim().toLowerCase();
-    if (!/^[a-z0-9-]{2,120}$/.test(cleanSlug)) {
-      setErrorMessage('O slug deve conter apenas letras minúsculas, números e hífens.');
+    const parsedSlug = slugSchema.safeParse(slug);
+    if (!parsedSlug.success) {
+      setErrorMessage(
+        'O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.',
+      );
       return;
+    }
+    const cleanSlug = parsedSlug.data;
+    if (horariosFuncionamento !== null) {
+      const validation = validateHorariosFuncionamento(horariosFuncionamento);
+      if (!validation.ok) {
+        setErrorMessage(validation.error);
+        return;
+      }
+      setHorariosFuncionamento(validation.normalized);
     }
     setSlug(cleanSlug);
     setStep(2);
@@ -74,7 +94,10 @@ export function NewUnitWizardModal({
         template_nicho: templateKey,
         timezone,
         hora_virada_expediente: horaVirada,
-        horario_funcionamento: horarioFuncionamento.trim(),
+        horarios_funcionamento: horariosFuncionamento,
+        horario_funcionamento: horariosFuncionamento
+          ? formatHorariosFuncionamentoResumo(horariosFuncionamento)
+          : '',
       });
       onCreated(res.unidade);
     } catch (err) {
@@ -127,7 +150,11 @@ export function NewUnitWizardModal({
               htmlFor="wizard-unit-slug"
               className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
             >
-              Slug de acesso (/u/slug)
+              Slug de acesso (
+              {isValidCanonicalSlug(organizacaoSlug ?? undefined)
+                ? `/o/${organizacaoSlug}/u/slug`
+                : '/u/slug'}
+              )
             </label>
             <input
               id="wizard-unit-slug"
@@ -181,21 +208,12 @@ export function NewUnitWizardModal({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="wizard-unit-horario"
-              className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-            >
-              Horário de funcionamento (informativo)
-            </label>
-            <input
-              id="wizard-unit-horario"
-              type="text"
-              value={horarioFuncionamento}
-              onChange={(e) => setHorarioFuncionamento(e.target.value)}
-              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-            />
-          </div>
+          <OperatingHoursEditor
+            idPrefix="wizard-operating-hours"
+            value={horariosFuncionamento}
+            onChange={setHorariosFuncionamento}
+            disabled={submitting}
+          />
 
           <div className="flex justify-end gap-2 pt-2">
             <PillButton variant="secondary" onClick={onClose}>

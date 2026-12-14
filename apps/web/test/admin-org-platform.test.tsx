@@ -30,7 +30,7 @@ import type {
   UnidadeResumoDto,
   UsuarioDto,
 } from '@qflow/contracts';
-import { COR_SWATCH_KEYS } from '@qflow/domain';
+import { COR_SWATCH_KEYS, createDefaultHorariosFuncionamento } from '@qflow/domain';
 import {
   AdminView,
   canReapplyNicheTemplate,
@@ -1034,6 +1034,202 @@ describe('Visão 4 — Dashboard Admin Bento (/admin)', () => {
       );
     });
   });
+
+  it('shows Iniciar expediente when expediente_status is encerrado, exposes unit surface URLs, and saves full unit settings', async () => {
+    const snapshot = {
+      ...makeSnapshot(),
+      expediente_status: 'encerrado' as const,
+    };
+    const transport = createMockTransport(snapshot);
+    const adminApi = createMockAdminApi();
+    const unidadeClosed = makeUnidade({ recepcao_aberta: false });
+
+    render(
+      <MemoryRouter>
+        <AdminView
+          transport={transport}
+          adminApi={adminApi}
+          unidade={unidadeClosed}
+          organizacaoNome="Clínica Alfa"
+          organizacaoSlug="clinica-alfa"
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Iniciar expediente/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /Encerrar expediente/i })).toBeNull();
+    expect(screen.getByTestId('admin-context-lockup')).toHaveTextContent(
+      /Clínica Alfa.*Unidade Centro/,
+    );
+
+    // Quick-access screen buttons visible right on the Operação tab without guessing URLs
+    const quickNav = screen.getByTestId('admin-quick-access-screens');
+    expect(within(quickNav).getByRole('link', { name: /Totem de senha/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/totem',
+    );
+    expect(within(quickNav).getByRole('link', { name: /Painel da Mesa/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/mesa',
+    );
+    expect(within(quickNav).getByRole('link', { name: /TV de Salão/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/tv',
+    );
+    expect(within(quickNav).getByRole('link', { name: /NOC Gerencial/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/noc',
+    );
+    expect(within(quickNav).getByRole('link', { name: /Parear dispositivo/i })).toHaveAttribute(
+      'href',
+      '/parear',
+    );
+    expect(
+      within(quickNav).getByRole('link', { name: /Acompanhamento celular/i }),
+    ).toHaveAttribute('href', '/o/clinica-alfa/u/centro');
+
+    // Per-desk "Abrir tela" button points straight to that Mesa
+    const mesaRow = screen.getByTestId(`mesa-row-${MESA_1_ID}`);
+    expect(within(mesaRow).getByRole('link', { name: /Abrir tela/i })).toHaveAttribute(
+      'href',
+      `/o/clinica-alfa/u/centro/mesa?mesa=${MESA_1_ID}`,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Iniciar expediente/i }));
+    await waitFor(() => {
+      expect(transport.toggleRecepcao).toHaveBeenCalledWith(UNIT_1_ID, true);
+    });
+
+    // Switch to Dispositivos e unidade tab
+    fireEvent.click(screen.getByRole('tab', { name: /Dispositivos e unidade/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Acessos e URLs da Unidade/i)).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('link', { name: /Abrir Totem de senha/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/totem',
+    );
+    expect(
+      screen.getByRole('link', { name: /Abrir Painel da Mesa/i }),
+    ).toHaveAttribute('href', '/o/clinica-alfa/u/centro/mesa');
+    expect(screen.getByRole('link', { name: /Abrir TV de Salão/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/tv',
+    );
+    expect(screen.getByRole('link', { name: /Abrir NOC Gerencial/i })).toHaveAttribute(
+      'href',
+      '/o/clinica-alfa/u/centro/noc',
+    );
+    expect(
+      screen.getByRole('link', { name: /Abrir Parear dispositivo/i }),
+    ).toHaveAttribute('href', '/parear');
+    expect(
+      screen.getByRole('link', { name: /Abrir Acompanhamento no celular/i }),
+    ).toHaveAttribute('href', '/o/clinica-alfa/u/centro');
+
+    fireEvent.change(screen.getByLabelText(/Nome da unidade/i), {
+      target: { value: 'Unidade Centro Atualizada' },
+    });
+    fireEvent.change(screen.getByLabelText(/Horário de virada do expediente/i), {
+      target: { value: '04:30' },
+    });
+
+    // Enable structured weekly multi-period operating hours
+    fireEvent.click(
+      screen.getByRole('switch', {
+        name: /Controlar atendimento por horários de funcionamento/i,
+      }),
+    );
+
+    // Activate Saturday and add a second period (e.g. 08:00–12:00 + 14:00–18:00)
+    fireEvent.click(screen.getByLabelText(/Ativar Sábado/i));
+    // Verify overlapping periods show inline validation error and block save
+    fireEvent.change(screen.getByLabelText(/Sábado período 2 início/i), {
+      target: { value: '11:00' },
+    });
+    expect(screen.getByText(/Períodos sobrepostos em Sábado/i)).toBeInTheDocument();
+
+    // Fix Saturday period 2 start back to 14:00
+    fireEvent.change(screen.getByLabelText(/Sábado período 2 início/i), {
+      target: { value: '14:00' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Salvar configurações da unidade/i }),
+    );
+    await waitFor(() => {
+      expect(adminApi.atualizarConfiguracoes).toHaveBeenCalledWith(
+        UNIT_1_ID,
+        expect.objectContaining({
+          nome: 'Unidade Centro Atualizada',
+          timezone: 'America/Sao_Paulo',
+          hora_virada_expediente: '04:30',
+          horario_funcionamento: 'Seg–Sáb: 08:00–12:00 e 14:00–18:00',
+          horarios_funcionamento: expect.objectContaining({
+            seg: [
+              { inicio: '08:00', fim: '12:00' },
+              { inicio: '14:00', fim: '18:00' },
+            ],
+            sab: [
+              { inicio: '08:00', fim: '12:00' },
+              { inicio: '14:00', fim: '18:00' },
+            ],
+          }),
+        }),
+      );
+    });
+  });
+
+  it('shows out-of-hours status badge in Operação and triggers Abertura emergencial', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 2026-12-14 is Monday; 12:30 BRT = 15:30Z (lunch break)
+    vi.setSystemTime(new Date('2026-12-14T15:30:00.000Z'));
+    try {
+      const horarios = createDefaultHorariosFuncionamento();
+      const unidade = makeUnidade({
+        recepcao_aberta: true,
+        horarios_funcionamento: horarios,
+        abertura_emergencial: false,
+      });
+      const snapshot = {
+        ...makeSnapshot({ server_now: '2026-12-14T15:30:00.000Z' }),
+        expediente_status: 'aberto' as const,
+      };
+      const transport = createMockTransport(snapshot);
+      const adminApi = createMockAdminApi();
+
+      render(
+        <MemoryRouter>
+          <AdminView
+            unidade={unidade}
+            transport={transport}
+            adminApi={adminApi}
+            isRoot
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('operating-hours-status-badge')).toHaveTextContent(
+          /Fora do horário · Retornamos hoje às 14:00\./i,
+        );
+      });
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Abertura emergencial/i }),
+      );
+      await waitFor(() => {
+        expect(transport.toggleRecepcao).toHaveBeenCalledWith(UNIT_1_ID, true, {
+          aberturaEmergencial: true,
+        });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', () => {
@@ -1125,6 +1321,8 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
       <MemoryRouter>
         <OrgView
           orgApi={orgApi}
+          organizacaoNome="Clínica Alfa"
+          organizacaoSlug="clinica-alfa"
           selectedUnidadeId={UNIT_1_ID}
           onSelectUnidadeForAdmin={onSelectUnidadeForAdmin}
           isRoot
@@ -1136,6 +1334,14 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
       expect(screen.getByTestId(`org-unit-row-${UNIT_1_ID}`)).toBeInTheDocument();
       expect(screen.getByTestId(`org-unit-row-${UNIT_2_ID}`)).toBeInTheDocument();
     });
+
+    expect(screen.getByRole('heading', { name: 'Clínica Alfa' })).toBeInTheDocument();
+    expect(screen.getByTestId(`org-unit-row-${UNIT_1_ID}`)).toHaveTextContent(
+      '/o/clinica-alfa/u/centro',
+    );
+    expect(screen.getByTestId(`org-unit-row-${UNIT_2_ID}`)).toHaveTextContent(
+      '/o/clinica-alfa/u/norte',
+    );
 
     // Header selector (> 1 unit)
     const headerSelect = screen.getByLabelText('Selecionar unidade no cabeçalho');

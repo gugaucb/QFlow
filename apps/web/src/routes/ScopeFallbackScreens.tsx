@@ -171,6 +171,8 @@ export function DeviceIncompatibleSurfaceScreen({
 }
 
 export interface UnitUnavailableScreenProps {
+  title?: string;
+  message?: string;
   safeDestination?: {
     readonly to: string;
     readonly label: string;
@@ -178,6 +180,8 @@ export interface UnitUnavailableScreenProps {
 }
 
 export function UnitUnavailableScreen({
+  title = 'Unidade indisponível ou sem permissão',
+  message = 'Não foi possível abrir o endereço solicitado com a sua sessão atual. Confira o endereço ou acesse uma Unidade autorizada.',
   safeDestination,
 }: UnitUnavailableScreenProps) {
   const dest = safeDestination ?? { to: '/login', label: 'Ir para o login' };
@@ -189,11 +193,10 @@ export function UnitUnavailableScreen({
       maxWidthClass="max-w-lg"
     >
       <h1 className="text-[clamp(1.625rem,3vw,2rem)] font-bold leading-tight tracking-[-0.025em] text-[var(--qf-ink)]">
-        Unidade indisponível ou sem permissão
+        {title}
       </h1>
       <p className="mt-3 max-w-[65ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        Não foi possível abrir o endereço solicitado com a sua sessão atual.
-        Confira o endereço ou acesse uma Unidade autorizada.
+        {message}
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">

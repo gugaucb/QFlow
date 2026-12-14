@@ -36,7 +36,7 @@ type LegacyOutcome =
     };
 
 export interface LegacyUnitSurfaceRedirectProps {
-  readonly surface: Exclude<UnitSurfaceKey, 'admin'>;
+  readonly surface: UnitSurfaceKey;
   readonly unauthenticatedRedirect: '/parear' | '/login';
   readonly preserveSearchParams?: readonly string[];
 }
@@ -79,7 +79,8 @@ export function LegacyUnitSurfaceRedirect({
   const unidades = useAuthStore((s) => s.unidades);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
 
-  const expectedDeviceType = DEVICE_TYPE_BY_SURFACE[surface];
+  const expectedDeviceType =
+    surface === 'admin' ? null : DEVICE_TYPE_BY_SURFACE[surface];
   const requestedUnidadeId = searchParams.get('unidade')?.trim() ?? '';
   const hasExplicitUnitRequest = requestedUnidadeId.length > 0;
   const preservedSuffix = buildPreservedSearchSuffix(
@@ -88,7 +89,9 @@ export function LegacyUnitSurfaceRedirect({
   );
 
   const rawDevicePath =
-    !hasExplicitUnitRequest && dispositivo?.tipo === expectedDeviceType
+    expectedDeviceType !== null &&
+    !hasExplicitUnitRequest &&
+    dispositivo?.tipo === expectedDeviceType
       ? buildDeviceCanonicalPath(dispositivo)
       : null;
   const directDevicePath = rawDevicePath
@@ -113,7 +116,7 @@ export function LegacyUnitSurfaceRedirect({
       let effectiveDevice: DispositivoPareadoDto | null = null;
       let deviceWasRevoked = false;
 
-      if (!hasExplicitUnitRequest) {
+      if (expectedDeviceType !== null && !hasExplicitUnitRequest) {
         const deviceResult = await hydratePairedDeviceIfNeeded({
           syncFromServerNow,
           isCancelled,
@@ -209,7 +212,11 @@ export function LegacyUnitSurfaceRedirect({
         return;
       }
 
-      if (effectiveDevice && effectiveDevice.tipo !== expectedDeviceType) {
+      if (
+        expectedDeviceType !== null &&
+        effectiveDevice &&
+        effectiveDevice.tipo !== expectedDeviceType
+      ) {
         setOutcome({
           kind: 'incompatible_device',
           dispositivo: effectiveDevice,

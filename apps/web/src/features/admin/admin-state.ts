@@ -15,6 +15,65 @@ import {
   type EventoSenhaTipo,
   type TemplateNichoKey,
 } from '@qflow/domain';
+import { buildCanonicalUnitPath } from '../../routes/canonical-paths.js';
+
+export interface CanonicalUnitSurfaceLink {
+  readonly key: 'totem' | 'mesa' | 'tv' | 'noc' | 'parear' | 'celular';
+  readonly quickLabel: string;
+  readonly label: string;
+  readonly description: string;
+  readonly path: string;
+}
+
+export function buildCanonicalUnitSurfaceLinks(
+  orgSlug: string,
+  unitSlug: string,
+): readonly CanonicalUnitSurfaceLink[] {
+  return [
+    {
+      key: 'totem',
+      quickLabel: 'Totem de senha',
+      label: 'Totem de senha',
+      description: 'Tela de autoatendimento para emissão de senhas.',
+      path: buildCanonicalUnitPath(orgSlug, unitSlug, 'totem'),
+    },
+    {
+      key: 'mesa',
+      quickLabel: 'Painel da Mesa',
+      label: 'Painel da Mesa',
+      description: 'Operação de mesas, consultórios, triagem e salas.',
+      path: buildCanonicalUnitPath(orgSlug, unitSlug, 'mesa'),
+    },
+    {
+      key: 'tv',
+      quickLabel: 'TV de Salão',
+      label: 'TV de Salão',
+      description: 'Painel público da sala de espera com chamadas e mídia.',
+      path: buildCanonicalUnitPath(orgSlug, unitSlug, 'tv'),
+    },
+    {
+      key: 'noc',
+      quickLabel: 'NOC Gerencial',
+      label: 'NOC Gerencial',
+      description: 'Monitoramento em tempo real do fluxo e indicadores.',
+      path: buildCanonicalUnitPath(orgSlug, unitSlug, 'noc'),
+    },
+    {
+      key: 'parear',
+      quickLabel: 'Parear dispositivo',
+      label: 'Parear dispositivo',
+      description: 'Abra em um tablet, TV ou totem dedicado para gerar o código.',
+      path: '/parear',
+    },
+    {
+      key: 'celular',
+      quickLabel: 'Acompanhamento celular',
+      label: 'Acompanhamento no celular',
+      description: 'Consulta pública da fila pelo cliente nesta Unidade.',
+      path: buildCanonicalUnitPath(orgSlug, unitSlug),
+    },
+  ];
+}
 
 export type AdminTabKey = 'operacao' | 'filas_fluxo' | 'dispositivos_unidade';
 
@@ -287,7 +346,8 @@ export function slugifyName(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 120);
+    .slice(0, 63)
+    .replace(/-+$/g, '');
 }
 
 export function formatIsoDateTimePtBr(iso: string | null): string {

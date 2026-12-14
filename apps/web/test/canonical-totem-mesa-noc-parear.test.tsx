@@ -766,7 +766,7 @@ describe('Seam 1: Totem, Mesa e NOC canônicos, exibição de Unidade, redirecio
       });
       expect(
         screen.getByRole('link', { name: /Ir para o Painel da Mesa/i }),
-      ).toHaveAttribute('href', '/mesa');
+      ).toHaveAttribute('href', '/o/clinica-alfa/u/matriz/mesa');
       unmount();
     }
 

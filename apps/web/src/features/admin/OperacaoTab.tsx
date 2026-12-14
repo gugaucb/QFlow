@@ -4,9 +4,11 @@ import {
   ArrowRightLeft,
   Clock,
   Download,
+  ExternalLink,
   KeyRound,
   PauseCircle,
   Pencil,
+  Play,
   Plus,
   Power,
   RotateCcw,
@@ -24,12 +26,20 @@ import type {
   QueueTransport,
   UnidadeDto,
 } from '@qflow/contracts';
-import type {
-  EventoSenhaTipo,
-  ExpedienteEncerramentoModo,
-  ForcarPausaDesfecho,
+import {
+  avaliarHorarioFuncionamento,
+  formatHorariosFuncionamentoResumo,
+  formatProximoRetorno,
+  type EventoSenhaTipo,
+  type ExpedienteEncerramentoModo,
+  type ExpedienteStatus,
+  type ForcarPausaDesfecho,
 } from '@qflow/domain';
 import { PillButton, SegmentedControl } from '../../components/ui/index.js';
+import {
+  buildCanonicalUnitPath,
+  isValidCanonicalSlug,
+} from '../../routes/canonical-paths.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
@@ -52,8 +62,12 @@ export interface OperacaoTabProps {
   atendentes: readonly AtendenteDto[];
   passagensAtivas: readonly PassagemDto[];
   alertasAtivos: readonly AlertaOperacionalDto[];
+  expedienteStatus?: ExpedienteStatus;
   nowMs: number;
+  organizacaoSlug?: string | null;
+  hideExternalNavLinks?: boolean;
   onUnidadeUpdated: (unidade: UnidadeDto) => void;
+  onExpedienteStatusChange?: (status: ExpedienteStatus) => void;
   onMesasRefresh: () => Promise<void>;
   onFeedback: (msg: string, isError?: boolean) => void;
 }
@@ -77,19 +91,39 @@ export function OperacaoTab({
   atendentes,
   passagensAtivas,
   alertasAtivos,
+  expedienteStatus = 'aberto',
   nowMs,
+  organizacaoSlug,
+  hideExternalNavLinks = false,
   onUnidadeUpdated,
+  onExpedienteStatusChange,
   onMesasRefresh,
   onFeedback,
 }: OperacaoTabProps) {
   const [busyAction, setBusyAction] = useState(false);
+  const canShowExternalNav =
+    !hideExternalNavLinks && isValidCanonicalSlug(organizacaoSlug ?? undefined);
+  const canonicalMesaPath =
+    canShowExternalNav && organizacaoSlug
+      ? buildCanonicalUnitPath(organizacaoSlug, unidade.slug, 'mesa')
+      : null;
 
-  // Executive card: horario_funcionamento quick edit
-  const [horarioDraft, setHorarioDraft] = useState(unidade.horario_funcionamento);
-  const [savingHorario, setSavingHorario] = useState(false);
-  useEffect(() => {
-    setHorarioDraft(unidade.horario_funcionamento);
-  }, [unidade.horario_funcionamento]);
+  const horarioEvaluation = useMemo(
+    () =>
+      avaliarHorarioFuncionamento(
+        unidade.horarios_funcionamento ?? null,
+        unidade.timezone,
+        nowMs,
+      ),
+    [unidade.horarios_funcionamento, unidade.timezone, nowMs],
+  );
+
+  const horarioResumoTexto = useMemo(() => {
+    if (unidade.horarios_funcionamento) {
+      return formatHorariosFuncionamentoResumo(unidade.horarios_funcionamento);
+    }
+    return unidade.horario_funcionamento || 'Sem controle automático de horário';
+  }, [unidade.horarios_funcionamento, unidade.horario_funcionamento]);
 
   // Encerrar expediente modal
   const [showEncerrarModal, setShowEncerrarModal] = useState(false);
@@ -198,16 +232,33 @@ export function OperacaoTab({
     }
   }, [auditoriaTab, loadEventos]);
 
-  async function handleToggleRecepcao(next: boolean) {
+  async function handleToggleRecepcao(
+    next: boolean,
+    aberturaEmergencial?: boolean,
+  ) {
     setBusyAction(true);
     try {
-      const res = await transport.toggleRecepcao(unidade.id, next);
+      const res =
+        aberturaEmergencial !== undefined
+          ? await transport.toggleRecepcao(unidade.id, next, {
+              aberturaEmergencial,
+            })
+          : await transport.toggleRecepcao(unidade.id, next);
       onUnidadeUpdated(res.unidade);
-      onFeedback(
-        res.unidade.recepcao_aberta
-          ? 'Recepção aberta para emissão de senhas.'
-          : 'Recepção fechada temporariamente para novas emissões.',
-      );
+      if (res.unidade.recepcao_aberta) {
+        onExpedienteStatusChange?.('aberto');
+      }
+      if (aberturaEmergencial === true) {
+        onFeedback('Abertura emergencial ativada para emissão de senhas fora do horário.');
+      } else if (aberturaEmergencial === false) {
+        onFeedback('Abertura emergencial encerrada.');
+      } else {
+        onFeedback(
+          res.unidade.recepcao_aberta
+            ? 'Expediente iniciado e recepção aberta para emissão de senhas.'
+            : 'Recepção fechada temporariamente para novas emissões.',
+        );
+      }
     } catch (err) {
       onFeedback(
         err instanceof ApiTransportError ? err.message : 'Falha ao atualizar recepção.',
@@ -218,30 +269,12 @@ export function OperacaoTab({
     }
   }
 
-  async function handleSaveHorario(e: FormEvent) {
-    e.preventDefault();
-    setSavingHorario(true);
-    try {
-      const res = await adminApi.atualizarConfiguracoes(unidade.id, {
-        horario_funcionamento: horarioDraft.trim(),
-      });
-      onUnidadeUpdated(res.unidade);
-      onFeedback('Horário informativo atualizado.');
-    } catch (err) {
-      onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar horário.',
-        true,
-      );
-    } finally {
-      setSavingHorario(false);
-    }
-  }
-
   async function handleEncerrarExpediente(modo: ExpedienteEncerramentoModo) {
     setBusyAction(true);
     try {
       const res = await transport.encerrarExpediente(unidade.id, modo);
       onUnidadeUpdated({ ...unidade, recepcao_aberta: res.recepcao_aberta });
+      onExpedienteStatusChange?.(modo === 'drenar' ? 'drenando' : 'encerrado');
       setShowEncerrarModal(false);
       onFeedback(
         modo === 'drenar'
@@ -484,21 +517,54 @@ export function OperacaoTab({
       <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Controle do expediente
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
+                Controle do expediente
+              </h2>
+              <span
+                className={`text-[length:var(--qf-text-body-sm)] font-semibold ${
+                  expedienteStatus === 'encerrado'
+                    ? 'text-[var(--qf-status-error-ink)]'
+                    : expedienteStatus === 'drenando'
+                      ? 'text-[var(--qf-status-warn-ink)]'
+                      : 'text-[var(--qf-status-ok-ink)]'
+                }`}
+              >
+                {expedienteStatus === 'encerrado'
+                  ? 'Expediente encerrado'
+                  : expedienteStatus === 'drenando'
+                    ? 'Drenando restantes'
+                    : 'Expediente aberto'}
+              </span>
+            </div>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
               Abertura e fechamento do Totem dependem exclusivamente deste controle operacional.
             </p>
           </div>
-          <PillButton
-            variant="danger"
-            icon={<Power size={16} strokeWidth={2.25} />}
-            onClick={() => setShowEncerrarModal(true)}
-            disabled={busyAction}
-          >
-            Encerrar expediente
-          </PillButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {expedienteStatus !== 'aberto' ? (
+              <PillButton
+                variant="primary"
+                icon={<Play size={16} strokeWidth={2.25} />}
+                onClick={() => void handleToggleRecepcao(true)}
+                disabled={busyAction}
+              >
+                {expedienteStatus === 'drenando'
+                  ? 'Retomar expediente'
+                  : 'Iniciar expediente'}
+              </PillButton>
+            ) : null}
+            {expedienteStatus !== 'encerrado' ? (
+              <PillButton
+                variant="danger"
+                icon={<Power size={16} strokeWidth={2.25} />}
+                onClick={() => setShowEncerrarModal(true)}
+                disabled={busyAction}
+              >
+                Encerrar expediente
+              </PillButton>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-5 border-t border-[var(--qf-border)] pt-4">
@@ -512,31 +578,65 @@ export function OperacaoTab({
           />
         </div>
 
-        <form
-          onSubmit={handleSaveHorario}
-          className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--qf-border)] pt-4"
-        >
-          <div className="min-w-[220px] flex-1">
-            <label
-              htmlFor="admin-horario-funcionamento"
-              className="flex items-center gap-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
-            >
-              <Clock size={15} strokeWidth={2.25} aria-hidden="true" />
-              <span>Horário de funcionamento (apenas informativo)</span>
-            </label>
-            <input
-              id="admin-horario-funcionamento"
-              type="text"
-              value={horarioDraft}
-              onChange={(e) => setHorarioDraft(e.target.value)}
-              maxLength={240}
-              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-            />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--qf-border)] pt-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Clock size={15} strokeWidth={2.25} className="text-[var(--qf-ink-muted)]" aria-hidden="true" />
+              <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
+                Horário de funcionamento
+              </span>
+              {unidade.abertura_emergencial ? (
+                <span
+                  data-testid="operating-hours-status-badge"
+                  className="rounded-full bg-[var(--qf-warn-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-warn-ink)]"
+                >
+                  Abertura emergencial ativa
+                </span>
+              ) : horarioEvaluation.configurado && horarioEvaluation.dentroHorario && horarioEvaluation.periodoAtual ? (
+                <span
+                  data-testid="operating-hours-status-badge"
+                  className="rounded-full bg-[var(--qf-ok-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-ok-ink)]"
+                >
+                  Dentro do horário ({horarioEvaluation.periodoAtual.inicio}–{horarioEvaluation.periodoAtual.fim})
+                </span>
+              ) : horarioEvaluation.configurado && !horarioEvaluation.dentroHorario ? (
+                <span
+                  data-testid="operating-hours-status-badge"
+                  className="rounded-full bg-[var(--qf-warn-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--qf-status-warn-ink)]"
+                >
+                  Fora do horário · {formatProximoRetorno(horarioEvaluation.proximoPeriodo)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+              {horarioResumoTexto}
+            </p>
           </div>
-          <PillButton type="submit" variant="secondary" disabled={savingHorario}>
-            {savingHorario ? 'Salvando...' : 'Salvar horário'}
-          </PillButton>
-        </form>
+
+          {horarioEvaluation.configurado &&
+          !horarioEvaluation.dentroHorario &&
+          expedienteStatus === 'aberto' ? (
+            unidade.abertura_emergencial ? (
+              <PillButton
+                type="button"
+                variant="secondary"
+                disabled={busyAction}
+                onClick={() => void handleToggleRecepcao(true, false)}
+              >
+                Encerrar abertura emergencial
+              </PillButton>
+            ) : (
+              <PillButton
+                type="button"
+                variant="secondary"
+                disabled={busyAction}
+                onClick={() => void handleToggleRecepcao(true, true)}
+              >
+                Abertura emergencial
+              </PillButton>
+            )
+          ) : null}
+        </div>
       </section>
 
       {/* Alertas Ativos Reais */}
@@ -601,13 +701,26 @@ export function OperacaoTab({
               Gerencie postos de atendimento, troca de Atendente, pausa assistida e desbloqueio de PIN.
             </p>
           </div>
-          <PillButton
-            variant="primary"
-            icon={<Plus size={16} strokeWidth={2.25} />}
-            onClick={openCreateMesaModal}
-          >
-            Nova mesa
-          </PillButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {canonicalMesaPath ? (
+              <a
+                href={canonicalMesaPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+              >
+                <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
+                <span>Abrir painel das mesas</span>
+              </a>
+            ) : null}
+            <PillButton
+              variant="primary"
+              icon={<Plus size={16} strokeWidth={2.25} />}
+              onClick={openCreateMesaModal}
+            >
+              Nova mesa
+            </PillButton>
+          </div>
         </div>
 
         <div className="mt-4 divide-y divide-[var(--qf-border)]">
@@ -702,6 +815,17 @@ export function OperacaoTab({
                     >
                       Editar
                     </PillButton>
+                    {canonicalMesaPath && mesa.ativo ? (
+                      <a
+                        href={`${canonicalMesaPath}?mesa=${encodeURIComponent(mesa.id)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                      >
+                        <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
+                        <span>Abrir tela</span>
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               );

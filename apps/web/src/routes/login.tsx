@@ -1,33 +1,26 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LogIn } from 'lucide-react';
-import type { UsuarioPapel } from '@qflow/domain';
 import { AuthPageLayout, PillButton } from '../components/ui/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ApiTransportError } from '../transports/api-realtime-transport.js';
 import { buscarMe, loginHumano } from '../transports/auth-api.js';
-
-export function resolveHumanLandingRoute(
-  papel: UsuarioPapel,
-  unidadesCount: number,
-): string {
-  switch (papel) {
-    case 'super_admin':
-      return '/platform';
-    case 'org_admin':
-      return unidadesCount > 0 ? '/admin' : '/org';
-    case 'unit_admin':
-      return '/admin';
-    case 'attendant':
-      return '/mesa';
-  }
-}
+import { initHumanSessionSync } from '../transports/human-session-manager.js';
+import {
+  resolveHumanLandingRoute,
+  sanitizeNextPath,
+} from './canonical-paths.js';
 
 export function LoginRoute() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const setHumanSession = useAuthStore((s) => s.setHumanSession);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+
+  useEffect(() => {
+    initHumanSessionSync();
+  }, []);
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -49,10 +42,17 @@ export function LoginRoute() {
       setHumanSession({
         accessToken: loginRes.access_token,
         usuario: meRes.usuario,
+        organizacao: meRes.organizacao ?? null,
         unidades: meRes.unidades,
       });
+      const safeNext = sanitizeNextPath(searchParams.get('next'));
       navigate(
-        resolveHumanLandingRoute(meRes.usuario.papel, meRes.unidades.length),
+        safeNext ??
+          resolveHumanLandingRoute({
+            papel: meRes.usuario.papel,
+            organizacao: meRes.organizacao ?? null,
+            unidades: meRes.unidades,
+          }),
         { replace: true },
       );
     } catch (err) {

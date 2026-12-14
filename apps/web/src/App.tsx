@@ -1,12 +1,12 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { AdminRoute } from './routes/admin.js';
+import { AdminRoute, CanonicalAdminRoute } from './routes/admin.js';
 import { ConvitesRoute } from './routes/convites.js';
 import { LoginRoute } from './routes/login.js';
 import { CanonicalMesaRoute, MesaRoute } from './routes/mesa.js';
 import { CanonicalNocRoute, NocRoute } from './routes/noc.js';
 import { OrgScopeLayout } from './routes/OrgScopeLayout.js';
-import { OrgRoute } from './routes/org.js';
+import { CanonicalOrgRoute, OrgRoute } from './routes/org.js';
 import { ParearRoute } from './routes/parear.js';
 import { PlatformRoute } from './routes/platform.js';
 import { STokenRoute } from './routes/s-token.js';
@@ -27,14 +27,16 @@ export function AppRoutes() {
       <Route path="/convites/:token" element={<ConvitesRoute />} />
 
       <Route path="/o/:orgSlug" element={<OrgScopeLayout />}>
+        <Route path="org" element={<CanonicalOrgRoute />} />
         <Route path="u/:unitSlug" element={<UnitScopeLayout />}>
           <Route path="tv" element={<CanonicalTvRoute />} />
           <Route path="totem" element={<CanonicalTotemRoute />} />
           <Route path="mesa" element={<CanonicalMesaRoute />} />
           <Route path="noc" element={<CanonicalNocRoute />} />
-          <Route path="admin" element={<UnitUnavailableScreen />} />
+          <Route path="admin" element={<CanonicalAdminRoute />} />
           <Route path="*" element={<UnitUnavailableScreen />} />
         </Route>
+        <Route path="*" element={<UnitUnavailableScreen />} />
       </Route>
 
       <Route path="/totem" element={<TotemRoute />} />

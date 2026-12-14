@@ -87,6 +87,49 @@ export function buildCanonicalOrgPath(orgSlug: string): string {
   return `/o/${orgSlug}/org`;
 }
 
+export function isCanonicalOrgManagementPath(
+  pathname: string,
+  orgSlug: string,
+): boolean {
+  const expected = buildCanonicalOrgPath(orgSlug);
+  return pathname === expected || pathname === `${expected}/`;
+}
+
+export function resolveHumanLandingRoute(params: {
+  readonly papel: UsuarioPapel;
+  readonly organizacao: OrganizacaoResumoDto | null;
+  readonly unidades: readonly UnidadeDto[];
+}): string {
+  const { papel, organizacao, unidades } = params;
+  const orgSlug = isValidCanonicalSlug(organizacao?.slug) ? organizacao.slug : null;
+  const onlyUnitSlug =
+    unidades.length === 1 && isValidCanonicalSlug(unidades[0]?.slug)
+      ? unidades[0].slug
+      : null;
+
+  switch (papel) {
+    case 'super_admin':
+      return '/platform';
+    case 'org_admin':
+      if (orgSlug) {
+        return onlyUnitSlug
+          ? buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin')
+          : buildCanonicalOrgPath(orgSlug);
+      }
+      return '/org';
+    case 'unit_admin':
+      if (orgSlug && onlyUnitSlug) {
+        return buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin');
+      }
+      return '/admin';
+    case 'attendant':
+      if (orgSlug && onlyUnitSlug) {
+        return buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'mesa');
+      }
+      return '/mesa';
+  }
+}
+
 export function buildDeviceCanonicalPath(
   dispositivo: DispositivoPareadoDto,
 ): string | null {
@@ -105,26 +148,54 @@ export function buildDeviceCanonicalPath(
 
 export function computeSafeHumanHome(
   usuario: UsuarioDto,
-  _organizacao: OrganizacaoResumoDto | null,
+  organizacao: OrganizacaoResumoDto | null,
   unidades: readonly UnidadeDto[],
 ): { readonly to: string; readonly label: string } {
+  const orgSlug = isValidCanonicalSlug(organizacao?.slug) ? organizacao.slug : null;
+  const onlyUnitSlug =
+    unidades.length === 1 && isValidCanonicalSlug(unidades[0]?.slug)
+      ? unidades[0].slug
+      : null;
+
   if (usuario.papel === 'super_admin') {
     return { to: '/platform', label: 'Ir para a plataforma' };
   }
   if (usuario.papel === 'attendant') {
-    return unidades.length > 0
-      ? { to: '/mesa', label: 'Ir para o Painel da Mesa' }
-      : { to: '/login', label: 'Ir para o login' };
+    if (unidades.length === 0) {
+      return { to: '/login', label: 'Ir para o login' };
+    }
+    return orgSlug && onlyUnitSlug
+      ? {
+          to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'mesa'),
+          label: 'Ir para o Painel da Mesa',
+        }
+      : { to: '/mesa', label: 'Ir para o Painel da Mesa' };
   }
   if (usuario.papel === 'unit_admin') {
-    return unidades.length > 0
-      ? { to: '/admin', label: 'Ir para minha Unidade' }
-      : { to: '/login', label: 'Ir para o login' };
+    if (unidades.length === 0) {
+      return { to: '/login', label: 'Ir para o login' };
+    }
+    return orgSlug && onlyUnitSlug
+      ? {
+          to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
+          label: 'Ir para minha Unidade',
+        }
+      : { to: '/admin', label: 'Ir para minha Unidade' };
   }
   if (usuario.papel === 'org_admin') {
-    return unidades.length === 1
-      ? { to: '/admin', label: 'Ir para minha Unidade' }
-      : { to: '/org', label: 'Ir para a Organização' };
+    if (orgSlug && onlyUnitSlug) {
+      return {
+        to: buildCanonicalUnitPath(orgSlug, onlyUnitSlug, 'admin'),
+        label: 'Ir para minha Unidade',
+      };
+    }
+    if (orgSlug) {
+      return {
+        to: buildCanonicalOrgPath(orgSlug),
+        label: 'Ir para a Organização',
+      };
+    }
+    return { to: '/login', label: 'Ir para o login' };
   }
   return { to: '/login', label: 'Ir para o login' };
 }

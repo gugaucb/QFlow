@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  Copy,
+  ExternalLink,
   KeyRound,
+  Link2,
   Monitor,
   Pencil,
   Plus,
@@ -19,15 +22,22 @@ import type {
 } from '@qflow/contracts';
 import {
   DISPOSITIVO_TIPOS,
+  formatHorariosFuncionamentoResumo,
+  validateHorariosFuncionamento,
   type AtendenteAuthModo,
   type DispositivoTipo,
+  type HorariosFuncionamentoPorDia,
 } from '@qflow/domain';
 import { PillButton } from '../../components/ui/index.js';
+import { isValidCanonicalSlug } from '../../routes/canonical-paths.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
+import { OperatingHoursEditor } from './OperatingHoursEditor.js';
 import {
   DISPOSITIVO_TIPO_LABELS,
+  TIMEZONE_OPTIONS_BR,
+  buildCanonicalUnitSurfaceLinks,
   isDeviceOnline,
   validateAtendentePin,
   validatePairingCode,
@@ -43,6 +53,8 @@ export interface DispositivosUnidadeTabProps {
   etapas: readonly EtapaDto[];
   destinos: readonly DestinoDto[];
   nowMs: number;
+  organizacaoSlug?: string | null;
+  hideExternalNavLinks?: boolean;
   onUnidadeUpdated: (unidade: UnidadeDto) => void;
   onRefreshAtendentes: () => Promise<void>;
   onRefreshDispositivos: () => Promise<void>;
@@ -59,6 +71,8 @@ export function DispositivosUnidadeTab({
   etapas,
   destinos,
   nowMs,
+  organizacaoSlug,
+  hideExternalNavLinks = false,
   onUnidadeUpdated,
   onRefreshAtendentes,
   onRefreshDispositivos,
@@ -92,6 +106,15 @@ export function DispositivosUnidadeTab({
   const [revokeTarget, setRevokeTarget] = useState<DispositivoPareadoDto | null>(null);
 
   // Global unit config form
+  const [unitNome, setUnitNome] = useState(unidade.nome);
+  const [unitTimezone, setUnitTimezone] = useState(unidade.timezone);
+  const [unitHoraVirada, setUnitHoraVirada] = useState(
+    unidade.hora_virada_expediente.slice(0, 5),
+  );
+  const [unitHorariosFuncionamento, setUnitHorariosFuncionamento] =
+    useState<HorariosFuncionamentoPorDia | null>(
+      unidade.horarios_funcionamento ?? null,
+    );
   const [vozSintetizada, setVozSintetizada] = useState(unidade.voz_sintetizada);
   const [fonteExtraGrande, setFonteExtraGrande] = useState(
     unidade.fonte_extra_grande_padrao,
@@ -102,6 +125,10 @@ export function DispositivosUnidadeTab({
   const [privacidadeLgpd, setPrivacidadeLgpd] = useState(unidade.modo_privacidade_lgpd);
 
   useEffect(() => {
+    setUnitNome(unidade.nome);
+    setUnitTimezone(unidade.timezone);
+    setUnitHoraVirada(unidade.hora_virada_expediente.slice(0, 5));
+    setUnitHorariosFuncionamento(unidade.horarios_funcionamento ?? null);
     setVozSintetizada(unidade.voz_sintetizada);
     setFonteExtraGrande(unidade.fonte_extra_grande_padrao);
     setImpressaoTermica(unidade.impressao_termica);
@@ -331,10 +358,31 @@ export function DispositivosUnidadeTab({
 
   async function handleSaveUnitSettings(e: FormEvent) {
     e.preventDefault();
+    const trimmedNome = unitNome.trim();
+    if (!trimmedNome) {
+      onFeedback('Informe o nome da Unidade.', true);
+      return;
+    }
+    let normalizedHorarios: HorariosFuncionamentoPorDia | null = null;
+    if (unitHorariosFuncionamento !== null) {
+      const validation = validateHorariosFuncionamento(unitHorariosFuncionamento);
+      if (!validation.ok) {
+        onFeedback(validation.error, true);
+        return;
+      }
+      normalizedHorarios = validation.normalized;
+    }
     setBusy(true);
     try {
       const trimmedVideo = videoUrl.trim();
       const res = await adminApi.atualizarConfiguracoes(unidade.id, {
+        nome: trimmedNome,
+        timezone: unitTimezone,
+        hora_virada_expediente: unitHoraVirada,
+        horarios_funcionamento: normalizedHorarios,
+        horario_funcionamento: normalizedHorarios
+          ? formatHorariosFuncionamentoResumo(normalizedHorarios)
+          : '',
         voz_sintetizada: vozSintetizada,
         fonte_extra_grande_padrao: fonteExtraGrande,
         impressao_termica: impressaoTermica,
@@ -351,6 +399,36 @@ export function DispositivosUnidadeTab({
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : '';
+
+  const canShowExternalNav =
+    !hideExternalNavLinks && isValidCanonicalSlug(organizacaoSlug ?? undefined);
+
+  const surfaceUrls = useMemo(
+    () =>
+      canShowExternalNav && organizacaoSlug
+        ? buildCanonicalUnitSurfaceLinks(organizacaoSlug, unidade.slug)
+        : [],
+    [canShowExternalNav, organizacaoSlug, unidade.slug],
+  );
+
+  async function handleCopySurfaceUrl(label: string, path: string) {
+    const fullUrl = `${origin}${path}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+        onFeedback(`URL de ${label} copiada: ${fullUrl}`);
+        return;
+      }
+      onFeedback(`URL de ${label}: ${fullUrl}`);
+    } catch {
+      onFeedback(`URL de ${label}: ${fullUrl}`);
     }
   }
 
@@ -537,17 +615,141 @@ export function DispositivosUnidadeTab({
         </div>
       </section>
 
+      {/* Acessos e URLs da Unidade */}
+      {canShowExternalNav && surfaceUrls.length > 0 ? (
+        <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
+          <div className="flex items-center gap-2.5">
+            <Link2 size={18} strokeWidth={2.25} className="text-[var(--qf-ink-muted)]" aria-hidden="true" />
+            <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
+              Acessos e URLs da Unidade
+            </h2>
+          </div>
+          <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+            Abra diretamente ou copie o endereço de cada tela operacional para usar neste navegador ou em equipamentos dedicados.
+          </p>
+
+          <div className="mt-4 divide-y divide-[var(--qf-border)]">
+            {surfaceUrls.map((item) => (
+              <div
+                key={item.path}
+                className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+                    {item.label}
+                  </p>
+                  <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                    {item.description}
+                  </p>
+                  <p className="qf-mono mt-0.5 truncate text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]">
+                    {origin}
+                    {item.path}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <PillButton
+                    variant="secondary"
+                    icon={<Copy size={15} strokeWidth={2.25} />}
+                    onClick={() => void handleCopySurfaceUrl(item.label, item.path)}
+                  >
+                    Copiar URL
+                  </PillButton>
+                  <a
+                    href={item.path}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Abrir ${item.label}`}
+                    className="qf-transition-colors inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
+                  >
+                    <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
+                    <span>Abrir</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* Configurações globais da Unidade */}
       <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
           Configurações da Unidade
         </h2>
         <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-          Preferências globais aplicadas ao Totem, TV de Salão e conformidade LGPD.
+          Identificação, fuso horário, expediente e preferências aplicadas ao Totem, TV de Salão e conformidade LGPD.
         </p>
 
         <form onSubmit={handleSaveUnitSettings} className="mt-5 space-y-5">
-          <div className="divide-y divide-[var(--qf-border)]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="unit-nome-input"
+                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                Nome da unidade
+              </label>
+              <input
+                id="unit-nome-input"
+                type="text"
+                required
+                maxLength={160}
+                value={unitNome}
+                onChange={(e) => setUnitNome(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="unit-timezone-select"
+                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                Fuso horário
+              </label>
+              <select
+                id="unit-timezone-select"
+                value={unitTimezone}
+                onChange={(e) => setUnitTimezone(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+              >
+                {!TIMEZONE_OPTIONS_BR.some((tz) => tz.value === unitTimezone) ? (
+                  <option value={unitTimezone}>{unitTimezone}</option>
+                ) : null}
+                {TIMEZONE_OPTIONS_BR.map((tz) => (
+                  <option key={tz.value} value={tz.value}>
+                    {tz.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="unit-hora-virada-input"
+                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                Horário de virada do expediente
+              </label>
+              <input
+                id="unit-hora-virada-input"
+                type="time"
+                required
+                value={unitHoraVirada}
+                onChange={(e) => setUnitHoraVirada(e.target.value)}
+                className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+              />
+            </div>
+          </div>
+
+          <OperatingHoursEditor
+            idPrefix="unit-operating-hours"
+            value={unitHorariosFuncionamento}
+            onChange={setUnitHorariosFuncionamento}
+            disabled={busy}
+          />
+
+          <div className="divide-y divide-[var(--qf-border)] border-t border-[var(--qf-border)]">
             <EditorialSwitch
               id="toggle-voz-sintetizada"
               checked={vozSintetizada}
