@@ -1,5 +1,9 @@
 # QFlow
 
+[![QFlow CI Gate](https://github.com/gugaucb/QFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/gugaucb/QFlow/actions/workflows/ci.yml)
+[![Docker Image (GHCR)](https://github.com/gugaucb/QFlow/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/gugaucb/QFlow/actions/workflows/docker-publish.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
 Assistive virtual queue SaaS for in-person service (clinics, labs, retail counters, notary offices and public service desks). QFlow guides a person from **Senha** issuance through every stop (**Passagem**) at the service desks (**Mesas**) of a **Unidade**, with accessibility (WCAG AAA) as a first-class goal.
 
 ## Features
@@ -108,7 +112,7 @@ Setting `QFLOW_IMAGE` makes both `qflow-app` and `qflow-migrate` resolve the reg
 
 Available tags: `latest` (default branch), `main`, `<sha>` (short commit), and semver tags (`1.2.3`, `1.2`) when you push a release tag.
 
-> The package is published as **private** on the first run. To pull without authenticating, open <https://github.com/users/gugaucb/packages/container/qflow/settings> and change the visibility to **public**; otherwise authenticate with `echo $GITHUB_TOKEN | docker login ghcr.io -u <user> --password-stdin`.
+> The package is **public**: `docker pull ghcr.io/gugaucb/qflow:latest` works anonymously, no login needed. If it is ever switched to private, authenticate first with `echo $GITHUB_TOKEN | docker login ghcr.io -u <user> --password-stdin`.
 
 ## Quick start (web only, no backend)
 
