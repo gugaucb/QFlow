@@ -1,0 +1,13 @@
+# 05: Acompanhamento no celular /o/:orgSlug/u/:unitSlug, fallback seguro de /u/:slug, comprovante do Totem e cobertura adversarial
+
+**What to build:** Implementar o acompanhamento público no celular na URL canônica `/o/:orgSlug/u/:unitSlug` com consulta escopada por **Organização** e **Unidade**, endurecer o alias legado `/u/:slug` para responder apenas quando inequívoco entre **Organizações** ativas, exibir **`Organização · Unidade`** tanto na consulta manual quanto em `/s/:token`, atualizar a tela de confirmação e o comprovante térmico de 80mm do **Totem** para exibir `/o/:orgSlug/u/:unitSlug` e fechar a suíte de cobertura adversarial cross-tenant e anti-open-redirect, conforme [spec.md](../spec.md) e [GLOSSARY.md](../../../GLOSSARY.md).
+
+**Blocked by:** [01: Unicidade composta de slug de Unidade, metadados de Organização/Unidade na API e endurecimento do cookie de dispositivo](./01-slugs-compostos-metadados-api-e-cookie.md), [03: Totem, Painel da Mesa e NOC Gerencial em URLs canônicas com exibição da Unidade e redirecionamento pós-parear](./03-totem-mesa-noc-canonicos-e-redirect-pos-parear.md)
+
+**Status:** ready-for-agent
+
+- [ ] A camada de banco e API disponibiliza função `SECURITY DEFINER` escopada e o endpoint `POST /api/v1/publico/o/:orgSlug/u/:unitSlug/consultar` (com rate-limit composto por `IP + orgSlug + unitSlug`), isolando corretamente duas **Organizações** que possuam o mesmo `slug` de **Unidade** e mesma **Senha**.
+- [ ] A consulta pública legada (`POST /api/v1/publico/unidades/:slug/consultar` e rota `/u/:slug`) só retorna resultado quando o `slug` corresponder inequivocamente a uma única **Unidade** ativa na plataforma, falhando de forma segura (sem adivinhar nem expor dados de terceiros) quando o `slug` existir em mais de uma **Organização**.
+- [ ] O endpoint `GET /api/v1/publico/senhas/:token`, o stream `/api/v1/publico/stream/ticket/:token`, a página `/o/:orgSlug/u/:unitSlug` e a página `/s/:token` retornam e exibem claramente **`Organização · Unidade`** sem expor dados pessoais.
+- [ ] A tela de confirmação do **Totem** e o comprovante térmico de 80mm passam a exibir a URL curta canônica `/o/:orgSlug/u/:unitSlug` junto ao código verificador, mantendo o QR Code apontando para `/s/<token>`.
+- [ ] Testes automatizados nas Seams 1 e 2 validam a consulta pública escopada entre duas **Organizações** com mesmo `unitSlug`, o comportamento seguro do alias `/u/:slug` sob ambiguidade, a exibição de **`Organização · Unidade`** no celular e no comprovante do **Totem**, além dos cenários adversariais cross-tenant/cross-unit e de bloqueio a *open redirect* em `?next=`.

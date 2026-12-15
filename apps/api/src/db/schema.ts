@@ -20,6 +20,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import type { HorariosFuncionamentoPorDia } from '@qflow/domain';
 /**
  * Generates an RFC 9562 UUIDv7 string with a 48-bit Unix millisecond timestamp
  * prefix so PostgreSQL B-tree primary keys remain append-friendly.
@@ -72,11 +73,13 @@ export const unidades = pgTable(
       .notNull()
       .references(() => organizacoes.id, { onDelete: 'restrict' }),
     nome: text('nome').notNull(),
-    slug: text('slug').notNull().unique(),
+    slug: text('slug').notNull(),
     timezone: text('timezone').notNull().default('America/Sao_Paulo'),
     hora_virada_expediente: time('hora_virada_expediente').notNull().default('00:00:00'),
     recepcao_aberta: boolean('recepcao_aberta').notNull().default(false),
     horario_funcionamento: text('horario_funcionamento').notNull().default(''),
+    horarios_funcionamento: jsonb('horarios_funcionamento').$type<HorariosFuncionamentoPorDia | null>(),
+    abertura_emergencial: boolean('abertura_emergencial').notNull().default(false),
     template_nicho: text('template_nicho').notNull(),
     modo_multi_etapa: boolean('modo_multi_etapa').notNull().default(false),
     dicionario_rotulos: jsonb('dicionario_rotulos')
@@ -92,6 +95,7 @@ export const unidades = pgTable(
     atualizado_em: timestamp('atualizado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    unique('uq_unidades_organizacao_slug').on(t.organizacao_id, t.slug),
     index('idx_unidades_organizacao_id').on(t.organizacao_id),
     check(
       'chk_unidades_template_nicho',

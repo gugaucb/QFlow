@@ -94,7 +94,7 @@ export function parseTvMediaSource(
     return {
       kind: 'youtube',
       videoId,
-      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&controls=0&loop=1&playlist=${videoId}&rel=0&modestbranding=1&enablejsapi=1&playsinline=1`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&controls=0&loop=1&playlist=${videoId}&rel=0&modestbranding=1&enablejsapi=1&playsinline=1`,
       originalUrl: trimmed,
     };
   }
@@ -310,6 +310,12 @@ export function createTvMediaDuckingController(
     if (currentVideo && currentVideo.paused && typeof currentVideo.play === 'function') {
       void currentVideo.play().catch(() => {});
     }
+    if (currentYtPlayer || currentYtIframe) {
+      syncYouTubeMuteAndVolume();
+      if (!muted && currentYtIframe) {
+        postYouTubeCommand(currentYtIframe, 'playVideo');
+      }
+    }
     return ok;
   };
 
@@ -357,9 +363,6 @@ export function createTvMediaDuckingController(
 
   const attachYouTubeIframe = (iframe: HTMLIFrameElement | null) => {
     currentYtIframe = iframe;
-    if (iframe) {
-      syncYouTubeMuteAndVolume();
-    }
   };
 
   const setMuted = (nextMuted: boolean) => {

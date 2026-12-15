@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Sun,
 } from 'lucide-react';
-import type { OrganizacaoDto } from '@qflow/contracts';
+import { slugSchema, type OrganizacaoDto } from '@qflow/contracts';
 import {
   ConnectionBanner,
   PillButton,
@@ -105,11 +105,14 @@ export function PlatformView({
       setOrgFormError('Informe o nome da Organização.');
       return;
     }
-    const cleanSlug = orgSlug.trim().toLowerCase();
-    if (!/^[a-z0-9-]{2,120}$/.test(cleanSlug)) {
-      setOrgFormError('O slug deve conter apenas letras minúsculas, números e hífens.');
+    const parsedSlug = slugSchema.safeParse(orgSlug);
+    if (!parsedSlug.success) {
+      setOrgFormError(
+        'O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.',
+      );
       return;
     }
+    const cleanSlug = parsedSlug.data;
     setBusy(true);
     try {
       await platformApi.criarOrganizacao({

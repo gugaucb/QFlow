@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import {
   aceitarConviteInputSchema,
   loginInputSchema,
+  type OrganizacaoResumoDto,
 } from '@qflow/contracts';
 import type { OrganizacaoStatus, UsuarioPapel } from '@qflow/domain';
 import {
@@ -513,6 +514,25 @@ export async function registerAuthRoutes(
         throw new ApiHttpError(401, 'UNAUTHORIZED', 'Usuário não encontrado');
       }
 
+      let organizacao: OrganizacaoResumoDto | null = null;
+      if (human.organizacaoId) {
+        const orgRows = await tx<OrganizacaoResumoDto[]>`
+          SELECT id, nome, slug
+          FROM organizacoes
+          WHERE id = ${human.organizacaoId}
+          LIMIT 1
+        `;
+        const orgRow = orgRows[0];
+        if (!orgRow) {
+          throw new ApiHttpError(401, 'UNAUTHORIZED', 'Organização não encontrada');
+        }
+        organizacao = {
+          id: orgRow.id,
+          nome: orgRow.nome,
+          slug: orgRow.slug,
+        };
+      }
+
       let unitRows: UnidadeDbRow[] = [];
       if (human.papel === 'org_admin') {
         unitRows = await tx<UnidadeDbRow[]>`
@@ -531,6 +551,7 @@ export async function registerAuthRoutes(
       const serverNow = await fetchServerNow(tx);
       return {
         usuario: mapUsuarioRow(userRow, human.unidadeIds),
+        organizacao,
         unidades: unitRows.map(mapUnidadeRow),
         serverNow,
       };
@@ -545,7 +566,11 @@ export async function registerAuthRoutes(
       .code(200)
       .send(
         createSuccessEnvelope(
-          { usuario: result.usuario, unidades: result.unidades },
+          {
+            usuario: result.usuario,
+            organizacao: result.organizacao,
+            unidades: result.unidades,
+          },
           result.serverNow,
         ),
       );

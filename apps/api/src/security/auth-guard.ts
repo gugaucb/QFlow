@@ -4,7 +4,7 @@ import type { DispositivoTipo, UsuarioPapel } from '@qflow/domain';
 import { ApiHttpError } from '../http/error-envelope.js';
 import type { AppSecurityContext } from '../server.js';
 import { verifyAccessToken } from './jwt.js';
-import { DEVICE_COOKIE_NAME, sha256Hex } from './tokens.js';
+import { extractDeviceCookie, sha256Hex } from './tokens.js';
 
 export interface AuthenticatedHuman {
   readonly usuarioId: string;
@@ -54,9 +54,9 @@ function extractBearerToken(request: FastifyRequest): string | null {
 
 /** Extracts the raw device secret from the HttpOnly cookie or X-Device-Secret header. */
 export function extractRawDeviceSecret(request: FastifyRequest): string | null {
-  const cookieSecret = request.cookies?.[DEVICE_COOKIE_NAME];
-  if (typeof cookieSecret === 'string' && cookieSecret.trim().length > 0) {
-    return cookieSecret.trim();
+  const cookieSecret = extractDeviceCookie(request);
+  if (cookieSecret) {
+    return cookieSecret;
   }
   const headerSecret = request.headers['x-device-secret'];
   if (typeof headerSecret === 'string' && headerSecret.trim().length > 0) {
@@ -260,11 +260,23 @@ export async function authenticateDevice(
   });
 
   if (!row) {
-    throw new ApiHttpError(401, 'UNAUTHORIZED', 'Credencial de dispositivo inválida');
+    throw new ApiHttpError(
+      401,
+      'UNAUTHORIZED',
+      'Credencial de dispositivo inválida',
+      undefined,
+      { clearDeviceCookie: true },
+    );
   }
 
   if (row.revogado_em !== null) {
-    throw new ApiHttpError(401, 'DEVICE_REVOKED', 'Dispositivo pareado foi revogado');
+    throw new ApiHttpError(
+      401,
+      'DEVICE_REVOKED',
+      'Dispositivo pareado foi revogado',
+      undefined,
+      { clearDeviceCookie: true },
+    );
   }
 
   if (row.org_status === 'suspensa') {

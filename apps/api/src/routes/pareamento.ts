@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { codigoPareamentoSchema } from '@qflow/contracts';
 import type { OrganizacaoStatus, PareamentoStatus } from '@qflow/domain';
 import {
+  mapDispositivoContextoRow,
   mapDispositivoEscopos,
-  mapDispositivoRow,
-  type DispositivoDbRow,
+  type DispositivoContextoDbRow,
   type DispositivoEscopoDbRow,
 } from '../db/mappers.js';
 import { generateUuidV7 } from '../db/schema.js';
@@ -22,6 +22,8 @@ import {
   DEVICE_COOKIE_TTL_DAYS,
   PAIRING_CODE_TTL_MINUTES,
   buildAuthCookieOptions,
+  clearDeviceCookies,
+  extractDeviceCookie,
   generateOpaqueToken,
   generateSafeCode,
   sha256Hex,
@@ -62,8 +64,24 @@ export async function registerPareamentoRoutes(
   app.post(
     '/api/v1/pareamento/iniciar',
     { config: { rateLimit: PAREAMENTO_INICIAR_RATE_LIMIT } },
-    async (_request, reply) => {
+    async (request, reply) => {
+      const trimmedDeviceCookie = extractDeviceCookie(request);
+
       const result = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
+        let shouldClearDeviceCookies = false;
+        if (trimmedDeviceCookie) {
+          const existingRows = await tx<{ revogado_em: Date | string | null }[]>`
+            SELECT revogado_em
+            FROM dispositivos_pareados
+            WHERE device_secret_hash = ${sha256Hex(trimmedDeviceCookie)}
+            LIMIT 1
+          `;
+          const existing = existingRows[0];
+          if (!existing || existing.revogado_em !== null) {
+            shouldClearDeviceCookies = true;
+          }
+        }
+
         for (let attempt = 0; attempt < 5; attempt++) {
           const codigo = generateSafeCode(6);
           const id = generateUuidV7();
@@ -79,6 +97,7 @@ export async function registerPareamentoRoutes(
               codigo: row.codigo,
               status: row.status,
               expira_em: toIsoString(row.expira_em),
+              shouldClearDeviceCookies,
               serverNow,
             };
           } catch (error) {
@@ -94,6 +113,10 @@ export async function registerPareamentoRoutes(
           'Não foi possível gerar código de pareamento único',
         );
       });
+
+      if (result.shouldClearDeviceCookies) {
+        clearDeviceCookies(reply, env);
+      }
 
       return reply.code(201).send(
         createSuccessEnvelope(
@@ -186,12 +209,16 @@ export async function registerPareamentoRoutes(
           throw new ApiHttpError(404, 'NOT_FOUND', 'Código de pareamento não encontrado');
         }
 
-        const deviceRows = await tx<DispositivoDbRow[]>`
+        const deviceRows = await tx<DispositivoContextoDbRow[]>`
           SELECT
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
-            ultimo_heartbeat_em, revogado_em, criado_em
-          FROM dispositivos_pareados
-          WHERE id = ${pairRow.dispositivo_id}
+            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.mesa_padrao_id,
+            d.ultimo_heartbeat_em, d.revogado_em, d.criado_em,
+            o.slug AS organizacao_slug, o.nome AS organizacao_nome,
+            u.slug AS unidade_slug, u.nome AS unidade_nome
+          FROM dispositivos_pareados d
+          INNER JOIN organizacoes o ON o.id = d.organizacao_id
+          INNER JOIN unidades u ON u.id = d.unidade_id
+          WHERE d.id = ${pairRow.dispositivo_id}
           LIMIT 1
         `;
         const deviceRow = deviceRows[0];
@@ -234,7 +261,10 @@ export async function registerPareamentoRoutes(
 
         const txServerNow = await fetchServerNow(tx);
         return {
-          dispositivo: mapDispositivoRow(deviceRow, mapDispositivoEscopos(escopoRows)),
+          dispositivo: mapDispositivoContextoRow(
+            deviceRow,
+            mapDispositivoEscopos(escopoRows),
+          ),
           deviceSecret: deliveredSecret,
           expiraEm: toIsoString(pairRow.expira_em),
           serverNow: txServerNow,

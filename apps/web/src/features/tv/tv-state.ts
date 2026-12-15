@@ -1,5 +1,11 @@
 import { CURATED_SWATCHES, type CorSwatchKey } from '@qflow/domain';
-import type { TvChamadaItem, TvStreamSnapshot } from '@qflow/contracts';
+import type {
+  StreamOrganizacaoMeta,
+  StreamUnidadeMeta,
+  TvChamadaItem,
+  TvEscopoAtivo,
+  TvStreamSnapshot,
+} from '@qflow/contracts';
 import {
   parseTvMediaSource,
   type TvMediaSource,
@@ -14,9 +20,13 @@ export interface TvUnitConfigState {
   voz_sintetizada: boolean;
   modo_privacidade_lgpd: boolean;
   recepcao_aberta: boolean;
+  escopo_ativo?: TvEscopoAtivo;
 }
 
 export interface TvViewState {
+  organizacao: StreamOrganizacaoMeta | null;
+  unidade: StreamUnidadeMeta | null;
+  escopoAtivo: TvEscopoAtivo | null;
   history: TvChamadaItem[];
   displayedCurrent: TvChamadaItem | null;
   isExpanded: boolean;
@@ -27,6 +37,9 @@ export interface TvViewState {
 
 export function createInitialTvState(): TvViewState {
   return {
+    organizacao: null,
+    unidade: null,
+    escopoAtivo: null,
     history: [],
     displayedCurrent: null,
     isExpanded: false,
@@ -52,6 +65,9 @@ export function applyTvSnapshot(
 
   return {
     ...state,
+    organizacao: snapshot.organizacao ?? state.organizacao,
+    unidade: snapshot.unidade ?? state.unidade,
+    escopoAtivo: snapshot.escopo_ativo ?? state.escopoAtivo,
     history: [...snapshot.ultimas_chamadas],
     displayedCurrent: current,
     isExpanded: false,
@@ -74,9 +90,29 @@ export function applyTvUnitConfig(
     config.video_propaganda_url !== state.config.video_propaganda_url;
   return {
     ...state,
-    config: { ...config },
+    escopoAtivo: config.escopo_ativo ?? state.escopoAtivo,
+    config: {
+      midia_tv: config.midia_tv,
+      video_propaganda_url: config.video_propaganda_url,
+      voz_sintetizada: config.voz_sintetizada,
+      modo_privacidade_lgpd: config.modo_privacidade_lgpd,
+      recepcao_aberta: config.recepcao_aberta,
+    },
     mediaFailed: urlChanged ? false : state.mediaFailed,
   };
+}
+
+export function formatTvScopeLabel(
+  escopoAtivo: TvEscopoAtivo | null,
+  modoPrivacidadeLgpd: boolean,
+): string | null {
+  if (!escopoAtivo || !escopoAtivo.filtrado) {
+    return null;
+  }
+  if (modoPrivacidadeLgpd || escopoAtivo.rotulos.length === 0) {
+    return 'Painel filtrado por área';
+  }
+  return `Filtro: ${escopoAtivo.rotulos.join(', ')}`;
 }
 
 export function resolveEffectiveStageMode(state: TvViewState): {

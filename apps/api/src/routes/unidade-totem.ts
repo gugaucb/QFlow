@@ -4,7 +4,12 @@ import {
   uuidSchema,
   type EmitirSenhaResponse,
 } from '@qflow/contracts';
-import { DomainError } from '@qflow/domain';
+import {
+  DomainError,
+  avaliarHorarioFuncionamento,
+  formatProximoRetorno,
+  type HorariosFuncionamentoPorDia,
+} from '@qflow/domain';
 import {
   mapPassagemRow,
   mapSenhaRow,
@@ -68,11 +73,8 @@ export async function registerUnidadeTotemRoutes(
       execute: async (tx) => {
         await assertUnitActorAccess(actor, unidadeId, tx);
 
-        const { expediente } = await ensureActiveExpediente(
-          tx,
-          actor.organizacaoId,
-          unidadeId,
-        );
+        const { expediente, serverNow: expedienteServerNow } =
+          await ensureActiveExpediente(tx, actor.organizacaoId, unidadeId);
         const unidadeRow = await loadUnidadeRow(tx, unidadeId);
 
         if (!unidadeRow.recepcao_aberta || expediente.status !== 'aberto') {
@@ -80,6 +82,29 @@ export async function registerUnidadeTotemRoutes(
             'RECEPTION_CLOSED',
             'A recepcao esta fechada para emissao de novas Senhas.',
           );
+        }
+
+        const horarios =
+          typeof unidadeRow.horarios_funcionamento === 'string'
+            ? (JSON.parse(unidadeRow.horarios_funcionamento) as HorariosFuncionamentoPorDia)
+            : (unidadeRow.horarios_funcionamento ?? null);
+
+        if (horarios && !unidadeRow.abertura_emergencial) {
+          const avaliacao = avaliarHorarioFuncionamento(
+            horarios,
+            unidadeRow.timezone,
+            Date.parse(expedienteServerNow),
+          );
+          if (!avaliacao.dentroHorario) {
+            throw new DomainError(
+              'RECEPTION_CLOSED',
+              `Fora do horário de atendimento. ${formatProximoRetorno(avaliacao.proximoPeriodo)}`,
+              {
+                motivo: 'fora_horario_funcionamento',
+                proximo_periodo: avaliacao.proximoPeriodo,
+              },
+            );
+          }
         }
 
         const filaRows = await tx<FilaDbRow[]>`

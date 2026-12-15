@@ -9,6 +9,7 @@ import {
   expedienteEncerradoPorSchema,
   expedienteStatusSchema,
   horaViradaSchema,
+  horariosFuncionamentoPorDiaSchema,
   isoDateTimeSchema,
   mesaStatusSchema,
   organizacaoStatusSchema,
@@ -30,6 +31,13 @@ export const organizacaoSchema = z.object({
 });
 export type OrganizacaoDto = z.infer<typeof organizacaoSchema>;
 
+export const organizacaoResumoSchema = z.object({
+  id: uuidSchema,
+  nome: z.string().min(1).max(160),
+  slug: z.string().min(1).max(120),
+});
+export type OrganizacaoResumoDto = z.infer<typeof organizacaoResumoSchema>;
+
 export const conviteOrganizacaoSchema = z.object({
   id: uuidSchema,
   organizacao_id: uuidSchema,
@@ -50,6 +58,8 @@ export const unidadeSchema = z.object({
   hora_virada_expediente: horaViradaSchema,
   recepcao_aberta: z.boolean(),
   horario_funcionamento: z.string().max(240),
+  horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
+  abertura_emergencial: z.boolean().optional(),
   template_nicho: templateNichoSchema,
   modo_multi_etapa: z.boolean(),
   dicionario_rotulos: dicionarioRotulosSchema,
@@ -184,8 +194,20 @@ export const dispositivoPareadoSchema = z.object({
   ultimo_heartbeat_em: isoDateTimeSchema.nullable(),
   revogado_em: isoDateTimeSchema.nullable(),
   criado_em: isoDateTimeSchema,
+  organizacao_slug: z.string().min(1).max(120).optional(),
+  organizacao_nome: z.string().min(1).max(160).optional(),
+  unidade_slug: z.string().min(1).max(120).optional(),
+  unidade_nome: z.string().min(1).max(160).optional(),
 });
 export type DispositivoPareadoDto = z.infer<typeof dispositivoPareadoSchema>;
+
+export const dispositivoPareadoContextoSchema = dispositivoPareadoSchema.extend({
+  organizacao_slug: z.string().min(1).max(120),
+  organizacao_nome: z.string().min(1).max(160),
+  unidade_slug: z.string().min(1).max(120),
+  unidade_nome: z.string().min(1).max(160),
+});
+export type DispositivoPareadoContextoDto = z.infer<typeof dispositivoPareadoContextoSchema>;
 
 export const expedienteSchema = z.object({
   id: uuidSchema,

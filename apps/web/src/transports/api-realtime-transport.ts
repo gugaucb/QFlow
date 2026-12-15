@@ -17,11 +17,23 @@ import type {
   StreamParamsMap,
   StreamSnapshotMap,
   StreamSubscription,
+  TotemStreamEvent,
+  TotemStreamSnapshot,
   TransportConnectionStatus,
+  TvStreamEvent,
+  TvStreamSnapshot,
   UnidadeDto,
 } from '@qflow/contracts';
 import type { ExpedienteEncerramentoModo, ForcarPausaDesfecho } from '@qflow/domain';
+import { promoteTvHistoryItem } from '../lib/tv-announcement-queue.js';
 import { ServerClockOffset } from './clock-offset.js';
+import {
+  getSharedBrowserSseTabHub,
+  type SseAuthError,
+  type SseTabHub,
+  type SseUpstreamCallbacks,
+  type SseUpstreamHandle,
+} from './sse-tab-hub.js';
 import {
   ApiTransportError,
   buildApiTransportError,
@@ -33,6 +45,7 @@ export const DEVICE_HEARTBEAT_INTERVAL_MS = 20_000;
 export const SSE_SILENCE_TIMEOUT_MS = 30_000;
 export const SSE_BACKOFF_INITIAL_MS = 1_000;
 export const SSE_BACKOFF_MAX_MS = 30_000;
+const HEARTBEAT_DEDUP_STORAGE_KEY = 'qflow:last-device-heartbeat-ms';
 
 export interface ApiRealtimeTransportOptions {
   baseUrl?: string;
@@ -46,9 +59,18 @@ export interface ApiRealtimeTransportOptions {
   silenceTimeoutMs?: number;
   heartbeatIntervalMs?: number;
   maxTransientRetries?: number;
+  tabHub?: SseTabHub | false;
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  listenPageLifecycle?: boolean;
   onStatusChange?: (status: TransportConnectionStatus) => void;
   onClockSync?: (offsetMs: number, serverNow: string) => void;
   onDeviceRevoked?: (dispositivoId?: string) => void;
+  onUnauthorized?: (failedToken: string | null) => Promise<string | null>;
+  onAuthError?: (error: {
+    status: number;
+    code: ApiErrorCode;
+    message: string;
+  }) => void;
 }
 
 function defaultIdempotencyKey(): string {
@@ -149,6 +171,106 @@ function isNavigatorOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+function reduceStreamSnapshot<K extends SseStreamName>(
+  stream: K,
+  snapshot: StreamSnapshotMap[K],
+  event: StreamEventMap[K],
+): StreamSnapshotMap[K] {
+  if (stream === 'tv') {
+    const snap = snapshot as TvStreamSnapshot;
+    const ev = event as TvStreamEvent;
+    const nextSeq = Math.max(snap.last_seq, ev.seq);
+    switch (ev.type) {
+      case 'call_announced':
+      case 'call_recalled':
+        return {
+          ...snap,
+          ultimas_chamadas: promoteTvHistoryItem(snap.ultimas_chamadas, ev.data),
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      case 'unit_config_updated':
+        return {
+          ...snap,
+          midia_tv: ev.data.midia_tv,
+          video_propaganda_url: ev.data.video_propaganda_url,
+          voz_sintetizada: ev.data.voz_sintetizada,
+          modo_privacidade_lgpd: ev.data.modo_privacidade_lgpd,
+          recepcao_aberta: ev.data.recepcao_aberta,
+          ...(ev.data.escopo_ativo !== undefined
+            ? { escopo_ativo: ev.data.escopo_ativo }
+            : {}),
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      case 'passagem_updated':
+        return {
+          ...snap,
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      default:
+        return snapshot;
+    }
+  }
+
+  if (stream === 'totem') {
+    const snap = snapshot as TotemStreamSnapshot;
+    const ev = event as TotemStreamEvent;
+    const nextSeq = Math.max(snap.last_seq, ev.seq);
+    switch (ev.type) {
+      case 'filas_updated':
+        return {
+          ...snap,
+          filas_ativas: ev.data.filas_ativas,
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      case 'unit_config_updated':
+        return {
+          ...snap,
+          unidade: {
+            ...snap.unidade,
+            recepcao_aberta: ev.data.recepcao_aberta,
+            ...(ev.data.horario_funcionamento !== undefined
+              ? { horario_funcionamento: ev.data.horario_funcionamento }
+              : {}),
+            ...(ev.data.timezone !== undefined ? { timezone: ev.data.timezone } : {}),
+            ...(ev.data.horarios_funcionamento !== undefined
+              ? { horarios_funcionamento: ev.data.horarios_funcionamento }
+              : {}),
+            ...(ev.data.abertura_emergencial !== undefined
+              ? { abertura_emergencial: ev.data.abertura_emergencial }
+              : {}),
+            fonte_extra_grande_padrao: ev.data.fonte_extra_grande_padrao,
+            impressao_termica: ev.data.impressao_termica,
+            dicionario_rotulos: ev.data.dicionario_rotulos,
+          },
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      case 'expediente_status_changed':
+        return {
+          ...snap,
+          expediente_status: ev.data.status,
+          unidade: {
+            ...snap.unidade,
+            recepcao_aberta: ev.data.recepcao_aberta,
+            ...(ev.data.abertura_emergencial !== undefined
+              ? { abertura_emergencial: ev.data.abertura_emergencial }
+              : {}),
+          },
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      default:
+        return snapshot;
+    }
+  }
+
+  return snapshot;
+}
+
 /**
  * Production REST + SSE transport implementing `QueueTransport`.
  * Manages automatic per-intent `Idempotency-Key`, SSE `Snapshot-on-Reconnect`
@@ -160,36 +282,70 @@ export class ApiRealtimeTransport implements QueueTransport {
   private readonly getAccessToken: () => string | null;
   private readonly getDeviceSecret: () => string | null;
   private readonly fetchImpl: typeof fetch;
+  private readonly nowFn: () => number;
   private readonly generateIdempotencyKey: () => string;
   private readonly backoffInitialMs: number;
   private readonly backoffMaxMs: number;
   private readonly silenceTimeoutMs: number;
   private readonly heartbeatIntervalMs: number;
   private readonly maxTransientRetries: number;
+  private readonly tabHub: SseTabHub | null;
+  private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null;
   private readonly onStatusChange?: (status: TransportConnectionStatus) => void;
   private readonly onClockSync?: (offsetMs: number, serverNow: string) => void;
   private readonly onDeviceRevoked?: (dispositivoId?: string) => void;
+  private readonly onUnauthorized?: (failedToken: string | null) => Promise<string | null>;
+  private readonly onAuthError?: (error: {
+    status: number;
+    code: ApiErrorCode;
+    message: string;
+  }) => void;
 
   private readonly clock: ServerClockOffset;
   private readonly activeClosers = new Set<() => void>();
+  private readonly activeUnloadHandlers = new Set<() => void>();
+  private readonly activeResumeHandlers = new Set<() => void>();
   private readonly statusListeners = new Set<(status: TransportConnectionStatus) => void>();
+  private readonly unloadListener: (() => void) | null = null;
+  private readonly pageshowListener: ((ev: PageTransitionEvent) => void) | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private currentStatus: TransportConnectionStatus = 'connected';
   private revoked = false;
   private disposed = false;
+  private pageUnloading = false;
 
   constructor(options: ApiRealtimeTransportOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
     this.getAccessToken = options.getAccessToken ?? (() => null);
     this.getDeviceSecret = options.getDeviceSecret ?? (() => null);
     this.fetchImpl = options.fetchImpl ?? ((...args) => globalThis.fetch(...args));
-    this.clock = new ServerClockOffset(options.nowFn);
+    this.nowFn = options.nowFn ?? (() => Date.now());
+    this.clock = new ServerClockOffset(this.nowFn);
     this.generateIdempotencyKey = options.generateIdempotencyKey ?? defaultIdempotencyKey;
     this.backoffInitialMs = options.backoffInitialMs ?? SSE_BACKOFF_INITIAL_MS;
     this.backoffMaxMs = options.backoffMaxMs ?? SSE_BACKOFF_MAX_MS;
     this.silenceTimeoutMs = options.silenceTimeoutMs ?? SSE_SILENCE_TIMEOUT_MS;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEVICE_HEARTBEAT_INTERVAL_MS;
     this.maxTransientRetries = options.maxTransientRetries ?? 1;
+    const isTestEnv =
+      typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: { MODE?: string } }).env?.MODE === 'test';
+    if (options.tabHub === false) {
+      this.tabHub = null;
+    } else if (options.tabHub) {
+      this.tabHub = options.tabHub;
+    } else if (!options.fetchImpl && !isTestEnv && typeof BroadcastChannel !== 'undefined') {
+      this.tabHub = getSharedBrowserSseTabHub();
+    } else {
+      this.tabHub = null;
+    }
+    if (options.storage !== undefined) {
+      this.storage = options.storage;
+    } else if (!options.fetchImpl && typeof globalThis.localStorage !== 'undefined') {
+      this.storage = globalThis.localStorage;
+    } else {
+      this.storage = null;
+    }
     if (options.onStatusChange) {
       this.onStatusChange = options.onStatusChange;
     }
@@ -198,6 +354,38 @@ export class ApiRealtimeTransport implements QueueTransport {
     }
     if (options.onDeviceRevoked) {
       this.onDeviceRevoked = options.onDeviceRevoked;
+    }
+    if (options.onUnauthorized) {
+      this.onUnauthorized = options.onUnauthorized;
+    }
+    if (options.onAuthError) {
+      this.onAuthError = options.onAuthError;
+    }
+
+    if (
+      options.listenPageLifecycle !== false &&
+      typeof window !== 'undefined' &&
+      typeof window.addEventListener === 'function'
+    ) {
+      this.unloadListener = () => {
+        this.pageUnloading = true;
+        this.stopDeviceHeartbeat();
+        for (const fn of [...this.activeUnloadHandlers]) {
+          fn();
+        }
+        this.tabHub?.releaseAllForUnload();
+      };
+      this.pageshowListener = (ev: PageTransitionEvent) => {
+        if (ev.persisted && !this.disposed && !this.revoked) {
+          this.pageUnloading = false;
+          for (const fn of [...this.activeResumeHandlers]) {
+            fn();
+          }
+        }
+      };
+      window.addEventListener('beforeunload', this.unloadListener);
+      window.addEventListener('pagehide', this.unloadListener);
+      window.addEventListener('pageshow', this.pageshowListener);
     }
   }
 
@@ -272,7 +460,9 @@ export class ApiRealtimeTransport implements QueueTransport {
     const maxAttempts = params.idempotent ? 1 + this.maxTransientRetries : 1;
 
     let lastError: unknown;
+    let retriedAuth = false;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const sentToken = this.getAccessToken();
       const headers = this.buildHeaders();
       if (params.body !== undefined) {
         headers.set('Content-Type', 'application/json');
@@ -304,6 +494,20 @@ export class ApiRealtimeTransport implements QueueTransport {
             this.triggerRevocation();
           }
           if (
+            response.status === 401 &&
+            sentToken &&
+            errCode === 'UNAUTHORIZED' &&
+            !retriedAuth &&
+            this.onUnauthorized
+          ) {
+            retriedAuth = true;
+            const freshToken = await this.onUnauthorized(sentToken);
+            if (freshToken) {
+              attempt -= 1;
+              continue;
+            }
+          }
+          if (
             errCode === 'IDEMPOTENCY_IN_PROGRESS' &&
             attempt + 1 < maxAttempts
           ) {
@@ -333,13 +537,29 @@ export class ApiRealtimeTransport implements QueueTransport {
 
   startDeviceHeartbeat(versaoApp?: string): () => void {
     this.stopDeviceHeartbeat();
-    if (this.disposed || this.revoked) {
+    if (this.disposed || this.revoked || this.pageUnloading) {
       return () => {};
     }
 
     const sendHeartbeat = async () => {
-      if (this.disposed || this.revoked) {
+      if (this.disposed || this.revoked || this.pageUnloading) {
         return;
+      }
+      if (this.storage) {
+        const nowMs = this.nowFn();
+        try {
+          const lastRaw = this.storage.getItem(HEARTBEAT_DEDUP_STORAGE_KEY);
+          const lastMs = lastRaw ? Number(lastRaw) : NaN;
+          if (
+            Number.isFinite(lastMs) &&
+            nowMs - lastMs < this.heartbeatIntervalMs * 0.75
+          ) {
+            return;
+          }
+          this.storage.setItem(HEARTBEAT_DEDUP_STORAGE_KEY, String(nowMs));
+        } catch {
+          // Ignore storage quota/security errors.
+        }
       }
       try {
         await this.requestJson<{ ok: true; ultimo_heartbeat_em: string }>({
@@ -367,12 +587,11 @@ export class ApiRealtimeTransport implements QueueTransport {
     }
   }
 
-  connect<K extends SseStreamName>(
+  private openDirectSseStream<K extends SseStreamName>(
     stream: K,
-    params: StreamParamsMap[K],
-    handlers: StreamHandlers<K>,
-  ): StreamSubscription {
-    const path = buildStreamPath(stream, params);
+    path: string,
+    callbacks: SseUpstreamCallbacks,
+  ): SseUpstreamHandle {
     let closed = false;
     let attempt = 0;
     let lastSeq = 0;
@@ -391,21 +610,12 @@ export class ApiRealtimeTransport implements QueueTransport {
       }
     };
 
-    const statusListener = (status: TransportConnectionStatus) => {
-      handlers.onStatusChange?.(status);
-    };
-    this.statusListeners.add(statusListener);
-
-    const notifyStatus = (status: TransportConnectionStatus) => {
-      this.emitStatus(status);
-    };
-
     const scheduleReconnect = () => {
-      if (closed || this.disposed || this.revoked) {
+      if (closed || this.disposed || this.revoked || this.pageUnloading) {
         return;
       }
       clearTimers();
-      notifyStatus(isNavigatorOffline() ? 'offline' : 'reconnecting');
+      callbacks.onStatusChange(isNavigatorOffline() ? 'offline' : 'reconnecting');
 
       const delay = Math.min(
         this.backoffInitialMs * 2 ** attempt,
@@ -422,12 +632,12 @@ export class ApiRealtimeTransport implements QueueTransport {
       if (silenceTimer !== null) {
         clearTimeout(silenceTimer);
       }
-      if (closed || this.disposed || this.revoked) {
+      if (closed || this.disposed || this.revoked || this.pageUnloading) {
         return;
       }
       silenceTimer = setTimeout(() => {
         silenceTimer = null;
-        if (!closed && !this.disposed && !this.revoked) {
+        if (!closed && !this.disposed && !this.revoked && !this.pageUnloading) {
           activeAbort?.abort();
           scheduleReconnect();
         }
@@ -450,8 +660,8 @@ export class ApiRealtimeTransport implements QueueTransport {
         const snapshot = payload as unknown as StreamSnapshotMap[K];
         lastSeq = snapshot.last_seq;
         attempt = 0;
-        notifyStatus('connected');
-        handlers.onSnapshot(snapshot);
+        callbacks.onStatusChange('connected');
+        callbacks.onSnapshot(snapshot);
         return;
       }
 
@@ -463,8 +673,8 @@ export class ApiRealtimeTransport implements QueueTransport {
 
       if (eventPayload.type === 'device_revoked') {
         const dispositivoId = eventPayload.data?.dispositivo_id;
-        handlers.onEvent(eventPayload);
-        this.triggerRevocation(dispositivoId);
+        callbacks.onEvent(eventPayload);
+        callbacks.onDeviceRevoked(dispositivoId);
         return;
       }
 
@@ -475,16 +685,17 @@ export class ApiRealtimeTransport implements QueueTransport {
       if (typeof eventPayload.seq === 'number') {
         lastSeq = eventPayload.seq;
       }
-      handlers.onEvent(eventPayload);
+      callbacks.onEvent(eventPayload);
     };
 
     const openStream = async () => {
-      if (closed || this.disposed || this.revoked) {
+      if (closed || this.disposed || this.revoked || this.pageUnloading) {
         return;
       }
 
       const abortController = new AbortController();
       activeAbort = abortController;
+      const sentToken = this.getAccessToken();
 
       try {
         const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
@@ -494,16 +705,18 @@ export class ApiRealtimeTransport implements QueueTransport {
           signal: abortController.signal,
         });
 
-        if (closed || this.disposed || this.revoked) {
+        if (closed || this.disposed || this.revoked || this.pageUnloading) {
           return;
         }
 
         if (!response.ok) {
           let errCode: ApiErrorCode = 'INTERNAL_ERROR';
+          let errMessage = 'Erro na comunicação com o servidor';
           let errServerNow: string | undefined;
           try {
             const errBody = (await response.json()) as ApiErrorEnvelope;
             errCode = errBody.error?.code ?? errCode;
+            errMessage = errBody.error?.message ?? errMessage;
             if (typeof errBody.server_now === 'string') {
               errServerNow = errBody.server_now;
               this.syncClock(errServerNow);
@@ -512,7 +725,7 @@ export class ApiRealtimeTransport implements QueueTransport {
             // ignore non-JSON error body
           }
           if (errCode === 'DEVICE_REVOKED') {
-            this.triggerRevocation();
+            callbacks.onDeviceRevoked();
             return;
           }
           if (
@@ -525,7 +738,38 @@ export class ApiRealtimeTransport implements QueueTransport {
               server_now: errServerNow ?? new Date().toISOString(),
               data: { motivo: 'expirado' },
             };
-            (handlers as StreamHandlers<'ticket'>).onEvent(expiredEvent);
+            callbacks.onEvent(expiredEvent);
+            return;
+          }
+          if (response.status === 401) {
+            if (sentToken && this.onUnauthorized) {
+              const freshToken = await this.onUnauthorized(sentToken);
+              if (closed || this.disposed || this.revoked || this.pageUnloading) {
+                return;
+              }
+              if (freshToken) {
+                attempt = 0;
+                void openStream();
+                return;
+              }
+            }
+            if (this.onAuthError) {
+              callbacks.onStatusChange('offline');
+              callbacks.onAuthError({
+                status: 401,
+                code: errCode,
+                message: errMessage,
+              });
+              return;
+            }
+          }
+          if (response.status === 403) {
+            callbacks.onStatusChange('offline');
+            callbacks.onAuthError({
+              status: 403,
+              code: errCode,
+              message: errMessage,
+            });
             return;
           }
           scheduleReconnect();
@@ -542,7 +786,7 @@ export class ApiRealtimeTransport implements QueueTransport {
         const parser = new SseFrameParser();
         resetSilenceWatchdog();
 
-        while (!closed && !this.disposed && !this.revoked) {
+        while (!closed && !this.disposed && !this.revoked && !this.pageUnloading) {
           const { done, value } = await reader.read();
           if (done) {
             break;
@@ -564,30 +808,153 @@ export class ApiRealtimeTransport implements QueueTransport {
           });
         }
 
-        if (!closed && !this.disposed && !this.revoked) {
+        if (!closed && !this.disposed && !this.revoked && !this.pageUnloading) {
           scheduleReconnect();
         }
       } catch {
-        if (!closed && !this.disposed && !this.revoked && !abortController.signal.aborted) {
+        if (
+          !closed &&
+          !this.disposed &&
+          !this.revoked &&
+          !this.pageUnloading &&
+          !abortController.signal.aborted
+        ) {
           scheduleReconnect();
         }
       }
     };
+
+    const handleUnloadAbort = () => {
+      clearTimers();
+      activeAbort?.abort();
+      activeAbort = null;
+    };
+
+    const handleResume = () => {
+      if (!closed && !this.disposed && !this.revoked && !this.pageUnloading) {
+        attempt = 0;
+        void openStream();
+      }
+    };
+
+    this.activeUnloadHandlers.add(handleUnloadAbort);
+    this.activeResumeHandlers.add(handleResume);
+    void openStream();
+
+    return {
+      close: () => {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        clearTimers();
+        activeAbort?.abort();
+        activeAbort = null;
+        this.activeUnloadHandlers.delete(handleUnloadAbort);
+        this.activeResumeHandlers.delete(handleResume);
+      },
+    };
+  }
+
+  connect<K extends SseStreamName>(
+    stream: K,
+    params: StreamParamsMap[K],
+    handlers: StreamHandlers<K>,
+  ): StreamSubscription {
+    const path = buildStreamPath(stream, params);
+    let closed = false;
+
+    const statusListener = (status: TransportConnectionStatus) => {
+      handlers.onStatusChange?.(status);
+    };
+    this.statusListeners.add(statusListener);
+
+    const handleAuthError = (error: SseAuthError) => {
+      this.onAuthError?.(error);
+    };
+
+    const handleDeviceRevoked = (dispositivoId?: string) => {
+      this.triggerRevocation(dispositivoId);
+    };
+
+    const handleSnapshot = (snapshot: unknown) => {
+      if (closed || this.disposed || this.revoked) return;
+      const typed = snapshot as StreamSnapshotMap[K];
+      if (typeof typed.server_now === 'string') {
+        this.syncClock(typed.server_now);
+      }
+      handlers.onSnapshot(typed);
+    };
+
+    const handleEvent = (event: unknown) => {
+      if (closed || this.disposed || this.revoked) return;
+      const typed = event as StreamEventMap[K] & { server_now?: string };
+      if (typeof typed.server_now === 'string') {
+        this.syncClock(typed.server_now);
+      }
+      handlers.onEvent(typed);
+    };
+
+    let innerClose: () => void;
+    if (this.tabHub) {
+      const origin =
+        this.baseUrl ||
+        (typeof window !== 'undefined' && window.location?.origin
+          ? window.location.origin
+          : 'same-origin');
+      const authScope =
+        stream === 'ticket'
+          ? 'public'
+          : this.getAccessToken()
+            ? 'human'
+            : 'device';
+      const streamKey = `${origin}|${path}|${authScope}`;
+
+      innerClose = this.tabHub.subscribe({
+        streamKey,
+        streamName: stream,
+        callbacks: {
+          onSnapshot: handleSnapshot,
+          onEvent: handleEvent,
+          onStatusChange: (status) => {
+            this.emitStatus(status);
+          },
+          onAuthError: handleAuthError,
+          onDeviceRevoked: handleDeviceRevoked,
+        },
+        openUpstream: (upstreamCallbacks) =>
+          this.openDirectSseStream(stream, path, upstreamCallbacks),
+        reduceSnapshot: (snap, ev) =>
+          reduceStreamSnapshot(
+            stream,
+            snap as StreamSnapshotMap[K],
+            ev as StreamEventMap[K],
+          ),
+      });
+    } else {
+      const upstream = this.openDirectSseStream(stream, path, {
+        onSnapshot: handleSnapshot,
+        onEvent: handleEvent,
+        onStatusChange: (status) => {
+          this.emitStatus(status);
+        },
+        onAuthError: handleAuthError,
+        onDeviceRevoked: handleDeviceRevoked,
+      });
+      innerClose = upstream.close;
+    }
 
     const close = () => {
       if (closed) {
         return;
       }
       closed = true;
-      clearTimers();
-      activeAbort?.abort();
-      activeAbort = null;
+      innerClose();
       this.activeClosers.delete(close);
       this.statusListeners.delete(statusListener);
     };
 
     this.activeClosers.add(close);
-    void openStream();
 
     return { close };
   }
@@ -595,9 +962,26 @@ export class ApiRealtimeTransport implements QueueTransport {
   dispose(): void {
     this.disposed = true;
     this.stopDeviceHeartbeat();
+    if (
+      this.unloadListener &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('beforeunload', this.unloadListener);
+      window.removeEventListener('pagehide', this.unloadListener);
+    }
+    if (
+      this.pageshowListener &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('pageshow', this.pageshowListener);
+    }
     for (const closeFn of [...this.activeClosers]) {
       closeFn();
     }
+    this.activeUnloadHandlers.clear();
+    this.activeResumeHandlers.clear();
     this.statusListeners.clear();
   }
 
@@ -770,11 +1154,17 @@ export class ApiRealtimeTransport implements QueueTransport {
   toggleRecepcao(
     unidadeId: string,
     recepcaoAberta: boolean,
+    options?: { aberturaEmergencial?: boolean },
   ): Promise<{ unidade: UnidadeDto }> {
     return this.requestJson({
       method: 'PATCH',
       path: `/api/v1/unidades/${encodeURIComponent(unidadeId)}/recepcao`,
-      body: { recepcao_aberta: recepcaoAberta },
+      body: {
+        recepcao_aberta: recepcaoAberta,
+        ...(options?.aberturaEmergencial !== undefined
+          ? { abertura_emergencial: options.aberturaEmergencial }
+          : {}),
+      },
     });
   }
 

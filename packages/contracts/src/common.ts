@@ -9,6 +9,7 @@ import {
   EXPEDIENTE_ENCERRAMENTO_MODOS,
   EXPEDIENTE_STATUS,
   FORCAR_PAUSA_DESFECHOS,
+  MAX_PERIODOS_POR_DIA,
   MESA_STATUS,
   ORGANIZACAO_STATUS,
   PAREAMENTO_STATUS,
@@ -17,6 +18,8 @@ import {
   TEMPLATE_NICHO_KEYS,
   USUARIO_PAPEIS,
   isPinTrivial,
+  validateHorariosFuncionamento,
+  type HorariosFuncionamentoPorDia,
 } from '@qflow/domain';
 
 export const uuidSchema = z.string().uuid();
@@ -29,6 +32,70 @@ export const horaViradaSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, {
     message: 'hora_virada_expediente deve estar no formato HH:MM ou HH:MM:SS',
   });
+
+export const horaMinutoSchema = z
+  .string()
+  .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'Horario deve estar no formato HH:MM',
+  });
+
+export const periodoFuncionamentoSchema = z
+  .object({
+    inicio: horaMinutoSchema,
+    fim: horaMinutoSchema,
+  })
+  .refine((p) => p.fim > p.inicio, {
+    message: 'Horario de fim deve ser maior que o horario de inicio',
+  });
+
+export const horariosFuncionamentoPorDiaSchema = z
+  .object({
+    dom: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    seg: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    ter: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    qua: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    qui: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    sex: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+    sab: z.array(periodoFuncionamentoSchema).max(MAX_PERIODOS_POR_DIA),
+  })
+  .superRefine((val, ctx) => {
+    const res = validateHorariosFuncionamento(val);
+    if (!res.ok) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: res.error,
+      });
+    }
+  })
+  .transform((val): HorariosFuncionamentoPorDia => {
+    const res = validateHorariosFuncionamento(val);
+    return res.ok
+      ? res.normalized
+      : {
+          dom: [...val.dom],
+          seg: [...val.seg],
+          ter: [...val.ter],
+          qua: [...val.qua],
+          qui: [...val.qui],
+          sex: [...val.sex],
+          sab: [...val.sab],
+        };
+  });
+
+export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const SLUG_MIN_LENGTH = 2;
+export const SLUG_MAX_LENGTH = 63;
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(SLUG_MIN_LENGTH, 'Slug deve ter entre 2 e 63 caracteres')
+  .max(SLUG_MAX_LENGTH, 'Slug deve ter entre 2 e 63 caracteres')
+  .regex(
+    SLUG_PATTERN,
+    'Slug deve conter apenas letras minusculas, numeros e hifens simples sem iniciar ou terminar com hifen',
+  );
 
 export const prefixoFilaSchema = z
   .string()

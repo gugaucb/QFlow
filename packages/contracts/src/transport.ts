@@ -133,6 +133,7 @@ export interface QueueTransport {
   toggleRecepcao(
     unidadeId: string,
     recepcaoAberta: boolean,
+    options?: { aberturaEmergencial?: boolean },
   ): Promise<{ unidade: UnidadeDto }>;
 
   encerrarExpediente(

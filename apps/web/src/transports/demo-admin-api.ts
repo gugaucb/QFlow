@@ -6,6 +6,7 @@ import type {
 import {
   CSV_UTF8_BOM,
   DomainError,
+  formatHorariosFuncionamentoResumo,
   formatarLinhaCsv,
   isPinTrivial,
   validarConfiguracaoFilas,
@@ -278,9 +279,15 @@ export function createDemoAdminApiAdapter(host: DemoAdminAdapterHost): AdminUnit
 
     atualizarConfiguracoes: async (_unidadeId, input) => {
       const state = host.getState();
+      const nextHorarioResumo =
+        input.horarios_funcionamento !== undefined &&
+        input.horarios_funcionamento !== null
+          ? formatHorariosFuncionamentoResumo(input.horarios_funcionamento)
+          : (input.horario_funcionamento ?? state.unidade.horario_funcionamento);
       const updatedUnidade: UnidadeDto = {
         ...state.unidade,
         ...input,
+        horario_funcionamento: nextHorarioResumo,
         atualizado_em: host.nowIso(),
       };
       host.commit(

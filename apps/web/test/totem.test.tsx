@@ -10,7 +10,7 @@ import type {
   TotemStreamSnapshot,
   TransportConnectionStatus,
 } from '@qflow/contracts';
-import type { CorSwatchKey } from '@qflow/domain';
+import { createDefaultHorariosFuncionamento, type CorSwatchKey } from '@qflow/domain';
 import { TotemView } from '../src/features/totem/TotemView.js';
 import { encodeQrMatrix, renderQrSvgPaths } from '../src/lib/qr-code.js';
 import {
@@ -791,5 +791,100 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
     const svg = renderQrSvgPaths(matrix, 4);
     expect(svg.size).toBe(n + 8);
     expect(svg.pathData.startsWith('M4,4')).toBe(true);
+  });
+
+  it('blocks Totem outside configured split-shift periods (lunch break), auto-unlocks at return time, and honors abertura_emergencial', () => {
+    vi.useFakeTimers();
+    // 2026-12-14 is Monday; 11:00 BRT = 14:00Z (inside 08:00–12:00)
+    vi.setSystemTime(new Date('2026-12-14T14:00:00.000Z'));
+
+    const mock = new MockTotemTransport();
+    const fE = makeFila(1, 'E', 'Especial 80+', { cor_swatch: 'crimson' });
+    const horarios = createDefaultHorariosFuncionamento();
+
+    render(<TotemView transport={mock.asQueueTransport()} unidadeId={UNIDADE_ID} />);
+    act(() => {
+      mock.pushSnapshot({
+        unidade: {
+          id: UNIDADE_ID,
+          nome: 'Unidade Centro',
+          slug: 'centro',
+          recepcao_aberta: true,
+          timezone: 'America/Sao_Paulo',
+          horario_funcionamento: 'Seg–Sex: 08:00–12:00 e 14:00–18:00',
+          horarios_funcionamento: horarios,
+          abertura_emergencial: false,
+          fonte_extra_grande_padrao: false,
+          impressao_termica: false,
+          dicionario_rotulos: { rotulo_pessoa: 'Paciente' },
+        },
+        filas_ativas: [fE],
+        expediente_status: 'aberto',
+        last_seq: 1,
+        server_now: '2026-12-14T14:00:00.000Z',
+      });
+    });
+
+    // 11:00 BRT -> open
+    expect(screen.queryByTestId('totem-operational-block')).toBeNull();
+    expect(screen.getByTestId('totem-queue-card-E')).toBeEnabled();
+
+    // Advance 90 min -> 12:30 BRT (lunch break between 12:00 and 14:00) -> auto-blocked
+    act(() => {
+      vi.advanceTimersByTime(90 * 60_000);
+    });
+    const blockLunch = screen.getByTestId('totem-operational-block');
+    expect(blockLunch).toHaveAttribute('data-block-reason', 'fora_horario_funcionamento');
+    expect(blockLunch).toHaveTextContent('Fora do horário de atendimento');
+    expect(blockLunch).toHaveTextContent('Retornamos hoje às 14:00.');
+
+    // Emergency opening unlocks Totem during lunch break
+    act(() => {
+      mock.pushEvent({
+        type: 'unit_config_updated',
+        seq: 2,
+        server_now: new Date().toISOString(),
+        data: {
+          recepcao_aberta: true,
+          timezone: 'America/Sao_Paulo',
+          horarios_funcionamento: horarios,
+          abertura_emergencial: true,
+          fonte_extra_grande_padrao: false,
+          impressao_termica: false,
+          dicionario_rotulos: { rotulo_pessoa: 'Paciente' },
+        },
+      });
+    });
+    expect(screen.queryByTestId('totem-operational-block')).toBeNull();
+    expect(screen.getByTestId('totem-queue-card-E')).toBeEnabled();
+
+    // Turn off emergency opening while still at 12:30 BRT -> blocked again
+    act(() => {
+      mock.pushEvent({
+        type: 'unit_config_updated',
+        seq: 3,
+        server_now: new Date().toISOString(),
+        data: {
+          recepcao_aberta: true,
+          timezone: 'America/Sao_Paulo',
+          horarios_funcionamento: horarios,
+          abertura_emergencial: false,
+          fonte_extra_grande_padrao: false,
+          impressao_termica: false,
+          dicionario_rotulos: { rotulo_pessoa: 'Paciente' },
+        },
+      });
+    });
+    expect(screen.getByTestId('totem-operational-block')).toHaveAttribute(
+      'data-block-reason',
+      'fora_horario_funcionamento',
+    );
+
+    // Advance 90 min -> 14:00 BRT -> automatically unlocks without page refresh
+    act(() => {
+      vi.advanceTimersByTime(90 * 60_000);
+    });
+    expect(screen.queryByTestId('totem-operational-block')).toBeNull();
+    expect(screen.getByTestId('totem-queue-card-E')).toBeEnabled();
   });
 });

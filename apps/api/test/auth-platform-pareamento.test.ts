@@ -792,7 +792,7 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
     expect(tvDeviceCookie).toBe(tvDeviceSecret);
     expect(
       findCookieAttributes(claim1Res.headers['set-cookie'], 'qflow_device'),
-    ).toContain('Path=/;');
+    ).toContain('Path=/api/v1');
 
     // Second status poll MUST NOT deliver device_secret again
     const claim2Res = await app.inject({

@@ -251,6 +251,8 @@ describe('Seam 2: tv-media-ducking (Media Parser, Autoplay Probe & 15% Audio Duc
     if (ytWatch?.kind === 'youtube') {
       expect(ytWatch.embedUrl).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
       expect(ytWatch.embedUrl).toContain('enablejsapi=1');
+      expect(ytWatch.embedUrl).toContain('autoplay=1');
+      expect(ytWatch.embedUrl).toContain('mute=1');
     }
 
     expect(parseTvMediaSource('https://youtu.be/dQw4w9WgXcQ?t=10')).toMatchObject({
@@ -357,6 +359,74 @@ describe('Seam 2: tv-media-ducking (Media Parser, Autoplay Probe & 15% Audio Duc
     expect(ytPlayer.setVolume).toHaveBeenCalledWith(100);
     await vi.advanceTimersByTimeAsync(TV_DUCK_UP_MS);
     await restorePromise;
+
+    controller.dispose();
+  });
+
+  it('syncs attached YouTube player and iframe on unlockAudio when unmuted', async () => {
+    const FakeAudioContext = vi.fn(() => ({
+      state: 'running' as AudioContextState,
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn(async () => {}),
+    })) as unknown as typeof AudioContext;
+
+    const controller = createTvMediaDuckingController({
+      AudioContextCtor: FakeAudioContext,
+    });
+
+    const ytPlayer: YouTubePlayerLike = {
+      setVolume: vi.fn(),
+      mute: vi.fn(),
+      unMute: vi.fn(),
+    };
+    const postMessage = vi.fn();
+    const fakeIframe = {
+      contentWindow: { postMessage },
+    } as unknown as HTMLIFrameElement;
+
+    controller.attachYouTubePlayer(ytPlayer);
+    controller.attachYouTubeIframe?.(fakeIframe);
+    vi.mocked(ytPlayer.unMute!).mockClear();
+    vi.mocked(ytPlayer.setVolume!).mockClear();
+    postMessage.mockClear();
+
+    const ok = await controller.unlockAudio();
+    expect(ok).toBe(true);
+    expect(ytPlayer.unMute).toHaveBeenCalledTimes(1);
+    expect(ytPlayer.setVolume).toHaveBeenCalledWith(100);
+
+    const postedPayloads = postMessage.mock.calls.map(([raw, targetOrigin]) => ({
+      payload: JSON.parse(raw as string) as { event: string; func: string; args: unknown[] },
+      targetOrigin,
+    }));
+    expect(postedPayloads).toEqual([
+      {
+        payload: { event: 'command', func: 'unMute', args: [] },
+        targetOrigin: 'https://www.youtube-nocookie.com',
+      },
+      {
+        payload: { event: 'command', func: 'setVolume', args: [100] },
+        targetOrigin: 'https://www.youtube-nocookie.com',
+      },
+      {
+        payload: { event: 'command', func: 'playVideo', args: [] },
+        targetOrigin: 'https://www.youtube-nocookie.com',
+      },
+    ]);
+
+    controller.dispose();
+  });
+
+  it('does not eagerly postMessage mute/unMute when attaching a YouTube iframe before gesture or mute toggle', () => {
+    const controller = createTvMediaDuckingController();
+    const postMessage = vi.fn();
+    const fakeIframe = {
+      contentWindow: { postMessage },
+    } as unknown as HTMLIFrameElement;
+
+    controller.attachYouTubeIframe?.(fakeIframe);
+    expect(postMessage).not.toHaveBeenCalled();
 
     controller.dispose();
   });
@@ -643,6 +713,56 @@ describe('Seam 3: TvView & TvRoute (LGPD, Media 65/35, Fallback, Controls & Isol
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('renders YouTube iframe with strict-origin-when-cross-origin referrerPolicy and muted autoplay params', async () => {
+    const mock = createMockTvTransport();
+    const { speaker } = createMockSpeaker();
+    const { controller } = createMockDucking(true);
+
+    render(
+      <TvView
+        transport={mock.transport}
+        unidadeId="unit-1"
+        speechSpeaker={speaker}
+        duckingController={controller}
+      />,
+    );
+
+    act(() => {
+      mock.emitSnapshot(
+        makeTvSnapshot({
+          midia_tv: true,
+          video_propaganda_url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+        }),
+      );
+    });
+
+    const ytStage = screen.getByTestId('tv-media-youtube');
+    const iframe = ytStage.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    expect(iframe?.getAttribute('src')).toContain(
+      'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE',
+    );
+    expect(iframe?.getAttribute('src')).toContain('autoplay=1');
+    expect(iframe?.getAttribute('src')).toContain('mute=1');
+    expect(iframe).toHaveAttribute('allow', expect.stringContaining('autoplay'));
+
+    // Clock ticks every 1s must NOT re-attach the same YouTube iframe
+    const attachIframeCallsWithEl = vi
+      .mocked(controller.attachYouTubeIframe!)
+      .mock.calls.filter(([arg]) => arg === iframe);
+    expect(attachIframeCallsWithEl).toHaveLength(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    const attachIframeCallsAfterTicks = vi
+      .mocked(controller.attachYouTubeIframe!)
+      .mock.calls.filter(([arg]) => arg === iframe);
+    expect(attachIframeCallsAfterTicks).toHaveLength(1);
+  });
+
   it('handles blocked autoplay overlay, Testar áudio, Silenciar, FIFO anti-trample, recall without duplicates, and closed reception', async () => {
     const mock = createMockTvTransport();
     const { speaker, spoken } = createMockSpeaker();
@@ -786,6 +906,99 @@ describe('Seam 3: TvView & TvRoute (LGPD, Media 65/35, Fallback, Controls & Isol
     expect(screen.queryByText('P-099')).toBeNull();
   });
 
+  it('renders Organização · Unidade in both Fullscreen and Media modes and enforces LGPD scope indicator redaction', async () => {
+    const mock = createMockTvTransport();
+    const { speaker } = createMockSpeaker();
+    const { controller } = createMockDucking(true);
+
+    const { container } = render(
+      <TvView
+        transport={mock.transport}
+        unidadeId="unit-1"
+        speechSpeaker={speaker}
+        duckingController={controller}
+      />,
+    );
+
+    // 1. Fullscreen mode with LGPD = true and active scope -> generic scope indicator
+    act(() => {
+      mock.emitSnapshot(
+        makeTvSnapshot({
+          organizacao: { nome: 'Clínica Aurora', slug: 'clinica-aurora' },
+          unidade: { nome: 'Unidade Centro', slug: 'centro' },
+          escopo_ativo: {
+            filtrado: true,
+            quantidade_filtros: 1,
+            rotulos: ['Oncologia Pediátrica'],
+          },
+          modo_privacidade_lgpd: true,
+          midia_tv: false,
+        }),
+      );
+    });
+
+    expect(screen.getByTestId('tv-context-lockup')).toHaveTextContent(
+      'Clínica Aurora·Unidade Centro',
+    );
+    expect(screen.getByTestId('tv-scope-indicator')).toHaveTextContent(
+      'Painel filtrado por área',
+    );
+    expect(container.textContent).not.toContain('Oncologia');
+
+    // 2. Media mode with LGPD = false -> shows detailed filter labels and preserves 65/35 video stage
+    act(() => {
+      mock.emitEvent({
+        type: 'unit_config_updated',
+        seq: 2,
+        server_now: '2026-12-13T17:31:00.000Z',
+        data: {
+          midia_tv: true,
+          video_propaganda_url: 'https://cdn.example.com/institucional.mp4',
+          voz_sintetizada: true,
+          modo_privacidade_lgpd: false,
+          recepcao_aberta: true,
+          escopo_ativo: {
+            filtrado: true,
+            quantidade_filtros: 2,
+            rotulos: ['Cardiologia', 'Triagem'],
+          },
+        },
+      });
+    });
+
+    expect(screen.getByTestId('tv-media-video')).toBeInTheDocument();
+    expect(screen.getByTestId('tv-context-lockup')).toHaveTextContent(
+      'Clínica Aurora·Unidade Centro',
+    );
+    expect(screen.getByTestId('tv-scope-indicator')).toHaveTextContent(
+      'Filtro: Cardiologia, Triagem',
+    );
+    expect(container.querySelector('a[href*="/noc"], button[data-href*="/noc"]')).toBeNull();
+
+    // 3. Unfiltered -> hides scope indicator
+    act(() => {
+      mock.emitEvent({
+        type: 'unit_config_updated',
+        seq: 3,
+        server_now: '2026-12-13T17:32:00.000Z',
+        data: {
+          midia_tv: false,
+          video_propaganda_url: null,
+          voz_sintetizada: true,
+          modo_privacidade_lgpd: false,
+          recepcao_aberta: true,
+          escopo_ativo: {
+            filtrado: false,
+            quantidade_filtros: 0,
+            rotulos: [],
+          },
+        },
+      });
+    });
+
+    expect(screen.queryByTestId('tv-scope-indicator')).toBeNull();
+  });
+
   it('redirects /tv to /parear?revoked=1 when device is revoked', async () => {
     useAuthStore.getState().setPairedDevice({
       id: '01950000-0000-7000-8000-000000000202',
@@ -798,6 +1011,10 @@ describe('Seam 3: TvView & TvRoute (LGPD, Media 65/35, Fallback, Controls & Isol
       ultimo_heartbeat_em: null,
       revogado_em: null,
       criado_em: '2026-12-13T12:00:00.000Z',
+      organizacao_slug: 'clinica-alfa',
+      organizacao_nome: 'Clínica Alfa',
+      unidade_slug: 'matriz',
+      unidade_nome: 'Unidade Matriz',
     });
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

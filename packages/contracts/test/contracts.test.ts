@@ -3,21 +3,31 @@ import type { DemoTransportControls } from '../src/demo-transport.js';
 import {
   SSE_STREAM_NAMES,
   apiErrorEnvelopeSchema,
+  atualizarConfiguracoesUnidadeInputSchema,
   atualizarFilaInputSchema,
   atualizarUsuarioInputSchema,
   createSuccessEnvelopeSchema,
   criarAtendenteInputSchema,
+  criarOrganizacaoInputSchema,
+  criarUnidadeInputSchema,
+  deviceSessionRefreshResponseSchema,
   emitirSenhaInputSchema,
   entrarPinInputSchema,
   exportCsvQuerySchema,
+  horariosFuncionamentoPorDiaSchema,
+  meResponseSchema,
   nocStreamSnapshotSchema,
   qflowNotifyPayloadSchema,
+  slugSchema,
   stationStreamSnapshotSchema,
+  statusPareamentoResponseSchema,
   ticketStreamEventSchema,
   ticketStreamSnapshotSchema,
   totemStreamEventSchema,
   totemStreamSnapshotSchema,
   tvChamadaItemSchema,
+  tvEscopoAtivoSchema,
+  tvStreamEventSchema,
   tvStreamSnapshotSchema,
   type QueueTransport,
 } from '../src/index.js';
@@ -97,6 +107,198 @@ describe('Contratos REST, validacoes de entrada e envelopes', () => {
       exportCsvQuerySchema.safeParse({ de: '2026-01-01', ate: '2026-06-01' }).success,
     ).toBe(false);
   });
+
+  it('valida horarios_funcionamento com multiplos periodos e rejeita sobreposicoes ou horarios invertidos', () => {
+    const valid = horariosFuncionamentoPorDiaSchema.safeParse({
+      dom: [],
+      seg: [
+        { inicio: '14:00', fim: '18:00' },
+        { inicio: '08:00', fim: '12:00' },
+      ],
+      ter: [
+        { inicio: '08:00', fim: '12:00' },
+        { inicio: '14:00', fim: '18:00' },
+      ],
+      qua: [{ inicio: '08:00', fim: '18:00' }],
+      qui: [{ inicio: '08:00', fim: '18:00' }],
+      sex: [{ inicio: '08:00', fim: '17:00' }],
+      sab: [],
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.seg).toEqual([
+        { inicio: '08:00', fim: '12:00' },
+        { inicio: '14:00', fim: '18:00' },
+      ]);
+    }
+
+    const overlapping = atualizarConfiguracoesUnidadeInputSchema.safeParse({
+      horarios_funcionamento: {
+        dom: [],
+        seg: [
+          { inicio: '08:00', fim: '13:00' },
+          { inicio: '12:00', fim: '18:00' },
+        ],
+        ter: [],
+        qua: [],
+        qui: [],
+        sex: [],
+        sab: [],
+      },
+    });
+    expect(overlapping.success).toBe(false);
+
+    const inverted = horariosFuncionamentoPorDiaSchema.safeParse({
+      dom: [],
+      seg: [{ inicio: '18:00', fim: '12:00' }],
+      ter: [],
+      qua: [],
+      qui: [],
+      sex: [],
+      sab: [],
+    });
+    expect(inverted.success).toBe(false);
+  });
+
+  it('normaliza para minusculas e valida slugs de Organizacao e Unidade entre 2 e 63 caracteres', () => {
+    expect(slugSchema.parse('  Clinica-Alfa  ')).toBe('clinica-alfa');
+    expect(slugSchema.parse('ab')).toBe('ab');
+    expect(slugSchema.parse('a'.repeat(63))).toBe('a'.repeat(63));
+    expect(slugSchema.parse('Unidade-Sul-01')).toBe('unidade-sul-01');
+
+    const orgParsed = criarOrganizacaoInputSchema.parse({
+      nome: 'Clinica Alfa',
+      slug: '  Clinica-Alfa  ',
+    });
+    expect(orgParsed.slug).toBe('clinica-alfa');
+
+    const unitParsed = criarUnidadeInputSchema.parse({
+      nome: 'Matriz',
+      slug: '  Matriz-01 ',
+      template_nicho: 'saude',
+    });
+    expect(unitParsed.slug).toBe('matriz-01');
+
+    for (const invalid of [
+      '',
+      'a',
+      'a'.repeat(64),
+      '-abc',
+      'abc-',
+      'a--b',
+      'a_b',
+      'a b',
+      'clínica',
+    ]) {
+      expect(slugSchema.safeParse(invalid).success).toBe(false);
+      expect(
+        criarOrganizacaoInputSchema.safeParse({ nome: 'Org', slug: invalid }).success,
+      ).toBe(false);
+      expect(
+        criarUnidadeInputSchema.safeParse({
+          nome: 'Unidade',
+          slug: invalid,
+          template_nicho: 'direto',
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('valida metadados de Organizacao e Unidade em meResponseSchema, statusPareamentoResponseSchema e deviceSessionRefreshResponseSchema', () => {
+    const usuarioBase = {
+      id: UUID_1,
+      organizacao_id: UUID_2,
+      nome: 'Admin',
+      email: 'admin@clinica.local',
+      papel: 'org_admin' as const,
+      ativo: true,
+      unidade_ids: [UUID_3],
+      criado_em: NOW_ISO,
+      atualizado_em: NOW_ISO,
+    };
+
+    expect(
+      meResponseSchema.parse({
+        usuario: usuarioBase,
+        organizacao: { id: UUID_2, nome: 'Clinica Alfa', slug: 'clinica-alfa' },
+        unidades: [],
+      }).organizacao?.slug,
+    ).toBe('clinica-alfa');
+
+    expect(
+      meResponseSchema.parse({
+        usuario: { ...usuarioBase, organizacao_id: null, papel: 'super_admin' },
+        organizacao: null,
+        unidades: [],
+      }).organizacao,
+    ).toBeNull();
+
+    expect(
+      meResponseSchema.safeParse({
+        usuario: usuarioBase,
+        unidades: [],
+      }).success,
+    ).toBe(false);
+
+    const dispositivoComContexto = {
+      id: UUID_1,
+      organizacao_id: UUID_2,
+      unidade_id: UUID_3,
+      tipo: 'tv' as const,
+      apelido: 'TV Recepção',
+      mesa_padrao_id: null,
+      escopos: [],
+      ultimo_heartbeat_em: null,
+      revogado_em: null,
+      criado_em: NOW_ISO,
+      organizacao_slug: 'clinica-alfa',
+      organizacao_nome: 'Clinica Alfa',
+      unidade_slug: 'matriz',
+      unidade_nome: 'Unidade Matriz',
+    };
+
+    expect(
+      statusPareamentoResponseSchema.parse({
+        codigo: 'AB7K9M',
+        status: 'pareado',
+        expira_em: NOW_ISO,
+        dispositivo: dispositivoComContexto,
+        device_secret: 'secret-token',
+      }).dispositivo?.unidade_slug,
+    ).toBe('matriz');
+
+    expect(
+      deviceSessionRefreshResponseSchema.parse({
+        ok: true,
+        dispositivo: dispositivoComContexto,
+      }).dispositivo.organizacao_slug,
+    ).toBe('clinica-alfa');
+
+    for (const missingKey of [
+      'organizacao_slug',
+      'organizacao_nome',
+      'unidade_slug',
+      'unidade_nome',
+    ] as const) {
+      const partial = { ...dispositivoComContexto };
+      delete partial[missingKey];
+      expect(
+        statusPareamentoResponseSchema.safeParse({
+          codigo: 'AB7K9M',
+          status: 'pareado',
+          expira_em: NOW_ISO,
+          dispositivo: partial,
+          device_secret: null,
+        }).success,
+      ).toBe(false);
+      expect(
+        deviceSessionRefreshResponseSchema.safeParse({
+          ok: true,
+          dispositivo: partial,
+        }).success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe('Contratos dos 5 streams SSE, LISTEN/NOTIFY e isolamento QueueTransport', () => {
@@ -164,6 +366,75 @@ describe('Contratos dos 5 streams SSE, LISTEN/NOTIFY e isolamento QueueTransport
       server_now: NOW_ISO,
     });
     expect(tvSnap.modo_privacidade_lgpd).toBe(true);
+
+    const tvSnapEnriched = tvStreamSnapshotSchema.parse({
+      organizacao: { nome: 'Clinica Alfa', slug: 'clinica-alfa' },
+      unidade: { nome: 'Matriz', slug: 'matriz' },
+      escopo_ativo: {
+        filtrado: true,
+        quantidade_filtros: 1,
+        rotulos: [],
+      },
+      ultimas_chamadas: [],
+      midia_tv: false,
+      video_propaganda_url: null,
+      voz_sintetizada: true,
+      modo_privacidade_lgpd: true,
+      recepcao_aberta: true,
+      last_seq: 13,
+      server_now: NOW_ISO,
+    });
+    expect(tvSnapEnriched.organizacao?.slug).toBe('clinica-alfa');
+    expect(tvSnapEnriched.escopo_ativo?.filtrado).toBe(true);
+
+    const tvSnapDetailed = tvStreamSnapshotSchema.parse({
+      organizacao: { nome: 'Clinica Alfa', slug: 'clinica-alfa' },
+      unidade: { nome: 'Matriz', slug: 'matriz' },
+      escopo_ativo: {
+        filtrado: true,
+        quantidade_filtros: 2,
+        rotulos: ['Cardiologia', 'Triagem'],
+      },
+      ultimas_chamadas: [],
+      midia_tv: false,
+      video_propaganda_url: null,
+      voz_sintetizada: true,
+      modo_privacidade_lgpd: false,
+      recepcao_aberta: true,
+      last_seq: 14,
+      server_now: NOW_ISO,
+    });
+    expect(tvSnapDetailed.escopo_ativo?.rotulos).toEqual(['Cardiologia', 'Triagem']);
+
+    const tvConfigEvt = tvStreamEventSchema.parse({
+      type: 'unit_config_updated',
+      seq: 15,
+      server_now: NOW_ISO,
+      data: {
+        midia_tv: false,
+        video_propaganda_url: null,
+        voz_sintetizada: true,
+        modo_privacidade_lgpd: false,
+        recepcao_aberta: true,
+        escopo_ativo: {
+          filtrado: true,
+          quantidade_filtros: 1,
+          rotulos: ['Cardiologia'],
+        },
+      },
+    });
+    expect(tvConfigEvt.type).toBe('unit_config_updated');
+
+    // Strict schema on escopo_ativo rejects unexpected fields
+    expect(
+      tvEscopoAtivoSchema.safeParse({
+        filtrado: true,
+        quantidade_filtros: 1,
+        rotulos: [],
+        destino_id: UUID_1,
+      }).success,
+    ).toBe(false);
+
     // Strict schema guarantees SLA/TMA cannot leak into TV call payload
     expect(
       tvChamadaItemSchema.safeParse({

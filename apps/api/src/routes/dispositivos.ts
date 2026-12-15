@@ -9,8 +9,10 @@ import {
 } from '@qflow/contracts';
 import type { DispositivoTipo, PareamentoStatus } from '@qflow/domain';
 import {
+  mapDispositivoContextoRow,
   mapDispositivoEscopos,
   mapDispositivoRow,
+  type DispositivoContextoDbRow,
   type DispositivoDbRow,
   type DispositivoEscopoDbRow,
 } from '../db/mappers.js';
@@ -32,6 +34,9 @@ import {
   DEVICE_COOKIE_PATH,
   DEVICE_COOKIE_TTL_DAYS,
   buildAuthCookieOptions,
+  clearDeviceCookies,
+  extractDeviceCookie,
+  sha256Hex,
 } from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
@@ -240,12 +245,16 @@ export async function registerDispositivosRoutes(
     const result = await dbRuntime.withTenantTransaction(
       device.organizacaoId,
       async (tx) => {
-        const rows = await tx<DispositivoDbRow[]>`
+        const rows = await tx<DispositivoContextoDbRow[]>`
           SELECT
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
-            ultimo_heartbeat_em, revogado_em, criado_em
-          FROM dispositivos_pareados
-          WHERE id = ${device.dispositivoId} AND revogado_em IS NULL
+            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.mesa_padrao_id,
+            d.ultimo_heartbeat_em, d.revogado_em, d.criado_em,
+            o.slug AS organizacao_slug, o.nome AS organizacao_nome,
+            u.slug AS unidade_slug, u.nome AS unidade_nome
+          FROM dispositivos_pareados d
+          INNER JOIN organizacoes o ON o.id = d.organizacao_id
+          INNER JOIN unidades u ON u.id = d.unidade_id
+          WHERE d.id = ${device.dispositivoId} AND d.revogado_em IS NULL
           LIMIT 1
         `;
         const row = rows[0];
@@ -265,7 +274,7 @@ export async function registerDispositivosRoutes(
         const serverNow = await fetchServerNow(tx);
 
         return {
-          dispositivo: mapDispositivoRow(row, mapDispositivoEscopos(escopos)),
+          dispositivo: mapDispositivoContextoRow(row, mapDispositivoEscopos(escopos)),
           serverNow,
         };
       },
@@ -583,13 +592,13 @@ export async function registerDispositivosRoutes(
       const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
         await assertUnitAccess(human, unidadeId, tx);
 
-        const rows = await tx<DispositivoDbRow[]>`
+        const rows = await tx<(DispositivoDbRow & { device_secret_hash: string })[]>`
           UPDATE dispositivos_pareados
           SET revogado_em = COALESCE(revogado_em, NOW())
           WHERE id = ${dispositivoId} AND unidade_id = ${unidadeId}
           RETURNING
             id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
-            ultimo_heartbeat_em, revogado_em, criado_em
+            ultimo_heartbeat_em, revogado_em, criado_em, device_secret_hash
         `;
         const row = rows[0];
         if (!row) {
@@ -619,12 +628,21 @@ export async function registerDispositivosRoutes(
 
         return {
           dispositivo: mapDispositivoRow(row, mapDispositivoEscopos(escopos)),
+          deviceSecretHash: row.device_secret_hash,
           serverNow,
         };
       });
 
       deviceHeartbeatTracker.remove(dispositivoId);
       eventBus.removeDeviceTracking(dispositivoId);
+
+      const callerDeviceCookie = extractDeviceCookie(request);
+      if (
+        callerDeviceCookie &&
+        sha256Hex(callerDeviceCookie) === result.deviceSecretHash
+      ) {
+        clearDeviceCookies(reply, env);
+      }
 
       return reply
         .code(200)

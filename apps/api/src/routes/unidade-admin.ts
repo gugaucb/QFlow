@@ -24,6 +24,7 @@ import {
   DomainError,
   encerrarExpediente,
   forcarPausaMesa,
+  formatHorariosFuncionamentoResumo,
   getNicheTemplate,
   isPinTrivial,
   reinserirPassagem,
@@ -65,6 +66,7 @@ import {
 } from '../security/pin-pepper.js';
 import type { AppSecurityContext } from '../server.js';
 import {
+  computeUnitOperationalDate,
   ensureActiveExpediente,
   getCurrentExpedienteReadOnly,
 } from '../services/expediente-rollover.js';
@@ -182,16 +184,45 @@ export async function registerUnidadeAdminRoutes(
         human.organizacaoId!,
         async (tx) => {
           await assertUnitAccess(human, unidadeId, tx);
+          const nextEmergencial = input.recepcao_aberta
+            ? (input.abertura_emergencial ?? false)
+            : false;
           const rows = await tx<UnidadeDbRow[]>`
             UPDATE unidades
             SET
               recepcao_aberta = ${input.recepcao_aberta},
+              abertura_emergencial = ${nextEmergencial},
               atualizado_em = NOW()
             WHERE id = ${unidadeId}
             RETURNING *
           `;
           const unidade = mapUnidadeRow(rows[0]!);
-          const serverNow = await fetchServerNow(tx);
+          const { dataOperacional, serverNow } = await computeUnitOperationalDate(
+            tx,
+            unidadeId,
+          );
+
+          let reopenedExpediente = false;
+          let expedienteStatus: 'aberto' | 'drenando' | 'encerrado' = 'aberto';
+          if (input.recepcao_aberta) {
+            const reopenedRows = await tx<{ id: string }[]>`
+              UPDATE expedientes
+              SET status = 'aberto', encerrado_em = NULL, encerrado_por = NULL
+              WHERE unidade_id = ${unidadeId}
+                AND data_operacional = ${dataOperacional}::date
+                AND status IN ('drenando', 'encerrado')
+              RETURNING id
+            `;
+            reopenedExpediente = reopenedRows.length > 0;
+          } else {
+            const currentExp = await tx<{ status: 'aberto' | 'drenando' | 'encerrado' }[]>`
+              SELECT status FROM expedientes
+              WHERE unidade_id = ${unidadeId}
+                AND data_operacional = ${dataOperacional}::date
+              LIMIT 1
+            `;
+            expedienteStatus = currentExp[0]?.status ?? 'aberto';
+          }
 
           await emitQflowNotify(tx, {
             organizacao_id: human.organizacaoId!,
@@ -200,13 +231,28 @@ export async function registerUnidadeAdminRoutes(
             criado_em: serverNow,
           });
 
-          return { unidade, serverNow };
+          if (reopenedExpediente) {
+            await emitQflowNotify(tx, {
+              organizacao_id: human.organizacaoId!,
+              unidade_id: unidadeId,
+              tipo: 'expediente_status_changed',
+              criado_em: serverNow,
+            });
+          }
+
+          return { unidade, expedienteStatus, serverNow };
         },
       );
 
-      return reply
-        .code(200)
-        .send(createSuccessEnvelope({ unidade: result.unidade }, result.serverNow));
+      return reply.code(200).send(
+        createSuccessEnvelope(
+          {
+            unidade: result.unidade,
+            expediente_status: result.expedienteStatus,
+          },
+          result.serverNow,
+        ),
+      );
     },
   );
 
@@ -269,7 +315,10 @@ export async function registerUnidadeAdminRoutes(
 
           await tx`
             UPDATE unidades
-            SET recepcao_aberta = false, atualizado_em = ${serverNow}::timestamptz
+            SET
+              recepcao_aberta = false,
+              abertura_emergencial = false,
+              atualizado_em = ${serverNow}::timestamptz
             WHERE id = ${unidadeId}
           `;
 
@@ -1395,6 +1444,24 @@ export async function registerUnidadeAdminRoutes(
           ? (JSON.parse(existing.dicionario_rotulos) as { rotulo_pessoa: string })
           : existing.dicionario_rotulos;
 
+      const existingHorarios =
+        typeof existing.horarios_funcionamento === 'string'
+          ? (JSON.parse(existing.horarios_funcionamento) as NonNullable<
+              typeof input.horarios_funcionamento
+            >)
+          : (existing.horarios_funcionamento ?? null);
+
+      const nextHorarios =
+        input.horarios_funcionamento !== undefined
+          ? input.horarios_funcionamento
+          : existingHorarios;
+
+      const nextHorarioResumo =
+        input.horarios_funcionamento !== undefined &&
+        input.horarios_funcionamento !== null
+          ? formatHorariosFuncionamentoResumo(input.horarios_funcionamento)
+          : (input.horario_funcionamento ?? existing.horario_funcionamento);
+
       const updatedRows = await tx<UnidadeDbRow[]>`
         UPDATE unidades
         SET
@@ -1403,9 +1470,10 @@ export async function registerUnidadeAdminRoutes(
           hora_virada_expediente = ${
             input.hora_virada_expediente ?? existing.hora_virada_expediente
           },
-          horario_funcionamento = ${
-            input.horario_funcionamento ?? existing.horario_funcionamento
-          },
+          horario_funcionamento = ${nextHorarioResumo},
+          horarios_funcionamento = ${
+            nextHorarios ? JSON.stringify(nextHorarios) : null
+          }::jsonb,
           modo_multi_etapa = ${
             input.modo_multi_etapa ?? existing.modo_multi_etapa
           },

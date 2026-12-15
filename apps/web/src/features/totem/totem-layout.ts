@@ -1,5 +1,9 @@
 import type { FilaDto, TotemStreamSnapshot } from '@qflow/contracts';
-import type { ExpedienteStatus } from '@qflow/domain';
+import {
+  avaliarHorarioFuncionamento,
+  formatProximoRetorno,
+  type ExpedienteStatus,
+} from '@qflow/domain';
 export { getSwatchInkOnWhite } from '../../styles/swatches.js';
 
 export const LANDSCAPE_TWO_COL_MIN_WIDTH = 900;
@@ -12,8 +16,14 @@ export interface TotemGridLayout {
   scrollable: boolean;
 }
 
+export type TotemOperationalBlockReason =
+  | 'expediente_encerrado'
+  | 'expediente_drenando'
+  | 'recepcao_fechada'
+  | 'fora_horario_funcionamento';
+
 export interface TotemOperationalBlock {
-  reason: 'expediente_encerrado' | 'expediente_drenando' | 'recepcao_fechada';
+  reason: TotemOperationalBlockReason;
   title: string;
   message: string;
 }
@@ -85,13 +95,13 @@ export function resolveTotemGridLayout(params: {
 }
 
 /**
- * Evaluates operational availability strictly from `expediente_status` and
- * `recepcao_aberta`. Never blocks by wall-clock time (`horario_funcionamento`
- * is strictly informational).
+ * Evaluates operational availability from `expediente_status`, `recepcao_aberta`,
+ * and structured `horarios_funcionamento` (unless `abertura_emergencial` is active).
  */
 export function getTotemOperationalBlock(
   unidade: TotemStreamSnapshot['unidade'],
   expedienteStatus: ExpedienteStatus,
+  nowMs: number = Date.now(),
 ): TotemOperationalBlock | null {
   if (expedienteStatus === 'encerrado') {
     return {
@@ -115,6 +125,21 @@ export function getTotemOperationalBlock(
       title: 'Recepção fechada no momento',
       message: 'A emissão de senhas está temporariamente pausada.',
     };
+  }
+
+  if (unidade.horarios_funcionamento && !unidade.abertura_emergencial) {
+    const avaliacao = avaliarHorarioFuncionamento(
+      unidade.horarios_funcionamento,
+      unidade.timezone ?? 'America/Sao_Paulo',
+      nowMs,
+    );
+    if (!avaliacao.dentroHorario) {
+      return {
+        reason: 'fora_horario_funcionamento',
+        title: 'Fora do horário de atendimento',
+        message: formatProximoRetorno(avaliacao.proximoPeriodo),
+      };
+    }
   }
 
   return null;

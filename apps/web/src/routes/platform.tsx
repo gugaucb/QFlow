@@ -3,6 +3,7 @@ import { PlatformView } from '../features/platform/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { createPlatformApi } from '../transports/platform-api.js';
+import { ensureFreshHumanAccessToken } from '../transports/human-session-manager.js';
 import {
   HumanRouteFallbackShell,
   useHumanRouteGuard,
@@ -22,6 +23,8 @@ export function PlatformRoute() {
     () =>
       createPlatformApi({
         getAccessToken: () => useAuthStore.getState().accessToken,
+        onUnauthorized: (failedToken) =>
+          ensureFreshHumanAccessToken(failedToken, { onClockSync: syncFromServerNow }),
         onClockSync: syncFromServerNow,
       }),
     [syncFromServerNow],

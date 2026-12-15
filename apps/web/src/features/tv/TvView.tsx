@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { Filter, Volume2 } from 'lucide-react';
 import type {
   QueueTransport,
   TvChamadaItem,
@@ -40,6 +40,7 @@ import {
   applyTvSnapshot,
   applyTvUnitConfig,
   createInitialTvState,
+  formatTvScopeLabel,
   formatTvServerTime,
   resolveEffectiveStageMode,
   type TvStageMode,
@@ -50,7 +51,9 @@ export const TV_CONTROL_BAR_HIDE_MS = 5_000;
 export interface TvViewProps {
   transport: QueueTransport;
   unidadeId: string;
-  dispositivoId?: string;
+  dispositivoId?: string | undefined;
+  organizacaoNome?: string | undefined;
+  unidadeNome?: string | undefined;
   isRoot?: boolean;
   initialMuted?: boolean;
   onDeviceRevoked?: () => void;
@@ -72,6 +75,8 @@ export function TvView({
   transport,
   unidadeId,
   dispositivoId,
+  organizacaoNome,
+  unidadeNome,
   isRoot = true,
   initialMuted = false,
   onDeviceRevoked,
@@ -353,6 +358,12 @@ export function TvView({
 
   const { mode, mediaSource, canUseMedia } = resolveEffectiveStageMode(state);
   const { clock: clockText, dateLabel } = formatTvServerTime(clockNowMs);
+  const displayOrgNome = state.organizacao?.nome ?? organizacaoNome ?? null;
+  const displayUnitNome = state.unidade?.nome ?? unidadeNome ?? null;
+  const scopeLabel = formatTvScopeLabel(
+    state.escopoAtivo,
+    state.config.modo_privacidade_lgpd,
+  );
 
   return (
     <SurfaceFrame
@@ -370,8 +381,55 @@ export function TvView({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 pt-5 pb-3">
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-3.5">
             <QFlowLogo size="md" />
+            {displayOrgNome || displayUnitNome ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="hidden h-5 w-px shrink-0 bg-[var(--qf-border-strong)] sm:inline-block"
+                />
+                <div
+                  data-testid="tv-context-lockup"
+                  className="flex min-w-0 items-center gap-2 text-[length:var(--qf-text-body-base)] leading-snug"
+                >
+                  {displayOrgNome ? (
+                    <span className="truncate font-semibold text-[var(--qf-ink)]">
+                      {displayOrgNome}
+                    </span>
+                  ) : null}
+                  {displayOrgNome && displayUnitNome ? (
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 text-[var(--qf-ink-muted)]"
+                    >
+                      ·
+                    </span>
+                  ) : null}
+                  {displayUnitNome ? (
+                    <span className="truncate font-medium text-[var(--qf-ink-muted)]">
+                      {displayUnitNome}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+            {scopeLabel ? (
+              <div
+                data-testid="tv-scope-indicator"
+                role="status"
+                title={scopeLabel}
+                className="inline-flex max-w-[34ch] items-center gap-1.5 rounded-full bg-[var(--qf-surface-recessed)] px-3 py-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink)]"
+              >
+                <Filter
+                  size={14}
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                  className="shrink-0 text-[var(--qf-ink-muted)]"
+                />
+                <span className="truncate">{scopeLabel}</span>
+              </div>
+            ) : null}
             <ConnectionBanner className="py-1.5 text-[length:var(--qf-text-body-sm)]" />
           </div>
 

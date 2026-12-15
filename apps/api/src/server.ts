@@ -45,6 +45,7 @@ import { registerUnidadeTotemRoutes } from './routes/unidade-totem.js';
 import { DeviceHeartbeatTracker } from './services/device-heartbeat.js';
 import { startExpedienteRolloverJob } from './services/expediente-rollover.js';
 import { createCsrfPreHandler } from './security/csrf.js';
+import { buildHelmetOptions } from './security/helmet.js';
 import {
   createPinPepperConfig,
   type PinPepperConfig,
@@ -53,6 +54,7 @@ import {
   createTenantKeyRing,
   type TenantKeyRing,
 } from './security/tenant-secret.js';
+import { clearDeviceCookies } from './security/tokens.js';
 
 const SECRET_FIELD_NAMES = [
   'authorization',
@@ -162,33 +164,7 @@ export async function buildServer(
     genReqId: () => crypto.randomUUID(),
   });
 
-  await app.register(fastifyHelmet, {
-    global: true,
-    referrerPolicy: { policy: 'no-referrer' },
-    noSniff: true,
-    hsts: {
-      maxAge: 31_536_000,
-      includeSubDomains: true,
-    },
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
-        connectSrc: ["'self'"],
-        mediaSrc: ["'self'", 'https:', 'blob:'],
-        frameSrc: [
-          'https://www.youtube-nocookie.com',
-          'https://www.youtube.com',
-        ],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        frameAncestors: ["'none'"],
-      },
-    },
-  });
+  await app.register(fastifyHelmet, buildHelmetOptions(env));
 
   await app.register(fastifyCookie, {
     secret: env.COOKIE_SECRET,
@@ -213,6 +189,12 @@ export async function buildServer(
     }
 
     if (error instanceof ApiHttpError) {
+      if (
+        error.statusCode === 401 &&
+        (error.code === 'DEVICE_REVOKED' || error.clearDeviceCookie)
+      ) {
+        clearDeviceCookies(reply, env);
+      }
       if (error.statusCode === 409) {
         metrics.httpConflictsTotal.inc({ code: error.code });
       }

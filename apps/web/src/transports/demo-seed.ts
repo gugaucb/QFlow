@@ -127,6 +127,8 @@ export function buildDemoSeedState(
     hora_virada_expediente: horaVirada,
     recepcao_aberta: true,
     horario_funcionamento: 'Segunda a Sexta, 07h às 19h',
+    horarios_funcionamento: null,
+    abertura_emergencial: false,
     template_nicho: templateKey,
     modo_multi_etapa: tpl.modo_multi_etapa,
     dicionario_rotulos: { ...tpl.dicionario_rotulos },

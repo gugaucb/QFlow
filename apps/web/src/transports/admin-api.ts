@@ -15,6 +15,7 @@ import type {
   DicionarioRotulos,
   DispositivoTipo,
   EventoSenhaTipo,
+  HorariosFuncionamentoPorDia,
   TemplateNichoKey,
 } from '@qflow/domain';
 import {
@@ -92,6 +93,7 @@ export interface AtualizarConfiguracoesUnidadePayload {
   timezone?: string;
   hora_virada_expediente?: string;
   horario_funcionamento?: string;
+  horarios_funcionamento?: HorariosFuncionamentoPorDia | null;
   modo_multi_etapa?: boolean;
   dicionario_rotulos?: DicionarioRotulos;
   voz_sintetizada?: boolean;

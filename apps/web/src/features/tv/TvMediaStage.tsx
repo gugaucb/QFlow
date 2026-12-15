@@ -41,8 +41,11 @@ export function TvMediaStage({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeId = useId();
 
+  const sourceKind = source.kind;
+  const sourceKey = source.kind === 'youtube' ? source.embedUrl : source.src;
+
   useEffect(() => {
-    if (source.kind !== 'video') {
+    if (sourceKind !== 'video') {
       duckingController.attachVideoElement(null);
       return;
     }
@@ -51,10 +54,10 @@ export function TvMediaStage({
     return () => {
       duckingController.attachVideoElement(null);
     };
-  }, [source, duckingController]);
+  }, [sourceKind, sourceKey, duckingController]);
 
   useEffect(() => {
-    if (source.kind !== 'youtube') {
+    if (sourceKind !== 'youtube') {
       duckingController.attachYouTubePlayer(null);
       duckingController.attachYouTubeIframe?.(null);
       return;
@@ -98,7 +101,7 @@ export function TvMediaStage({
         // Ignore cleanup failures
       }
     };
-  }, [source, iframeId, duckingController, onMediaError]);
+  }, [sourceKind, sourceKey, iframeId, duckingController, onMediaError]);
 
   if (source.kind === 'youtube') {
     return (
@@ -111,6 +114,7 @@ export function TvMediaStage({
           id={iframeId}
           src={source.embedUrl}
           title="Mídia institucional"
+          referrerPolicy="strict-origin-when-cross-origin"
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
           onError={onMediaError}

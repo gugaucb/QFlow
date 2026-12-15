@@ -17,6 +17,7 @@ export type TicketDebounceListener = (latestSeq: number) => void;
 
 const DEFAULT_TICKET_DEBOUNCE_MS = 300;
 const DEFAULT_OFFLINE_CHECK_INTERVAL_MS = 10_000;
+const DEVICE_STATUS_REFRESH_INTERVAL_MS = 25_000;
 
 const SENHA_PROJECTION_EVENT_TYPES = new Set([
   ...PASSAGEM_CREATED_EVENT_TYPES,
@@ -62,6 +63,7 @@ export class QFlowEventBus {
   private readonly ticketPendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly ticketPendingSeq = new Map<string, number>();
   private readonly knownDeviceOnline = new Map<string, boolean>();
+  private readonly lastDeviceStatusBroadcastMs = new Map<string, number>();
   private readonly openStreamClosers = new Set<() => void>();
 
   private unsubscribeListen: (() => void) | null = null;
@@ -234,9 +236,16 @@ export class QFlowEventBus {
     readonly unidadeId: string;
     readonly dispositivoId: string;
   }): Promise<void> {
+    const nowMs = Date.now();
     const prev = this.knownDeviceOnline.get(params.dispositivoId);
+    const lastBroadcastMs =
+      this.lastDeviceStatusBroadcastMs.get(params.dispositivoId) ?? 0;
     this.knownDeviceOnline.set(params.dispositivoId, true);
-    if (prev === false) {
+    if (
+      prev !== true ||
+      nowMs - lastBroadcastMs >= DEVICE_STATUS_REFRESH_INTERVAL_MS
+    ) {
+      this.lastDeviceStatusBroadcastMs.set(params.dispositivoId, nowMs);
       await this.dbRuntime.withTenantTransaction(params.organizacaoId, async (tx) => {
         await emitQflowNotify(tx, {
           organizacao_id: params.organizacaoId,
@@ -250,6 +259,7 @@ export class QFlowEventBus {
 
   removeDeviceTracking(dispositivoId: string): void {
     this.knownDeviceOnline.delete(dispositivoId);
+    this.lastDeviceStatusBroadcastMs.delete(dispositivoId);
   }
 
   /**
@@ -362,5 +372,6 @@ export class QFlowEventBus {
     this.closeAllStreams();
     this.unitListeners.clear();
     this.ticketListeners.clear();
+    this.lastDeviceStatusBroadcastMs.clear();
   }
 }

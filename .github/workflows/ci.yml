@@ -1,0 +1,199 @@
+name: QFlow CI Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: "10.4.1"
+  NODE_VERSION: "22"
+
+jobs:
+  layer1-unit-typecheck:
+    name: "Camada 1: Build, Typecheck, Isolamento, Domínio/Fast-Check, Web e Criptografia"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build all packages and apps
+        run: pnpm build
+
+      - name: Run TypeScript typecheck (all packages + E2E)
+        run: pnpm typecheck
+
+      - name: Verify production bundle isolation (/demo exclusion)
+        run: pnpm --filter @qflow/web check:prod-isolation
+
+      - name: Run domain unit and fast-check property tests
+        run: pnpm --filter @qflow/domain test
+
+      - name: Run contracts schema tests
+        run: pnpm --filter @qflow/contracts test
+
+      - name: Run web UI and transport unit tests
+        run: pnpm --filter @qflow/web test
+
+      - name: Run API cryptographic AAD, rotation, cookie, and security header unit tests
+        run: >
+          pnpm --filter @qflow/api exec vitest run
+          test/tenant-secret.test.ts
+          test/security-headers.test.ts
+          test/auth-cookies.test.ts
+          test/device-heartbeat.test.ts
+
+  layer2-api-postgres-rls:
+    name: "Camada 2: Integração PostgreSQL 16 Real, RLS qflow_app e Suíte Adversarial (ataque.test.ts)"
+    runs-on: ubuntu-latest
+    needs: [layer1-unit-typecheck]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: qflow_test
+          POSTGRES_DB: qflow_test
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      TEST_POSTGRES_SUPERUSER_URL: postgres://postgres:qflow_test@127.0.0.1:54329/qflow_test
+      TEST_POSTGRES_MIGRATOR_URL: postgres://qflow_migrator:migrator_pw@127.0.0.1:54329/qflow_test
+      TEST_POSTGRES_APP_URL: postgres://qflow_app:app_pw@127.0.0.1:54329/qflow_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build domain, contracts, and API
+        run: pnpm --filter @qflow/domain --filter @qflow/contracts --filter @qflow/api build
+
+      - name: Run API integration and adversarial security suites against PostgreSQL 16
+        run: pnpm --filter @qflow/api test
+
+  layer3-e2e-playwright-axe:
+    name: "Camada 3: Playwright E2E, Auditoria WCAG AAA (axe-core), Matriz LGPD e /demo Multi-Aba"
+    runs-on: ubuntu-latest
+    needs: [layer1-unit-typecheck]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: qflow_test
+          POSTGRES_DB: qflow_test
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      E2E_PG_SUPERUSER_URL: postgres://postgres:qflow_test@127.0.0.1:54329/qflow_test
+      E2E_PG_MIGRATOR_URL: postgres://qflow_migrator:migrator_pw@127.0.0.1:54329/qflow_test
+      E2E_PG_APP_URL: postgres://qflow_app:app_pw@127.0.0.1:54329/qflow_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build full monorepo (API + SPA bundle)
+        run: pnpm build
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E and WCAG AAA suites
+        run: pnpm playwright test
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  layer4-backup-restore-smoke:
+    name: "Camada 4: Smoke Test Backup/Restore Cifrado AES-256-GCM e Caso Negativo"
+    runs-on: ubuntu-latest
+    needs: [layer1-unit-typecheck]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate backup and restore shell scripts syntax
+        run: bash -n scripts/backup-pg.sh scripts/restore-pg.sh scripts/test/backup-restore-smoke.sh
+
+      - name: Build API CLI and runtime artifacts
+        run: pnpm --filter @qflow/domain --filter @qflow/contracts --filter @qflow/api build
+
+      - name: Run encrypted AES-256-GCM backup/restore smoke test (positive + negative tamper/wrong-key)
+        run: bash scripts/test/backup-restore-smoke.sh

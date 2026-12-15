@@ -18,6 +18,8 @@ export interface MesaEntryGateProps {
   readonly state: MesaStreamState;
   readonly entryMode: MesaEntryMode;
   readonly mesaPadraoId?: string | null;
+  readonly pinFallbackMesaId?: string | null;
+  readonly pinFallbackNotice?: string | null;
   readonly nowMs: number;
   readonly submitting: boolean;
   readonly errorMessage: string | null;
@@ -37,6 +39,7 @@ export interface MesaEntryGateProps {
     confirmarAssumir: boolean,
   ) => Promise<void>;
   readonly onCancelOccupiedConfirm: () => void;
+  readonly onClearPinFallback?: () => void;
   readonly onClearError: () => void;
 }
 
@@ -44,6 +47,8 @@ export function MesaEntryGate({
   state,
   entryMode,
   mesaPadraoId,
+  pinFallbackMesaId = null,
+  pinFallbackNotice = null,
   nowMs,
   submitting,
   errorMessage,
@@ -51,15 +56,25 @@ export function MesaEntryGate({
   onSubmitPin,
   onEnterIndividual,
   onCancelOccupiedConfirm,
+  onClearPinFallback,
   onClearError,
 }: MesaEntryGateProps) {
   const [selectedMesaId, setSelectedMesaId] = useState<string | null>(() =>
-    entryMode === 'station' && mesaPadraoId ? mesaPadraoId : null,
+    entryMode === 'station' && mesaPadraoId
+      ? mesaPadraoId
+      : pinFallbackMesaId ?? null,
   );
   const [pin, setPin] = useState('');
   const didAutoSelectDefaultRef = useRef<boolean>(
     Boolean(entryMode === 'station' && mesaPadraoId),
   );
+
+  useEffect(() => {
+    if (pinFallbackMesaId) {
+      setSelectedMesaId(pinFallbackMesaId);
+      setPin('');
+    }
+  }, [pinFallbackMesaId]);
 
   useEffect(() => {
     if (
@@ -159,8 +174,12 @@ export function MesaEntryGate({
     setPin('');
   }, [onClearError]);
 
+  const isPinEntryActive =
+    (entryMode === 'station' || Boolean(pinFallbackMesaId)) &&
+    Boolean(selectedMesa);
+
   useEffect(() => {
-    if (entryMode !== 'station' || !selectedMesa || occupiedConfirmMesa) {
+    if (!isPinEntryActive || !selectedMesa || occupiedConfirmMesa) {
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -182,7 +201,7 @@ export function MesaEntryGate({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    entryMode,
+    isPinEntryActive,
     selectedMesa,
     occupiedConfirmMesa,
     submitting,
@@ -203,6 +222,7 @@ export function MesaEntryGate({
   const handleSelectMesaFromList = (mesa: MesaDto) => {
     onClearError();
     onCancelOccupiedConfirm();
+    onClearPinFallback?.();
     setPin('');
     if (entryMode === 'individual') {
       void onEnterIndividual(mesa.id, false);
@@ -238,14 +258,14 @@ export function MesaEntryGate({
             type="button"
             disabled={submitting}
             onClick={() => {
-              if (entryMode === 'individual') {
-                void onEnterIndividual(occupiedConfirmMesa.mesaId, true);
-              } else if (occupiedConfirmMesa.pin) {
+              if (occupiedConfirmMesa.pin !== undefined) {
                 void onSubmitPin(
                   occupiedConfirmMesa.mesaId,
                   occupiedConfirmMesa.pin,
                   true,
                 );
+              } else if (entryMode === 'individual') {
+                void onEnterIndividual(occupiedConfirmMesa.mesaId, true);
               }
             }}
             className="qf-transition-transform inline-flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-2xl border-b-4 border-[var(--qf-action-next-lip)] bg-[var(--qf-action-next)] px-5 py-3 text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-on-action-next)] cursor-pointer active:translate-y-[2px] disabled:opacity-50"
@@ -268,7 +288,7 @@ export function MesaEntryGate({
     );
   }
 
-  if (entryMode === 'station' && selectedMesa) {
+  if (isPinEntryActive && selectedMesa) {
     const rotuloMesa = selectedEtapa?.rotulo_mesa ?? 'Mesa';
     return (
       <section className="mx-auto w-full max-w-md rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-5 sm:p-6">
@@ -286,6 +306,7 @@ export function MesaEntryGate({
             type="button"
             onClick={() => {
               onClearError();
+              onClearPinFallback?.();
               setPin('');
               setSelectedMesaId(null);
             }}
@@ -294,6 +315,15 @@ export function MesaEntryGate({
             Trocar de {rotuloMesa}
           </button>
         </div>
+
+        {pinFallbackNotice ? (
+          <p
+            role="status"
+            className="mt-3 rounded-xl bg-[var(--qf-surface-recessed)] px-3.5 py-2.5 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink)]"
+          >
+            {pinFallbackNotice}
+          </p>
+        ) : null}
 
         {selectedMesa.status !== 'fechada' && selectedMesa.atendente_atual_nome ? (
           <p className="mt-3 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">

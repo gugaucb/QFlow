@@ -7,7 +7,10 @@ import type {
   UnidadeResumoDto,
   UsuarioDto,
 } from '@qflow/contracts';
-import type { TemplateNichoKey } from '@qflow/domain';
+import type {
+  HorariosFuncionamentoPorDia,
+  TemplateNichoKey,
+} from '@qflow/domain';
 import { callAuthedJson, type AuthedApiOptions } from './http-client.js';
 
 export interface CriarUnidadePayload {
@@ -17,6 +20,7 @@ export interface CriarUnidadePayload {
   timezone: string;
   hora_virada_expediente: string;
   horario_funcionamento: string;
+  horarios_funcionamento?: HorariosFuncionamentoPorDia | null;
 }
 
 export interface CriarUnidadeResult {

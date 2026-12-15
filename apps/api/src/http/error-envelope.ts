@@ -36,18 +36,21 @@ export class ApiHttpError extends Error {
   readonly statusCode: number;
   readonly code: ApiErrorCode;
   readonly details?: Record<string, unknown>;
+  readonly clearDeviceCookie: boolean;
 
   constructor(
     statusCode: number,
     code: ApiErrorCode,
     message: string,
     details?: Record<string, unknown>,
+    options?: { readonly clearDeviceCookie?: boolean },
   ) {
     super(message);
     this.name = 'ApiHttpError';
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.clearDeviceCookie = options?.clearDeviceCookie ?? false;
   }
 }
 

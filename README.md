@@ -80,7 +80,7 @@ docker compose exec qflow-app node dist/cli/bootstrap-admin.js
 - **Demo mode (offline browser sandbox)**: <http://localhost:3000/demo>
 - **Device pairing screen**: <http://localhost:3000/parear>
 
-> **Note:** In production mode (`NODE_ENV=production`), auth cookies use the `Secure` flag. Browsers treat `http://localhost` as trustworthy, or you can enable HTTPS with the included Caddy reverse proxy (`docker compose --profile proxy up -d`) or the Nginx config in `deploy/nginx-qflow.conf`.
+> **Note:** Auth cookies (`qflow_refresh`, `qflow_device`) and HSTS automatically enable `Secure` whenever `APP_ORIGIN` uses `https://`, and omit `Secure` over plain HTTP (such as `http://localhost:3000`) so all browsers—including Safari—can pair devices locally. For production deployments, enable HTTPS with the included Caddy reverse proxy (`docker compose --profile proxy up -d`) or the Nginx config in `deploy/nginx-qflow.conf`.
 
 ### Optional HTTPS reverse proxy (Caddy or Nginx)
 

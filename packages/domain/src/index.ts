@@ -3,6 +3,7 @@ export * from './errors.js';
 export * from './types.js';
 export * from './validators.js';
 export * from './operational-date.js';
+export * from './operating-hours.js';
 export * from './niche-templates.js';
 export * from './csv.js';
 export * from './kpis.js';

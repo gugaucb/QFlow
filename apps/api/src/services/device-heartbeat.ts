@@ -79,6 +79,14 @@ export class DeviceHeartbeatTracker {
     return nowMs - entry.lastSeenMs <= thresholdMs;
   }
 
+  getLastSeenIso(dispositivoId: string): string | null {
+    const entry = this.entries.get(dispositivoId);
+    if (!entry) {
+      return null;
+    }
+    return new Date(entry.lastSeenMs).toISOString();
+  }
+
   remove(dispositivoId: string): void {
     this.entries.delete(dispositivoId);
   }

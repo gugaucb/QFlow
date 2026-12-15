@@ -151,6 +151,13 @@ export async function autoCloseStaleExpedientes(
       WHERE id = ${exp.id}
     `;
 
+    await tx`
+      UPDATE unidades
+      SET abertura_emergencial = false
+      WHERE id = ${unidadeId}
+        AND abertura_emergencial = true
+    `;
+
     await emitQflowNotify(tx, {
       organizacao_id: organizacaoId,
       unidade_id: unidadeId,

@@ -2,9 +2,10 @@ import type {
   AceitarConviteInput,
   ApiErrorEnvelope,
   ApiSuccessEnvelope,
-  DispositivoPareadoDto,
+  DispositivoPareadoContextoDto,
   LoginInput,
   LoginResponse,
+  OrganizacaoResumoDto,
   UnidadeDto,
   UsuarioDto,
 } from '@qflow/contracts';
@@ -21,12 +22,13 @@ export interface StatusPareamentoResult {
   codigo: string;
   status: PareamentoStatus;
   expira_em: string;
-  dispositivo: DispositivoPareadoDto | null;
+  dispositivo: DispositivoPareadoContextoDto | null;
   device_secret: string | null;
 }
 
 export interface AuthMeResult {
   usuario: UsuarioDto;
+  organizacao: OrganizacaoResumoDto | null;
   unidades: UnidadeDto[];
 }
 
@@ -95,7 +97,7 @@ export function consultarStatusPareamento(
 
 export function renovarSessaoDispositivo(
   options?: AuthApiOptions,
-): Promise<{ ok: true; dispositivo: DispositivoPareadoDto }> {
+): Promise<{ ok: true; dispositivo: DispositivoPareadoContextoDto }> {
   return callAuthApi(
     '/api/v1/dispositivos/sessao/refresh',
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },

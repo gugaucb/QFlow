@@ -1268,6 +1268,29 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
         'expediente_encerrado',
       );
 
+      // Reopening reception on the same operational day reopens today's encerrado Expediente
+      // so the Totem can emit tickets again without waiting for tomorrow's rollover
+      const restartRes = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/unidades/${unidadeId}/recepcao`,
+        headers: { authorization: `Bearer ${orgAdminToken}` },
+        payload: { recepcao_aberta: true },
+      });
+      expect(restartRes.statusCode).toBe(200);
+      expect(restartRes.json().data.unidade.recepcao_aberta).toBe(true);
+      expect(restartRes.json().data.expediente_status).toBe('aberto');
+
+      const reemitAfterRestart = await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${unidadeId}/senhas`,
+        headers: {
+          'x-device-secret': totemSecret,
+          'idempotency-key': 'reemit-after-restart-1',
+        },
+        payload: { fila_id: filaGId },
+      });
+      expect(reemitAfterRestart.statusCode).toBe(201);
+
       // Device revocation emits device_revoked on TV stream
       const revokeRes = await app.inject({
         method: 'DELETE',
@@ -1527,5 +1550,270 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
     expect(entrarContaRes.json().data.atendente.modo_autenticacao).toBe(
       'conta_individual',
     );
+  });
+
+  it('7. TV snapshot preserves concluded calls across reconnect, excludes pulada, supports 6 items, and avoids scoped TV starvation', async () => {
+    const tvUnitRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/organizacao/unidades',
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+      payload: {
+        nome: 'Unidade TV Snapshot',
+        slug: 'unidade-tv-snapshot',
+        template_nicho: 'saude',
+        timezone: 'America/Sao_Paulo',
+        hora_virada_expediente: '00:00',
+      },
+    });
+    expect(tvUnitRes.statusCode).toBe(201);
+    const uData = tvUnitRes.json().data;
+    const uId = uData.unidade.id as string;
+    const uFilas = uData.filas as Array<{ id: string; prefixo: string }>;
+    const uFilaGId = uFilas.find((f) => f.prefixo === 'G')!.id;
+    const uEtapas = uData.etapas as Array<{ id: string; ordem: number }>;
+    const uE1Id = uEtapas.find((e) => e.ordem === 1)!.id;
+    const uE2Id = uEtapas.find((e) => e.ordem === 2)!.id;
+    const uDestinos = uData.destinos as Array<{ id: string; etapa_id: string }>;
+    const uDest2Id = uDestinos.find((d) => d.etapa_id === uE2Id)!.id;
+    const uMesas = uData.mesas as Array<{ id: string; etapa_id: string }>;
+    const uMesa1Id = uMesas.find((m) => m.etapa_id === uE1Id)!.id;
+    const uMesa2Id = uMesas.find((m) => m.etapa_id === uE2Id)!.id;
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/unidades/${uId}/recepcao`,
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+      payload: { recepcao_aberta: true },
+    });
+
+    const atRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/atendentes`,
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+      payload: { nome: 'Atendente TV', modo_autenticacao: 'pin', pin: '4829' },
+    });
+    expect(atRes.statusCode).toBe(201);
+
+    const uTotem = await pairDevice(app, orgAdminToken, uId, {
+      tipo: 'totem',
+      apelido: 'Totem TV Test',
+    });
+    const uStation = await pairDevice(app, orgAdminToken, uId, {
+      tipo: 'station',
+      apelido: 'Station TV Test',
+      mesa_padrao_id: uMesa1Id,
+    });
+    const uTvAll = await pairDevice(app, orgAdminToken, uId, {
+      tipo: 'tv',
+      apelido: 'TV Geral Test',
+    });
+    const uTvScoped = await pairDevice(app, orgAdminToken, uId, {
+      tipo: 'tv',
+      apelido: 'TV Etapa 2 Test',
+      escopos: [{ etapa_id: uE2Id }],
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/entrar-pin`,
+      headers: { 'x-device-secret': uStation.secret },
+      payload: { pin: '4829', confirmar_assumir: true },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa2Id}/entrar-pin`,
+      headers: { 'x-device-secret': uStation.secret },
+      payload: { pin: '4829', confirmar_assumir: true },
+    });
+
+    // Emit 3 senhas: s1 (call + conclude), s2 (call + skip), s3 (call active)
+    const senhas: Array<{ id: string; codigo: string }> = [];
+    for (let i = 0; i < 3; i++) {
+      const em = await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${uId}/senhas`,
+        headers: {
+          'x-device-secret': uTotem.secret,
+          'idempotency-key': `tv-snap-emit-${i}`,
+        },
+        payload: { fila_id: uFilaGId },
+      });
+      expect(em.statusCode).toBe(201);
+      senhas.push({
+        id: em.json().data.passagem.id as string,
+        codigo: em.json().data.senha.codigo as string,
+      });
+    }
+
+    // Call s1 then conclude it
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/chamar-especifica`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-call-s1',
+      },
+      payload: { passagem_id: senhas[0]!.id },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/concluir`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-conclude-s1',
+      },
+      payload: {},
+    });
+
+    // Call s2 then skip it
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/chamar-especifica`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-call-s2',
+      },
+      payload: { passagem_id: senhas[1]!.id },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/pular`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-skip-s2',
+      },
+      payload: {},
+    });
+
+    // Fresh TV SSE connection after s1 concluded and s2 skipped: must include s1 and exclude s2
+    const tvClient1 = new SseTestClient();
+    try {
+      await tvClient1.connect(`${baseUrl}/api/v1/unidades/${uId}/stream/tv`, {
+        'x-device-secret': uTvAll.secret,
+      });
+      const snap1 = await tvClient1.waitForEvent((e) => e.event === 'snapshot');
+      const chamadas1 = (snap1.data as { ultimas_chamadas: Array<{ codigo: string }> })
+        .ultimas_chamadas;
+      expect(chamadas1.map((c) => c.codigo)).toEqual([senhas[0]!.codigo]);
+    } finally {
+      tvClient1.close();
+    }
+
+    // Call s3 (active), reconnect TV -> must show [s3, s1] in descending ultima_chamada_em order
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/chamar-especifica`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-call-s3',
+      },
+      payload: { passagem_id: senhas[2]!.id },
+    });
+
+    const tvClient2 = new SseTestClient();
+    try {
+      await tvClient2.connect(`${baseUrl}/api/v1/unidades/${uId}/stream/tv`, {
+        'x-device-secret': uTvAll.secret,
+      });
+      const snap2 = await tvClient2.waitForEvent((e) => e.event === 'snapshot');
+      const chamadas2 = (snap2.data as { ultimas_chamadas: Array<{ codigo: string }> })
+        .ultimas_chamadas;
+      expect(chamadas2.map((c) => c.codigo)).toEqual([
+        senhas[2]!.codigo,
+        senhas[0]!.codigo,
+      ]);
+    } finally {
+      tvClient2.close();
+    }
+
+    // Forward s3 to Etapa 2 and call it on Mesa 2 (Etapa 2)
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/encaminhar`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-fwd-s3',
+      },
+      payload: { destino_id: uDest2Id },
+    });
+    const callE2 = await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa2Id}/chamar-proximo`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-call-e2',
+      },
+      payload: {},
+    });
+    expect(callE2.statusCode).toBe(200);
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/unidades/${uId}/mesas/${uMesa2Id}/concluir`,
+      headers: {
+        'x-device-secret': uStation.secret,
+        'idempotency-key': 'tv-snap-conclude-e2',
+      },
+      payload: {},
+    });
+
+    // Emit and conclude 11 more Etapa 1 calls so Etapa 1 has > 10 newer calls after Etapa 2 call
+    for (let i = 0; i < 11; i++) {
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${uId}/senhas`,
+        headers: {
+          'x-device-secret': uTotem.secret,
+          'idempotency-key': `tv-snap-flood-emit-${i}`,
+        },
+        payload: { fila_id: uFilaGId },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/chamar-proximo`,
+        headers: {
+          'x-device-secret': uStation.secret,
+          'idempotency-key': `tv-snap-flood-call-${i}`,
+        },
+        payload: {},
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/unidades/${uId}/mesas/${uMesa1Id}/concluir`,
+        headers: {
+          'x-device-secret': uStation.secret,
+          'idempotency-key': `tv-snap-flood-conc-${i}`,
+        },
+        payload: {},
+      });
+    }
+
+    // Unscoped TV returns 6 items (1 hero + 5 history); Scoped TV (Etapa 2) still gets its Etapa 2 call
+    const tvClientUnscoped = new SseTestClient();
+    const tvClientScoped = new SseTestClient();
+    try {
+      await Promise.all([
+        tvClientUnscoped.connect(`${baseUrl}/api/v1/unidades/${uId}/stream/tv`, {
+          'x-device-secret': uTvAll.secret,
+        }),
+        tvClientScoped.connect(`${baseUrl}/api/v1/unidades/${uId}/stream/tv`, {
+          'x-device-secret': uTvScoped.secret,
+        }),
+      ]);
+      const snapUnscoped = await tvClientUnscoped.waitForEvent((e) => e.event === 'snapshot');
+      const snapScoped = await tvClientScoped.waitForEvent((e) => e.event === 'snapshot');
+
+      const unscopedCalls = (
+        snapUnscoped.data as { ultimas_chamadas: Array<{ codigo: string }> }
+      ).ultimas_chamadas;
+      const scopedCalls = (
+        snapScoped.data as { ultimas_chamadas: Array<{ codigo: string }> }
+      ).ultimas_chamadas;
+
+      expect(unscopedCalls).toHaveLength(6);
+      expect(scopedCalls.map((c) => c.codigo)).toEqual([senhas[2]!.codigo]);
+    } finally {
+      tvClientUnscoped.close();
+      tvClientScoped.close();
+    }
   });
 });

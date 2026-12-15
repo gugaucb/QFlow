@@ -12,6 +12,7 @@ import {
   expedienteEncerramentoModoSchema,
   forcarPausaDesfechoSchema,
   horaViradaSchema,
+  horariosFuncionamentoPorDiaSchema,
   isoDateTimeSchema,
   organizacaoStatusSchema,
   pareamentoStatusSchema,
@@ -19,6 +20,7 @@ import {
   pinEntradaSchema,
   pinNovoAtendenteSchema,
   prefixoFilaSchema,
+  slugSchema,
   templateNichoSchema,
   uuidSchema,
 } from './common.js';
@@ -27,12 +29,13 @@ import {
   auditoriaPlataformaSchema,
   conviteOrganizacaoSchema,
   destinoSchema,
-  dispositivoPareadoSchema,
+  dispositivoPareadoContextoSchema,
   etapaSchema,
   eventoSenhaSchema,
   expedienteSchema,
   filaSchema,
   mesaSchema,
+  organizacaoResumoSchema,
   organizacaoSchema,
   passagemSchema,
   senhaPublicaBaseSchema,
@@ -68,8 +71,10 @@ export type AceitarConviteInput = z.infer<typeof aceitarConviteInputSchema>;
 
 export const meResponseSchema = z.object({
   usuario: usuarioSchema,
+  organizacao: organizacaoResumoSchema.nullable(),
   unidades: z.array(unidadeSchema),
 });
+export type MeResponse = z.infer<typeof meResponseSchema>;
 
 // --- Pareamento & Dispositivos ---
 export const iniciarPareamentoResponseSchema = z.object({
@@ -82,7 +87,7 @@ export const statusPareamentoResponseSchema = z.object({
   codigo: codigoPareamentoSchema,
   status: pareamentoStatusSchema,
   expira_em: isoDateTimeSchema,
-  dispositivo: dispositivoPareadoSchema.nullable(),
+  dispositivo: dispositivoPareadoContextoSchema.nullable(),
   device_secret: z.string().min(1).nullable(),
 });
 
@@ -97,7 +102,7 @@ export const heartbeatDispositivoResponseSchema = z.object({
 
 export const deviceSessionRefreshResponseSchema = z.object({
   ok: z.literal(true),
-  dispositivo: dispositivoPareadoSchema,
+  dispositivo: dispositivoPareadoContextoSchema,
 });
 
 // --- Publico ---
@@ -213,6 +218,7 @@ export const retomarMesaResponseSchema = z.object({
 // --- Admin Operacao ---
 export const toggleRecepcaoInputSchema = z.object({
   recepcao_aberta: z.boolean(),
+  abertura_emergencial: z.boolean().optional(),
 });
 
 export const toggleRecepcaoResponseSchema = z.object({
@@ -336,6 +342,7 @@ export const atualizarConfiguracoesUnidadeInputSchema = z.object({
   timezone: z.string().trim().min(1).max(80).optional(),
   hora_virada_expediente: horaViradaSchema.optional(),
   horario_funcionamento: z.string().trim().max(240).optional(),
+  horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
   modo_multi_etapa: z.boolean().optional(),
   dicionario_rotulos: dicionarioRotulosSchema.optional(),
   voz_sintetizada: z.boolean().optional(),
@@ -441,16 +448,12 @@ export const listarUnidadesResponseSchema = z.object({
 
 export const criarUnidadeInputSchema = z.object({
   nome: z.string().trim().min(2).max(160),
-  slug: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9-]+$/)
-    .min(2)
-    .max(120),
+  slug: slugSchema,
   template_nicho: templateNichoSchema,
   timezone: z.string().trim().min(1).default('America/Sao_Paulo'),
   hora_virada_expediente: horaViradaSchema.default('00:00'),
   horario_funcionamento: z.string().trim().max(240).default('Segunda a Sexta, 08h as 18h'),
+  horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
 });
 
 export const criarUsuarioInputSchema = z.object({
@@ -471,12 +474,7 @@ export const atualizarUsuarioInputSchema = z.object({
 // --- Plataforma (/api/v1/platform/*) ---
 export const criarOrganizacaoInputSchema = z.object({
   nome: z.string().trim().min(2).max(160),
-  slug: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9-]+$/)
-    .min(2)
-    .max(120),
+  slug: slugSchema,
 });
 
 export const listarOrganizacoesResponseSchema = z.object({

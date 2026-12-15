@@ -4,6 +4,7 @@ import type {
   ConviteOrganizacaoDto,
   DestinoDto,
   DispositivoEscopoDto,
+  DispositivoPareadoContextoDto,
   DispositivoPareadoDto,
   EtapaDto,
   EventoSenhaDto,
@@ -23,6 +24,7 @@ import type {
   DispositivoTipo,
   EventoSenhaTipo,
   ExpedienteEncerradoPor,
+  HorariosFuncionamentoPorDia,
   ExpedienteStatus,
   MesaStatus,
   OrganizacaoStatus,
@@ -61,6 +63,8 @@ export interface UnidadeDbRow {
   hora_virada_expediente: string;
   recepcao_aberta: boolean;
   horario_funcionamento: string;
+  horarios_funcionamento: HorariosFuncionamentoPorDia | string | null;
+  abertura_emergencial: boolean;
   template_nicho: TemplateNichoKey;
   modo_multi_etapa: boolean;
   dicionario_rotulos: { rotulo_pessoa: string } | string;
@@ -95,6 +99,13 @@ export interface DispositivoDbRow {
   ultimo_heartbeat_em: Date | string | null;
   revogado_em: Date | string | null;
   criado_em: Date | string;
+}
+
+export interface DispositivoContextoDbRow extends DispositivoDbRow {
+  organizacao_slug: string;
+  organizacao_nome: string;
+  unidade_slug: string;
+  unidade_nome: string;
 }
 
 export interface DispositivoEscopoDbRow {
@@ -144,6 +155,11 @@ export function mapUnidadeRow(row: UnidadeDbRow): UnidadeDto {
       ? (JSON.parse(row.dicionario_rotulos) as { rotulo_pessoa: string })
       : row.dicionario_rotulos;
 
+  const horarios =
+    typeof row.horarios_funcionamento === 'string'
+      ? (JSON.parse(row.horarios_funcionamento) as HorariosFuncionamentoPorDia)
+      : (row.horarios_funcionamento ?? null);
+
   return {
     id: row.id,
     organizacao_id: row.organizacao_id,
@@ -153,6 +169,8 @@ export function mapUnidadeRow(row: UnidadeDbRow): UnidadeDto {
     hora_virada_expediente: row.hora_virada_expediente,
     recepcao_aberta: row.recepcao_aberta,
     horario_funcionamento: row.horario_funcionamento,
+    horarios_funcionamento: horarios,
+    abertura_emergencial: Boolean(row.abertura_emergencial),
     template_nicho: row.template_nicho,
     modo_multi_etapa: row.modo_multi_etapa,
     dicionario_rotulos: rotulos,
@@ -211,6 +229,19 @@ export function mapDispositivoRow(
       : null,
     revogado_em: row.revogado_em ? toIsoString(row.revogado_em) : null,
     criado_em: toIsoString(row.criado_em),
+  };
+}
+
+export function mapDispositivoContextoRow(
+  row: DispositivoContextoDbRow,
+  escopos: readonly DispositivoEscopoDto[] = [],
+): DispositivoPareadoContextoDto {
+  return {
+    ...mapDispositivoRow(row, escopos),
+    organizacao_slug: row.organizacao_slug,
+    organizacao_nome: row.organizacao_nome,
+    unidade_slug: row.unidade_slug,
+    unidade_nome: row.unidade_nome,
   };
 }
 

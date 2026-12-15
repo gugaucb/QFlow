@@ -7,7 +7,12 @@ import {
   uuidSchema,
   type UnidadeResumoDto,
 } from '@qflow/contracts';
-import { getNicheTemplate, type ExpedienteStatus, type TemplateNichoKey } from '@qflow/domain';
+import {
+  formatHorariosFuncionamentoResumo,
+  getNicheTemplate,
+  type ExpedienteStatus,
+  type TemplateNichoKey,
+} from '@qflow/domain';
 import {
   mapUnidadeRow,
   mapUsuarioRow,
@@ -171,6 +176,10 @@ export async function registerOrganizacaoRoutes(
     const template = getNicheTemplate(input.template_nicho);
     const unidadeId = generateUuidV7();
     const organizacaoId = human.organizacaoId!;
+    const horariosFuncionamento = input.horarios_funcionamento ?? null;
+    const horarioResumo = horariosFuncionamento
+      ? formatHorariosFuncionamentoResumo(horariosFuncionamento)
+      : input.horario_funcionamento;
 
     const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
       let unidadeRow: UnidadeDbRow;
@@ -185,6 +194,8 @@ export async function registerOrganizacaoRoutes(
             hora_virada_expediente,
             recepcao_aberta,
             horario_funcionamento,
+            horarios_funcionamento,
+            abertura_emergencial,
             template_nicho,
             modo_multi_etapa,
             dicionario_rotulos,
@@ -198,7 +209,9 @@ export async function registerOrganizacaoRoutes(
             ${input.timezone},
             ${input.hora_virada_expediente},
             false,
-            ${input.horario_funcionamento},
+            ${horarioResumo},
+            ${horariosFuncionamento ? JSON.stringify(horariosFuncionamento) : null}::jsonb,
+            false,
             ${input.template_nicho},
             ${template.modo_multi_etapa},
             ${JSON.stringify(template.dicionario_rotulos)}::jsonb,
