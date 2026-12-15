@@ -334,6 +334,12 @@ describe('Visão 2 — Painel da Mesa (/mesa)', () => {
         details: { pin_bloqueada_ate: '2026-12-13T15:05:00.000Z' },
       }),
     );
+
+    // MesaEntryGate clears the PIN after an error, so it must be typed again before retrying.
+    fireEvent.click(screen.getByRole('button', { name: '1' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+    fireEvent.click(screen.getByRole('button', { name: '4' }));
     fireEvent.click(screen.getByRole('button', { name: /Entrar na mesa/i }));
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/5 tentativas/i);
