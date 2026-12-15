@@ -513,7 +513,7 @@ export class ApiRealtimeTransport implements QueueTransport {
   private readonly statusListeners = new Set<(status: TransportConnectionStatus) => void>();
   private readonly unloadListener: (() => void) | null = null;
   private readonly pageshowListener: ((ev: PageTransitionEvent) => void) | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private currentStatus: TransportConnectionStatus = 'connected';
   private revoked = false;
   private disposed = false;
@@ -755,10 +755,14 @@ export class ApiRealtimeTransport implements QueueTransport {
         try {
           const lastRaw = this.storage.getItem(HEARTBEAT_DEDUP_STORAGE_KEY);
           const lastMs = lastRaw ? Number(lastRaw) : NaN;
-          if (
+          // A stored timestamp in the future means the wall clock moved backwards
+          // (NTP correction, manual change). Treat it as stale instead of silently
+          // suppressing heartbeats until the clock catches up.
+          const withinDedupWindow =
             Number.isFinite(lastMs) &&
-            nowMs - lastMs < this.heartbeatIntervalMs * 0.75
-          ) {
+            lastMs <= nowMs &&
+            nowMs - lastMs < this.heartbeatIntervalMs * 0.75;
+          if (withinDedupWindow) {
             return;
           }
           this.storage.setItem(HEARTBEAT_DEDUP_STORAGE_KEY, String(nowMs));
@@ -778,16 +782,51 @@ export class ApiRealtimeTransport implements QueueTransport {
       }
     };
 
-    this.heartbeatTimer = setInterval(() => {
-      void sendHeartbeat();
-    }, this.heartbeatIntervalMs);
+    // The heartbeat cadence is anchored on the persisted timestamp instead of being
+    // restarted on every mount: unit-scoped surfaces remount their transport on
+    // route/scope resolutions, and a plain `setInterval` reset on each mount would
+    // postpone the heartbeat forever (device seen as offline while it is in use).
+    const scheduleNextHeartbeat = () => {
+      if (this.disposed || this.revoked || this.pageUnloading) {
+        return;
+      }
+      const nowMs = this.nowFn();
+      let anchorMs = nowMs;
+      if (this.storage) {
+        try {
+          const rawAnchor = this.storage.getItem(HEARTBEAT_DEDUP_STORAGE_KEY);
+          const storedMs = rawAnchor ? Number(rawAnchor) : NaN;
+          const anchorIsCurrent =
+            Number.isFinite(storedMs) &&
+            storedMs <= nowMs &&
+            nowMs - storedMs < this.heartbeatIntervalMs;
+          if (anchorIsCurrent) {
+            anchorMs = storedMs;
+          } else {
+            // Claim the slot so a subsequent remount keeps this same cadence.
+            this.storage.setItem(HEARTBEAT_DEDUP_STORAGE_KEY, String(nowMs));
+          }
+        } catch {
+          // Ignore storage quota/security errors.
+        }
+      }
+      const delayMs = Math.max(0, anchorMs + this.heartbeatIntervalMs - nowMs);
+      this.heartbeatTimer = setTimeout(() => {
+        this.heartbeatTimer = null;
+        void sendHeartbeat().finally(() => {
+          scheduleNextHeartbeat();
+        });
+      }, delayMs);
+    };
+
+    scheduleNextHeartbeat();
 
     return () => this.stopDeviceHeartbeat();
   }
 
   stopDeviceHeartbeat(): void {
     if (this.heartbeatTimer !== null) {
-      clearInterval(this.heartbeatTimer);
+      clearTimeout(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
   }

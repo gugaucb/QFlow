@@ -1255,6 +1255,33 @@ describe('HTTP/1.1 6-connection pool & cross-tab SSE hub', () => {
     t2.dispose();
   });
 
+  it('keeps sending device heartbeats when the stored dedup timestamp is in the future', async () => {
+    const storage = createMemoryStorage();
+    const pool = createHttp1PoolFetch(6);
+    // Simulates a wall clock that went backwards after the last heartbeat was stored
+    // (NTP correction or manual change): the dedup guard must not silence heartbeats.
+    storage.setItem(
+      'qflow:last-device-heartbeat-ms',
+      String(Date.now() + 60 * 60 * 1000),
+    );
+    const transport = new ApiRealtimeTransport({
+      fetchImpl: pool.fetchImpl,
+      tabHub: false,
+      storage,
+      heartbeatIntervalMs: 20_000,
+    });
+
+    transport.startDeviceHeartbeat('1.0.0');
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    const hbCalls = pool.fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/dispositivos/heartbeat'),
+    );
+    expect(hbCalls).toHaveLength(1);
+
+    transport.dispose();
+  });
+
   it('folds live tv call_announced, call_recalled, and unit_config_updated events into cached SseTabHub snapshot for joining tabs', async () => {
     const bus = new InMemoryBroadcastBus();
     const pool = createHttp1PoolFetch(6);
