@@ -282,6 +282,8 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
       CREATE SCHEMA public;
       ALTER SCHEMA public OWNER TO qflow_migrator;
       GRANT USAGE ON SCHEMA public TO PUBLIC;
+      GRANT ALL ON DATABASE qflow_test TO qflow_migrator;
+      GRANT ALL ON SCHEMA public TO qflow_migrator;
     `);
 
     migratorSql = postgres(MIGRATOR_URL, { max: 1, onnotice: () => {} });
