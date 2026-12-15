@@ -77,6 +77,12 @@ export function MesaEntryGate({
   }, [pinFallbackMesaId]);
 
   useEffect(() => {
+    if (errorMessage) {
+      setPin('');
+    }
+  }, [errorMessage]);
+
+  useEffect(() => {
     if (
       entryMode === 'station' &&
       mesaPadraoId &&

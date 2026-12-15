@@ -8,15 +8,21 @@ import type {
   EntrarPinInput,
   IdempotentMutationOptions,
   MesaDto,
+  NocStreamEvent,
+  NocStreamSnapshot,
   PassagemDto,
   PreviewSenhaResponse,
   QueueTransport,
   SseStreamName,
+  StationStreamEvent,
+  StationStreamSnapshot,
   StreamEventMap,
   StreamHandlers,
   StreamParamsMap,
   StreamSnapshotMap,
   StreamSubscription,
+  TicketStreamEvent,
+  TicketStreamSnapshot,
   TotemStreamEvent,
   TotemStreamSnapshot,
   TransportConnectionStatus,
@@ -171,6 +177,19 @@ function isNavigatorOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+function upsertById<T extends { id: string }>(
+  items: readonly T[],
+  item: T,
+): T[] {
+  const index = items.findIndex((entry) => entry.id === item.id);
+  if (index === -1) {
+    return [...items, item];
+  }
+  const next = [...items];
+  next[index] = item;
+  return next;
+}
+
 function reduceStreamSnapshot<K extends SseStreamName>(
   stream: K,
   snapshot: StreamSnapshotMap[K],
@@ -260,6 +279,192 @@ function reduceStreamSnapshot<K extends SseStreamName>(
               ? { abertura_emergencial: ev.data.abertura_emergencial }
               : {}),
           },
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      default:
+        return snapshot;
+    }
+  }
+
+  if (stream === 'station') {
+    const snap = snapshot as StationStreamSnapshot;
+    const ev = event as StationStreamEvent;
+    const nextSeq = Math.max(snap.last_seq, ev.seq);
+    const base = {
+      last_seq: nextSeq,
+      server_now: ev.server_now,
+    } as const;
+
+    switch (ev.type) {
+      case 'passagem_created': {
+        const passagem = ev.data.passagem;
+        const isActive =
+          passagem.estado === 'esperando' || passagem.estado === 'em_atendimento';
+        return {
+          ...snap,
+          ...base,
+          passagens_ativas: isActive
+            ? upsertById(snap.passagens_ativas, passagem)
+            : snap.passagens_ativas.filter((item) => item.id !== passagem.id),
+        } as StreamSnapshotMap[K];
+      }
+      case 'passagem_updated': {
+        const passagem = ev.data.passagem;
+        const isActive =
+          passagem.estado === 'esperando' || passagem.estado === 'em_atendimento';
+        const nextAtivas = isActive
+          ? upsertById(snap.passagens_ativas, passagem)
+          : snap.passagens_ativas.filter((item) => item.id !== passagem.id);
+        const nextPuladas =
+          passagem.estado === 'pulada'
+            ? upsertById(snap.passagens_puladas, passagem)
+            : snap.passagens_puladas.filter((item) => item.id !== passagem.id);
+        return {
+          ...snap,
+          ...base,
+          passagens_ativas: nextAtivas,
+          passagens_puladas: nextPuladas,
+        } as StreamSnapshotMap[K];
+      }
+      case 'mesa_updated':
+        return {
+          ...snap,
+          ...base,
+          mesas: upsertById(snap.mesas, ev.data.mesa),
+        } as StreamSnapshotMap[K];
+      case 'fila_updated':
+        return {
+          ...snap,
+          ...base,
+          filas: upsertById(snap.filas, ev.data.fila),
+        } as StreamSnapshotMap[K];
+      case 'etapa_destino_updated':
+        return {
+          ...snap,
+          ...base,
+          etapas: ev.data.etapas,
+          destinos: ev.data.destinos,
+        } as StreamSnapshotMap[K];
+      case 'unit_config_updated':
+      case 'expediente_status_changed':
+      case 'device_revoked':
+        return {
+          ...snap,
+          ...base,
+        } as StreamSnapshotMap[K];
+      default:
+        return snapshot;
+    }
+  }
+
+  if (stream === 'noc') {
+    const snap = snapshot as NocStreamSnapshot;
+    const ev = event as NocStreamEvent;
+    const nextSeq = Math.max(snap.last_seq, ev.seq);
+    const base = {
+      last_seq: nextSeq,
+      server_now: ev.server_now,
+    } as const;
+
+    switch (ev.type) {
+      case 'passagem_created':
+      case 'passagem_updated': {
+        const passagem = ev.data.passagem;
+        const isActive =
+          passagem.estado === 'esperando' || passagem.estado === 'em_atendimento';
+        const passagensAtivas = isActive
+          ? upsertById(snap.passagens_ativas, passagem)
+          : snap.passagens_ativas.filter((item) => item.id !== passagem.id);
+        const hasFullExpediente = Array.isArray(snap.passagens_expediente);
+        const passagensExpediente = hasFullExpediente
+          ? upsertById(snap.passagens_expediente!, passagem)
+          : snap.passagens_expediente;
+        return {
+          ...snap,
+          ...base,
+          passagens_ativas: passagensAtivas,
+          ...(passagensExpediente !== undefined
+            ? { passagens_expediente: passagensExpediente }
+            : {}),
+        } as StreamSnapshotMap[K];
+      }
+      case 'mesa_updated':
+        return {
+          ...snap,
+          ...base,
+          mesas: upsertById(snap.mesas, ev.data.mesa),
+        } as StreamSnapshotMap[K];
+      case 'fila_updated':
+        return {
+          ...snap,
+          ...base,
+          filas: upsertById(snap.filas, ev.data.fila),
+        } as StreamSnapshotMap[K];
+      case 'kpis_updated':
+        return {
+          ...snap,
+          ...base,
+          kpis_expediente: ev.data.kpis_expediente,
+          series_horarias: ev.data.series_horarias,
+        } as StreamSnapshotMap[K];
+      case 'device_status_changed': {
+        const statusItem = ev.data;
+        const existingIndex = snap.dispositivos_status.findIndex(
+          (item) => item.dispositivo_id === statusItem.dispositivo_id,
+        );
+        const dispositivosStatus = [...snap.dispositivos_status];
+        if (existingIndex === -1) {
+          dispositivosStatus.push(statusItem);
+        } else {
+          dispositivosStatus[existingIndex] = statusItem;
+        }
+        return {
+          ...snap,
+          ...base,
+          dispositivos_status: dispositivosStatus,
+        } as StreamSnapshotMap[K];
+      }
+      case 'pin_lockout_changed':
+        return {
+          ...snap,
+          ...base,
+          mesas: snap.mesas.map((mesa) =>
+            mesa.id === ev.data.mesa_id
+              ? { ...mesa, pin_bloqueada_ate: ev.data.pin_bloqueada_ate }
+              : mesa,
+          ),
+        } as StreamSnapshotMap[K];
+      case 'expediente_status_changed':
+        return {
+          ...snap,
+          ...base,
+          expediente_status: ev.data.status,
+        } as StreamSnapshotMap[K];
+      case 'device_revoked':
+        return {
+          ...snap,
+          ...base,
+        } as StreamSnapshotMap[K];
+      default:
+        return snapshot;
+    }
+  }
+
+  if (stream === 'ticket') {
+    const snap = snapshot as TicketStreamSnapshot;
+    const ev = event as TicketStreamEvent;
+    const nextSeq = Math.max(snap.last_seq, ev.seq);
+    switch (ev.type) {
+      case 'ticket_updated':
+        return {
+          ...ev.data,
+          last_seq: nextSeq,
+          server_now: ev.server_now,
+        } as StreamSnapshotMap[K];
+      case 'token_expired':
+        return {
+          ...snap,
           last_seq: nextSeq,
           server_now: ev.server_now,
         } as StreamSnapshotMap[K];

@@ -106,7 +106,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
           data-testid="noc-flow-svg"
           data-flow-columns={graph.columnCount}
           viewBox={`0 0 ${graph.width} ${graph.height}`}
-          role="img"
+          role="group"
           aria-label={`Diagrama de fluxo operacional com ${graph.columnCount} colunas`}
           className="h-auto w-full min-w-[540px] @2xl:min-w-[680px] select-none"
         >
@@ -162,13 +162,23 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
               : node.accentColor;
             const strokeWidth = isSelected || isAlert || isChamando ? 2 : 1.25;
             const nodeOpacity = node.mesaVisualState === 'fechada' ? 0.65 : 1;
+            const visibleTitle = truncateSvgText(node.title, 23);
+            const visibleSubtitle = truncateSvgText(node.subtitle, 25);
+            const visibleCount = truncateSvgText(node.countLabel, 25);
+            const accessibleLabel = [
+              visibleTitle,
+              visibleSubtitle,
+              visibleCount,
+            ]
+              .filter((part) => part.length > 0)
+              .join(' ');
 
             return (
               <g
                 key={node.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`${node.title}, ${node.subtitle}, ${node.countLabel}`}
+                aria-label={accessibleLabel}
                 data-node-id={node.id}
                 data-node-kind={node.kind}
                 data-sla-alert={
@@ -222,7 +232,8 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                   fontWeight={600}
                   fontFamily="var(--qf-font-sans)"
                 >
-                  {truncateSvgText(node.title, 23)}
+                  {visibleTitle}
+                  {' '}
                 </text>
                 {/* Node Subtitle (SLA / TMA / State) */}
                 <text
@@ -239,7 +250,8 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                   fontWeight={isAlert || isChamando ? 600 : 500}
                   fontFamily="var(--qf-font-sans)"
                 >
-                  {truncateSvgText(node.subtitle, 25)}
+                  {visibleSubtitle}
+                  {' '}
                 </text>
                 {/* Count or Active Senha */}
                 <text
@@ -255,7 +267,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                   }
                   style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
-                  {truncateSvgText(node.countLabel, 25)}
+                  {visibleCount}
                 </text>
               </g>
             );

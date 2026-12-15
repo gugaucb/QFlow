@@ -358,7 +358,7 @@ test.describe('Matriz Automatizada de Vazamento Zero LGPD na TV de Salão', () =
       await expect(scopeIndicator).not.toContainText(/psiquiatria/i);
 
       // Camada 1: abre leitor SSE direto em /stream/tv usando o cookie real do dispositivo
-      const cookies = await tvCtx.cookies(resolvedBaseUrl);
+      const cookies = await tvCtx.cookies();
       const deviceCookie = cookies.find((c) => c.name === 'qflow_device');
       expect(deviceCookie?.value).toBeTruthy();
 

@@ -8,6 +8,14 @@ import {
 } from './support/e2e-fixture.js';
 
 async function expectWcagAaaClean(page: Page, surfaceLabel: string): Promise<void> {
+  await page.evaluate(async () => {
+    await Promise.all(
+      document.getAnimations().map((animation) =>
+        animation.finished.catch(() => undefined),
+      ),
+    );
+  });
+
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag2aaa'])
     .analyze();

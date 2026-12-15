@@ -156,7 +156,9 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
       await textScaleButton.click();
       await expect(textScaleButton).toHaveAttribute('aria-pressed', 'true');
       await expect(
-        stationPage.locator('[data-assistive-surface="true"][data-text-scale="xl"]'),
+        stationPage.locator(
+          '[data-surface="mesa"][data-assistive-surface="true"][data-text-scale="xl"]',
+        ),
       ).toBeVisible();
 
       await stationPage.getByRole('button', { name: 'Chamar próxima pessoa' }).click();

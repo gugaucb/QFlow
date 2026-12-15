@@ -352,7 +352,7 @@ export async function loginAsAdminInPage(
   await page.waitForURL(
     new RegExp(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/admin`),
   );
-  await expect(page.getByRole('heading', { name: 'Recepção' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Painel administrativo' })).toBeVisible();
 }
 
 export async function pairDeviceViaUi(params: {
