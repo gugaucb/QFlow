@@ -12,7 +12,9 @@ concurrency:
 
 env:
   PNPM_VERSION: "10.4.1"
-  NODE_VERSION: "22"
+  # crypto.argon2 (Argon2id) is only available from Node 24 onward; the API refuses to
+  # hash passwords/PINs on older runtimes, so the CI must match the runtime image.
+  NODE_VERSION: "24"
 
 jobs:
   layer1-unit-typecheck:
