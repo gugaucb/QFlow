@@ -93,12 +93,29 @@ QFLOW_DOMAIN=qflow.example.com APP_ORIGIN=https://qflow.example.com \
 
 If you already run Nginx on the host, use the reference configuration in [`deploy/nginx-qflow.conf`](deploy/nginx-qflow.conf) (sets `proxy_buffering off`, `X-Accel-Buffering: no`, and `proxy_read_timeout 1h` for the 5 SSE streams).
 
+### Prebuilt image from GHCR (no local build)
+
+Every push to `main` (and every `v*.*.*` tag) publishes a multi-arch (`linux/amd64`, `linux/arm64`) image to GitHub Container Registry via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
+
+```bash
+# .env must already be configured (see step 1 above)
+export QFLOW_IMAGE=ghcr.io/gugaucb/qflow:latest
+docker compose pull qflow-app qflow-migrate
+docker compose up -d
+```
+
+Setting `QFLOW_IMAGE` makes both `qflow-app` and `qflow-migrate` resolve the registry image, so the Compose stack (PostgreSQL, roles init, migrations, RLS, optional Caddy proxy) runs unchanged with no local build. Without it, Compose keeps building `qflow-app:local` from source.
+
+Available tags: `latest` (default branch), `main`, `<sha>` (short commit), and semver tags (`1.2.3`, `1.2`) when you push a release tag.
+
+> The package is published as **private** on the first run. To pull without authenticating, open <https://github.com/users/gugaucb/packages/container/qflow/settings> and change the visibility to **public**; otherwise authenticate with `echo $GITHUB_TOKEN | docker login ghcr.io -u <user> --password-stdin`.
+
 ## Quick start (web only, no backend)
 
 The demo mode needs neither the API nor a database:
 
 ```bash
-git clone <repository-url> qflow
+git clone https://github.com/gugaucb/QFlow.git qflow
 cd qflow
 pnpm install
 pnpm --filter @qflow/domain --filter @qflow/contracts build

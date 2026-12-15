@@ -22,7 +22,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: qflow-app:local
+    # Override with QFLOW_IMAGE=ghcr.io/gugaucb/qflow:latest to use the published image.
+    image: ${QFLOW_IMAGE:-qflow-app:local}
     restart: "no"
     depends_on:
       postgres:
@@ -35,7 +36,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: qflow-app:local
+    # Override with QFLOW_IMAGE=ghcr.io/gugaucb/qflow:latest to use the published image.
+    image: ${QFLOW_IMAGE:-qflow-app:local}
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
