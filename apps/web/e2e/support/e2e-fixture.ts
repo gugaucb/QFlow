@@ -408,3 +408,85 @@ export async function enterPinOnMesaPage(page: Page, pin: string): Promise<void>
   }
   await pinForm.getByRole('button', { name: 'Entrar na mesa' }).click();
 }
+
+interface NocDiagnosticPassagem {
+  readonly codigo?: string;
+  readonly estado: string;
+  readonly etapa_id: string;
+  readonly mesa_id: string | null;
+  readonly total_chamadas: number;
+}
+
+interface NocDiagnosticSnapshot {
+  readonly expediente_status?: string;
+  readonly etapas?: readonly { id: string; nome: string }[];
+  readonly mesas?: readonly { id: string; nome: string }[];
+  readonly passagens_expediente?: readonly NocDiagnosticPassagem[];
+}
+
+/**
+ * Reads the first `snapshot` frame of `/stream/noc` and renders the current
+ * Passagens as a compact one-line JSON. Used by failure messages so CI exposes
+ * the real operational state instead of only the rendered KPI text.
+ */
+export async function describeNocState(
+  baseUrl: string,
+  unit: ProvisionedE2eUnit,
+): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetch(
+      `${baseUrl}/api/v1/unidades/${unit.unidade.id}/stream/noc`,
+      {
+        headers: {
+          Authorization: `Bearer ${unit.adminToken}`,
+          Accept: 'text/event-stream',
+        },
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok || !response.body) {
+      return `noc_stream_http=${response.status}`;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (!buffer.includes('\n\n') && buffer.length < 512 * 1024) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        break;
+      }
+      buffer += decoder.decode(chunk.value, { stream: true });
+    }
+    void reader.cancel();
+
+    const dataLine = buffer
+      .split('\n')
+      .find((line) => line.startsWith('data:'));
+    if (!dataLine) {
+      return 'noc_stream_without_snapshot';
+    }
+
+    const snapshot = JSON.parse(dataLine.slice(5).trim()) as NocDiagnosticSnapshot;
+    const etapaNomes = new Map((snapshot.etapas ?? []).map((e) => [e.id, e.nome]));
+    const mesaNomes = new Map((snapshot.mesas ?? []).map((m) => [m.id, m.nome]));
+    const passagens = (snapshot.passagens_expediente ?? []).map((p) => ({
+      codigo: p.codigo ?? null,
+      estado: p.estado,
+      etapa: etapaNomes.get(p.etapa_id) ?? p.etapa_id,
+      mesa: p.mesa_id ? (mesaNomes.get(p.mesa_id) ?? p.mesa_id) : null,
+      chamadas: p.total_chamadas,
+    }));
+    return JSON.stringify({
+      expediente: snapshot.expediente_status ?? null,
+      passagens,
+    });
+  } catch (error) {
+    return `noc_stream_error=${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
+}

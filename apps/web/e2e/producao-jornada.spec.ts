@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  describeNocState,
   enterPinOnMesaPage,
   loginAsAdminInPage,
   pairDeviceViaUi,
@@ -238,7 +239,19 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
       );
       await expect(nocPage.locator('[data-surface="noc"][data-theme="dark"]')).toBeVisible();
       await expect(nocPage.getByTestId('noc-kpi-fila')).toBeVisible();
-      await expect(nocPage.getByTestId('noc-kpi-atendimento')).toContainText('1 /');
+      try {
+        await expect(nocPage.getByTestId('noc-kpi-atendimento')).toContainText('1 /');
+      } catch (error) {
+        const kpiText = await nocPage
+          .getByTestId('noc-kpi-atendimento')
+          .innerText()
+          .catch(() => '<unavailable>');
+        const diagnostics = await describeNocState(resolvedBaseUrl, unit);
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)}\n` +
+            `E2E-DIAG noc-kpi-atendimento="${kpiText.replace(/\s+/g, ' ').trim()}" state=${diagnostics}`,
+        );
+      }
       await expect(nocPage.getByTestId('noc-kpi-tma')).toBeVisible();
       await expect(nocPage.getByTestId('noc-kpi-conclusao')).toBeVisible();
       await expect(nocPage.getByTestId('noc-flow-svg')).toBeVisible();
