@@ -178,6 +178,29 @@ export function NocView({
     [nocState, selectedEtapaId, nowMs],
   );
 
+  /**
+   * Read-only observability hook: the rendered KPIs are derived from
+   * `nocState.passagensById`, so exposing the same projection as a data attribute
+   * lets E2E runs and support report what the surface actually holds when a KPI
+   * disagrees with the API snapshot.
+   */
+  const stateSnapshotDebug = useMemo(
+    () =>
+      JSON.stringify({
+        last_seq: nocState.lastSeq,
+        expansao_completa: nocState.hasFullExpedientePassagens,
+        passagens: Object.values(nocState.passagensById).map((p) => ({
+          id: p.id.slice(-6),
+          codigo: p.codigo,
+          estado: p.estado,
+          etapa: p.etapa_id.slice(-6),
+          mesa: p.mesa_id ? p.mesa_id.slice(-6) : null,
+          chamadas: p.total_chamadas,
+        })),
+      }),
+    [nocState.passagensById, nocState.lastSeq, nocState.hasFullExpedientePassagens],
+  );
+
   const effectiveTimeZone =
     currentUnidade?.timezone ??
     (typeof Intl !== 'undefined'
@@ -215,7 +238,12 @@ export function NocView({
     nocState.unidade?.nome ?? unidadeNome ?? currentUnidade?.nome ?? null;
 
   return (
-    <SurfaceFrame surface="noc" root={isRoot} className="flex flex-col @container">
+    <SurfaceFrame
+      surface="noc"
+      root={isRoot}
+      className="flex flex-col @container"
+      data-noc-state={stateSnapshotDebug}
+    >
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
         <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">

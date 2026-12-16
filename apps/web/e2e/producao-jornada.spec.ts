@@ -246,10 +246,14 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
           .getByTestId('noc-kpi-atendimento')
           .innerText()
           .catch(() => '<unavailable>');
+        const clientState = await nocPage
+          .locator('[data-surface="noc"]')
+          .getAttribute('data-noc-state')
+          .catch(() => null);
         const diagnostics = await describeNocState(resolvedBaseUrl, unit);
         throw new Error(
           `${error instanceof Error ? error.message : String(error)}\n` +
-            `E2E-DIAG noc-kpi-atendimento="${kpiText.replace(/\s+/g, ' ').trim()}" state=${diagnostics}`,
+            `E2E-DIAG noc-kpi-atendimento="${kpiText.replace(/\s+/g, ' ').trim()}" state=${diagnostics} client=${clientState ?? '<unavailable>'}`,
         );
       }
       await expect(nocPage.getByTestId('noc-kpi-tma')).toBeVisible();
