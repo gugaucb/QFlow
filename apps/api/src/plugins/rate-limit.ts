@@ -47,8 +47,28 @@ export async function registerRateLimitPlugin(
   });
 }
 
+/**
+ * Optional multiplier applied to every per-route limit (`QFLOW_RATE_LIMIT_SCALE`).
+ * Kept at 1 in production. The E2E suite raises it because a single runner IP
+ * provisions many devices (pairing codes) and polls public tracking endpoints for
+ * dozens of ephemeral tenants, which is not representative of real abuse.
+ */
+function resolveLimitsScale(): number {
+  const raw = Number(process.env.QFLOW_RATE_LIMIT_SCALE ?? '1');
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
+
+const RATE_LIMIT_SCALE = resolveLimitsScale();
+
+function scaleLimit(options: RateLimitOptions): RateLimitOptions {
+  if (RATE_LIMIT_SCALE === 1 || typeof options.max !== 'number') {
+    return options;
+  }
+  return { ...options, max: Math.ceil(options.max * RATE_LIMIT_SCALE) };
+}
+
 /** Anti-NAT composite key (IP + lower(email)) for human login attempts. */
-export const AUTH_LOGIN_RATE_LIMIT: RateLimitOptions = {
+export const AUTH_LOGIN_RATE_LIMIT: RateLimitOptions = scaleLimit({
   max: 10,
   timeWindow: '10 minutes',
   hook: 'preHandler',
@@ -56,18 +76,18 @@ export const AUTH_LOGIN_RATE_LIMIT: RateLimitOptions = {
     const email = readBodyField(request, 'email')?.toLowerCase() ?? 'unknown';
     return `auth-login:${request.ip}:${email}`;
   },
-};
+});
 
 /** 10 pairing code generations per 10 minutes per client IP. */
-export const PAREAMENTO_INICIAR_RATE_LIMIT: RateLimitOptions = {
+export const PAREAMENTO_INICIAR_RATE_LIMIT: RateLimitOptions = scaleLimit({
   max: 10,
   timeWindow: '10 minutes',
   hook: 'preHandler',
   keyGenerator: (request) => `pareamento-iniciar:${request.ip}`,
-};
+});
 
 /** Anti-NAT composite key (IP + lower(slug)) for legacy public Senha lookup (/u/:slug). */
-export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = {
+export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = scaleLimit({
   max: 15,
   timeWindow: '1 minute',
   hook: 'preHandler',
@@ -75,10 +95,10 @@ export const PUBLICO_CONSULTAR_RATE_LIMIT: RateLimitOptions = {
     const slug = readParamField(request, 'slug')?.toLowerCase() ?? 'unknown';
     return `publico-consultar:${request.ip}:${slug}`;
   },
-};
+});
 
 /** Anti-NAT composite key (IP + lower(orgSlug) + lower(unitSlug)) for scoped public Senha lookup. */
-export const PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT: RateLimitOptions = {
+export const PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT: RateLimitOptions = scaleLimit({
   max: 15,
   timeWindow: '1 minute',
   hook: 'preHandler',
@@ -87,10 +107,10 @@ export const PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT: RateLimitOptions = {
     const unitSlug = readParamField(request, 'unitSlug')?.toLowerCase() ?? 'unknown';
     return `publico-consultar-escopado:${request.ip}:${orgSlug}:${unitSlug}`;
   },
-};
+});
 
 /** Anti-NAT composite key (device secret hash or IP + mesa_id) for desk PIN entry. */
-export const ENTRAR_PIN_RATE_LIMIT: RateLimitOptions = {
+export const ENTRAR_PIN_RATE_LIMIT: RateLimitOptions = scaleLimit({
   max: 15,
   timeWindow: '1 minute',
   hook: 'preHandler',
@@ -100,4 +120,4 @@ export const ENTRAR_PIN_RATE_LIMIT: RateLimitOptions = {
     const actor = rawSecret ? sha256Hex(rawSecret).slice(0, 24) : request.ip;
     return `entrar-pin:${actor}:${mesaId}`;
   },
-};
+});

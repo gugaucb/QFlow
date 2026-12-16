@@ -150,6 +150,10 @@ async function main() {
       APP_ORIGIN,
       TRUST_PROXY_CIDRS: '127.0.0.1/32,::1/128',
       METRICS_TOKEN: process.env.METRICS_TOKEN ?? 'e2e-metrics-token-1234',
+      // One runner IP drives every scenario (pairing codes, PIN entries and public
+      // tracking polls for many ephemeral tenants), so relax anti-abuse limits here.
+      // Production keeps the defaults because the scale defaults to 1.
+      QFLOW_RATE_LIMIT_SCALE: process.env.QFLOW_RATE_LIMIT_SCALE ?? '100',
     },
     stdio: 'inherit',
   });
