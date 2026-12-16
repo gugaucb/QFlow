@@ -197,5 +197,22 @@ jobs:
       - name: Build API CLI and runtime artifacts
         run: pnpm --filter @qflow/domain --filter @qflow/contracts --filter @qflow/api build
 
+      - name: Pre-pull ephemeral PostgreSQL image
+        run: docker pull postgres:16-alpine
+
       - name: Run encrypted AES-256-GCM backup/restore smoke test (positive + negative tamper/wrong-key)
-        run: bash scripts/test/backup-restore-smoke.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/test/backup-restore-smoke.sh 2>&1 | tee smoke.log
+
+      - name: Surface smoke test failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          docker ps -a || true
+          if [ -f smoke.log ]; then
+            grep -Ei 'error|failed|did not|exit' smoke.log | tail -10 | while IFS= read -r line; do
+              echo "::error::SMOKE: ${line}"
+            done
+          fi

@@ -32,6 +32,24 @@ run_pg_tool() {
   local target_url="$3"
   shift 3
 
+  local docker_flags=()
+  if [[ -n "${docker_io}" ]]; then
+    docker_flags+=("${docker_io}")
+  fi
+
+  # An explicitly configured container wins over PATH lookups: callers that set
+  # QFLOW_PG_DOCKER_CONTAINER (docker-compose stacks, smoke tests, CI) also pass a
+  # container-local URL such as 127.0.0.1:5432, which a host client cannot reach -
+  # and a host client may not even match the server major version.
+  if [[ -n "${PG_DOCKER_CONTAINER:-}" ]]; then
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "ERROR: QFLOW_PG_DOCKER_CONTAINER is set but docker is not available." >&2
+      exit 1
+    fi
+    docker exec ${docker_flags[@]+"${docker_flags[@]}"} "${PG_DOCKER_CONTAINER}" "${tool}" "$@" --dbname="${target_url}"
+    return
+  fi
+
   if command -v "${tool}" >/dev/null 2>&1; then
     "${tool}" "$@" --dbname="${target_url}"
     return
@@ -40,16 +58,6 @@ run_pg_tool() {
   if ! command -v docker >/dev/null 2>&1; then
     echo "ERROR: Neither ${tool} nor docker is available." >&2
     exit 1
-  fi
-
-  local docker_flags=()
-  if [[ -n "${docker_io}" ]]; then
-    docker_flags+=("${docker_io}")
-  fi
-
-  if [[ -n "${PG_DOCKER_CONTAINER:-}" ]]; then
-    docker exec ${docker_flags[@]+"${docker_flags[@]}"} "${PG_DOCKER_CONTAINER}" "${tool}" "$@" --dbname="${target_url}"
-    return
   fi
 
   local docker_url

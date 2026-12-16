@@ -37,13 +37,14 @@ docker run -d --name "${DST_CONTAINER}" \
 
 wait_pg() {
   local container="$1"
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 90); do
     if docker exec "${container}" pg_isready -U postgres -d qflow >/dev/null 2>&1; then
       return 0
     fi
     sleep 1
   done
   echo "ERROR: ${container} did not become ready in time." >&2
+  docker logs "${container}" 2>&1 | tail -30 >&2 || true
   exit 1
 }
 
@@ -199,11 +200,11 @@ COOKIE_SECRET="smoke-cookie-secret-at-least-32-bytes-long!" \
 APP_ORIGIN="http://127.0.0.1:${API_PORT}" \
 TRUST_PROXY_CIDRS="127.0.0.1/32" \
 METRICS_TOKEN="smoke-metrics-token-1234" \
-  node "${REPO_ROOT}/apps/api/dist/index.js" &
+  node "${REPO_ROOT}/apps/api/dist/index.js" > "${WORK_DIR}/api.log" 2>&1 &
 API_PID=$!
 
 READY_OK="0"
-for _ in $(seq 1 25); do
+for _ in $(seq 1 60); do
   if node -e '
     fetch(process.argv[1]).then(async (r) => {
       if (r.status !== 200) process.exit(1);
@@ -215,11 +216,15 @@ for _ in $(seq 1 25); do
     READY_OK="1"
     break
   fi
-  sleep 0.5
+  sleep 1
 done
 
 if [[ "${READY_OK}" != "1" ]]; then
   echo "ERROR: Restored API /readyz did not return 200 ok." >&2
+  if [[ -s "${WORK_DIR}/api.log" ]]; then
+    echo "--- API log (tail) ---" >&2
+    tail -40 "${WORK_DIR}/api.log" >&2 || true
+  fi
   exit 1
 fi
 

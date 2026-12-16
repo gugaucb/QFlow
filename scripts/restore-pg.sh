@@ -107,12 +107,9 @@ GRANT USAGE ON SCHEMA public TO PUBLIC;
 SQL
 fi
 
-# 3. Restore dump as qflow_migrator
-if command -v pg_restore >/dev/null 2>&1; then
-  pg_restore --no-owner --no-privileges --exit-on-error --dbname="${MIGRATOR_URL}" "${TMP_DUMP}"
-else
-  run_pg_tool pg_restore -i "${MIGRATOR_URL}" --no-owner --no-privileges --exit-on-error < "${TMP_DUMP}"
-fi
+# 3. Restore dump as qflow_migrator (run_pg_tool keeps the client version in sync with
+# the server: an explicit container wins over a host binary in PATH)
+run_pg_tool pg_restore -i "${MIGRATOR_URL}" --no-owner --no-privileges --exit-on-error < "${TMP_DUMP}"
 
 # 4. Reapply rls.sql (grants to qflow_app + FORCE RLS + SECURITY DEFINER owner)
 run_pg_tool psql -i "${MIGRATOR_URL}" -v ON_ERROR_STOP=1 < "${RLS_SQL_PATH}"
