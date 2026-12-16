@@ -223,7 +223,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/test/backup-restore-smoke.sh 2>&1 | tee smoke.log
+          bash -x scripts/test/backup-restore-smoke.sh 2>&1 | tee smoke.log
 
       - name: Surface smoke test failure diagnostics
         if: failure()
@@ -231,7 +231,11 @@ jobs:
         run: |
           docker ps -a || true
           if [ -f smoke.log ]; then
-            grep -Ei 'error|failed|did not|exit' smoke.log | tail -10 | while IFS= read -r line; do
-              echo "::error::SMOKE: ${line}"
+            grep -Ei 'error|failed|did not|exit' smoke.log | tail -6 | while IFS= read -r line; do
+              echo "::error::SMOKE: $(printf '%s' "${line}" | cut -c1-600)"
+            done
+            echo '::error::SMOKE-TRACE: last commands executed'
+            grep -E '^\+' smoke.log | tail -14 | while IFS= read -r line; do
+              echo "::error::SMOKE-TRACE: $(printf '%s' "${line}" | cut -c1-600)"
             done
           fi
