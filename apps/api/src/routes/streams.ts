@@ -60,6 +60,24 @@ interface SseConnectionHandle {
   isClosed(): boolean;
 }
 
+/**
+ * Serializes the async work of per-event SSE handlers.
+ *
+ * `eventBus` publishes in `seq` order, but each handler awaits its own DB
+ * round-trips. Without a queue a slower earlier event can be written after a
+ * faster later one; clients drop `seq <= lastSeq`, so the earlier frame would be
+ * lost forever (e.g. the NOC keeping a Passagem in `em_atendimento` that was
+ * already forwarded to the next Etapa).
+ */
+function createEventQueue(
+  onError: (error: unknown) => void,
+): (task: () => Promise<void>) => void {
+  let tail: Promise<void> = Promise.resolve();
+  return (task) => {
+    tail = tail.then(task).catch(onError);
+  };
+}
+
 function openSseConnection(params: {
   request: FastifyRequest;
   reply: FastifyReply;
@@ -499,6 +517,10 @@ export async function registerStreamsRoutes(
         onCloseCleanup: () => unsubscribe(),
       });
 
+      const enqueueEvent = createEventQueue((error) => {
+        request.log.error({ err: error }, 'Failed to push /stream/totem event');
+      });
+
       unsubscribe = eventBus.subscribeUnit(unidadeId, (event) => {
         if (handle.isClosed() || event.seq <= snapshot.last_seq) {
           return;
@@ -512,7 +534,7 @@ export async function registerStreamsRoutes(
           return;
         }
 
-        void (async () => {
+        enqueueEvent(async () => {
           try {
             if (
               await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
@@ -566,7 +588,7 @@ export async function registerStreamsRoutes(
           } catch (error) {
             request.log.error({ err: error }, 'Failed to push /stream/totem event');
           }
-        })();
+        });
       });
     },
   );
@@ -757,12 +779,16 @@ export async function registerStreamsRoutes(
       onCloseCleanup: () => unsubscribe(),
     });
 
+    const enqueueEvent = createEventQueue((error) => {
+      request.log.error({ err: error }, 'Failed to push /stream/tv event');
+    });
+
     unsubscribe = eventBus.subscribeUnit(unidadeId, (event) => {
       if (handle.isClosed() || event.seq <= snapshot.last_seq) {
         return;
       }
 
-      void (async () => {
+      enqueueEvent(async () => {
         try {
           if (
             await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
@@ -834,7 +860,7 @@ export async function registerStreamsRoutes(
         } catch (error) {
           request.log.error({ err: error }, 'Failed to push /stream/tv event');
         }
-      })();
+      });
     });
   });
 
@@ -901,12 +927,16 @@ export async function registerStreamsRoutes(
         onCloseCleanup: () => unsubscribe(),
       });
 
+      const enqueueEvent = createEventQueue((error) => {
+        request.log.error({ err: error }, 'Failed to push /stream/station event');
+      });
+
       unsubscribe = eventBus.subscribeUnit(unidadeId, (event) => {
         if (handle.isClosed() || event.seq <= snapshot.last_seq) {
           return;
         }
 
-        void (async () => {
+        enqueueEvent(async () => {
           try {
             if (
               await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
@@ -1022,7 +1052,7 @@ export async function registerStreamsRoutes(
           } catch (error) {
             request.log.error({ err: error }, 'Failed to push /stream/station event');
           }
-        })();
+        });
       });
     },
   );
@@ -1099,12 +1129,16 @@ export async function registerStreamsRoutes(
       onCloseCleanup: () => unsubscribe(),
     });
 
+    const enqueueEvent = createEventQueue((error) => {
+      request.log.error({ err: error }, 'Failed to push /stream/noc event');
+    });
+
     unsubscribe = eventBus.subscribeUnit(unidadeId, (event) => {
       if (handle.isClosed() || event.seq <= snapshot.last_seq) {
         return;
       }
 
-      void (async () => {
+      enqueueEvent(async () => {
         try {
           if (
             await tryHandleDeviceRevokedEvent({ actor, event, handle, context })
@@ -1275,7 +1309,7 @@ export async function registerStreamsRoutes(
         } catch (error) {
           request.log.error({ err: error }, 'Failed to push /stream/noc event');
         }
-      })();
+      });
     });
   });
 
@@ -1373,12 +1407,19 @@ export async function registerStreamsRoutes(
         onCloseCleanup: () => unsubscribe(),
       });
 
+      const enqueueEvent = createEventQueue((error) => {
+        request.log.error(
+          { err: error },
+          'Failed to push /publico/stream/ticket/:token event',
+        );
+      });
+
       unsubscribe = eventBus.subscribeTicketUnit(lookup.unidade_id, (latestSeq) => {
         if (handle.isClosed() || latestSeq <= snapshot.last_seq) {
           return;
         }
 
-        void (async () => {
+        enqueueEvent(async () => {
           try {
             const outcome = await dbRuntime.withTenantTransaction(
               lookup.organizacao_id,
@@ -1506,7 +1547,7 @@ export async function registerStreamsRoutes(
               'Failed to push /publico/stream/ticket/:token event',
             );
           }
-        })();
+        });
       });
     },
   );
