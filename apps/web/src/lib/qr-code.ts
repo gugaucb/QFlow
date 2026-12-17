@@ -364,22 +364,25 @@ function maskCondition(mask: number, r: number, c: number): boolean {
 function writeFormatInfo(modules: boolean[][], maskIndex: number): void {
   const size = modules.length;
   const bits = computeFormatBits(maskIndex);
+  const bit = (i: number): boolean => ((bits >>> i) & 1) === 1;
 
+  // First copy: around the top-left finder pattern
   for (let i = 0; i <= 5; i++) {
-    modules[8]![i] = ((bits >>> i) & 1) === 1;
+    modules[i]![8] = bit(i);
   }
-  modules[8]![7] = ((bits >>> 6) & 1) === 1;
-  modules[8]![8] = ((bits >>> 7) & 1) === 1;
-  modules[7]![8] = ((bits >>> 8) & 1) === 1;
+  modules[7]![8] = bit(6);
+  modules[8]![8] = bit(7);
+  modules[8]![7] = bit(8);
   for (let i = 9; i < 15; i++) {
-    modules[14 - i]![8] = ((bits >>> i) & 1) === 1;
+    modules[8]![14 - i] = bit(i);
   }
 
+  // Second copy: split between top-right and bottom-left
   for (let i = 0; i < 8; i++) {
-    modules[8]![size - 1 - i] = ((bits >>> (14 - i)) & 1) === 1;
+    modules[8]![size - 1 - i] = bit(i);
   }
-  for (let i = 0; i < 7; i++) {
-    modules[size - 1 - i]![8] = ((bits >>> i) & 1) === 1;
+  for (let i = 8; i < 15; i++) {
+    modules[size - 15 + i]![8] = bit(i);
   }
 }
 
