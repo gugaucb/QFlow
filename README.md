@@ -114,6 +114,24 @@ Available tags: `latest` (default branch), `main`, `<sha>` (short commit), and s
 
 > The package is **public**: `docker pull ghcr.io/gugaucb/qflow:latest` works anonymously, no login needed. If it is ever switched to private, authenticate first with `echo $GITHUB_TOKEN | docker login ghcr.io -u <user> --password-stdin`.
 
+### Portainer (GHCR, no local build)
+
+[`docker-compose.ghcr.yml`](docker-compose.ghcr.yml) is a self-contained stack that pulls the published image from GHCR (`ghcr.io/gugaucb/qflow:latest` by default; override with `QFLOW_IMAGE`, e.g. `ghcr.io/gugaucb/qflow:sha-4908185`). It embeds the PostgreSQL role bootstrap and Caddyfile inline, so it does not depend on repository files on the Portainer host.
+
+1. In Portainer go to **Stacks → Add stack → Web editor** and paste the contents of `docker-compose.ghcr.yml`.
+2. Fill the required variables in **Environment variables** (or use **Load variables from .env file** with a filled `.env`):
+   `POSTGRES_PASSWORD`, `QFLOW_MIGRATOR_PASSWORD`, `QFLOW_APP_PASSWORD`, `QFLOW_PIN_PEPPER_CURRENT`, `QFLOW_TENANT_KEY_CURRENT`, `JWT_ACCESS_SECRET`, `COOKIE_SECRET`, `METRICS_TOKEN`.
+3. Deploy the stack. `qflow-migrate` runs once and exits with code 0 before `qflow-app` starts.
+4. Optionally set `QFLOW_DOMAIN`, `APP_ORIGIN=https://<domain>` and `COMPOSE_PROFILES=proxy` to enable the bundled Caddy HTTPS proxy.
+
+After the stack is running, create the initial `super_admin` from the Portainer console:
+
+```bash
+docker exec -it <qflow-app-container> node dist/cli/bootstrap-admin.js
+```
+
+> The Postgres role bootstrap runs only when the `qflow_pgdata` volume is empty. If you reuse an existing database volume, the roles are already present.
+
 ## Quick start (web only, no backend)
 
 The demo mode needs neither the API nor a database:

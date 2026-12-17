@@ -1,0 +1,199 @@
+# QFlow — stack para Portainer usando as imagens já publicadas no GHCR
+# (sem build local e sem depender de arquivos do repositório no host).
+#
+# No Portainer: Stacks -> Add stack -> Web editor -> cole este arquivo e
+# preencha as variáveis em "Environment variables" (ou carregue um .env).
+#
+# Variáveis obrigatórias:
+#   POSTGRES_PASSWORD
+#   QFLOW_MIGRATOR_PASSWORD
+#   QFLOW_APP_PASSWORD
+#   QFLOW_PIN_PEPPER_CURRENT      (>= 32 bytes; openssl rand -base64 48)
+#   QFLOW_TENANT_KEY_CURRENT      (>= 32 bytes; openssl rand -base64 48)
+#   JWT_ACCESS_SECRET             (>= 32 bytes; openssl rand -base64 48)
+#   COOKIE_SECRET                 (>= 32 bytes; openssl rand -base64 48)
+#   METRICS_TOKEN
+#
+# Variáveis opcionais (com padrões abaixo):
+#   QFLOW_IMAGE                   (padrão: ghcr.io/gugaucb/qflow:latest)
+#                                 Use uma tag fixa, ex.: ghcr.io/gugaucb/qflow:sha-4908185
+#   POSTGRES_DB, POSTGRES_USER, NODE_ENV, LOG_LEVEL
+#   QFLOW_HTTP_PORT, QFLOW_APP_BIND_ADDR, QFLOW_DOMAIN, APP_ORIGIN
+#   TRUST_PROXY_CIDRS, QFLOW_PIN_PEPPER_VERSION, QFLOW_TENANT_KEY_VERSION,
+#   QFLOW_PIN_PEPPER_PREVIOUS, QFLOW_PIN_PEPPER_PREVIOUS_VERSION,
+#   QFLOW_TENANT_KEY_PREVIOUS, QFLOW_TENANT_KEY_PREVIOUS_VERSION
+
+configs:
+  # Script de criação das roles qflow_migrator/qflow_app (inline para o
+  # entrypoint do Postgres, que só executa na inicialização de um volume vazio).
+  qflow_pg_init_roles:
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+
+      MIGRATOR_PASS="$${QFLOW_MIGRATOR_PASSWORD:?QFLOW_MIGRATOR_PASSWORD must be set}"
+      APP_PASS="$${QFLOW_APP_PASSWORD:?QFLOW_APP_PASSWORD must be set}"
+
+      psql -v ON_ERROR_STOP=1 \
+        --username "$${POSTGRES_USER}" \
+        --dbname "$${POSTGRES_DB}" \
+        --set=migrator_pass="$${MIGRATOR_PASS}" \
+        --set=app_pass="$${APP_PASS}" \
+        --set=target_db="$${POSTGRES_DB}" <<'SQL'
+      SELECT set_config('qflow.migrator_pass', :'migrator_pass', false);
+      SELECT set_config('qflow.app_pass', :'app_pass', false);
+      SELECT set_config('qflow.target_db', :'target_db', false);
+
+      DO $$$$
+      DECLARE
+        v_migrator_pass text := current_setting('qflow.migrator_pass');
+        v_app_pass text := current_setting('qflow.app_pass');
+        v_target_db text := current_setting('qflow.target_db');
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qflow_migrator') THEN
+          EXECUTE format(
+            'CREATE ROLE qflow_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD %L',
+            v_migrator_pass
+          );
+        ELSE
+          EXECUTE format(
+            'ALTER ROLE qflow_migrator WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD %L',
+            v_migrator_pass
+          );
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qflow_app') THEN
+          EXECUTE format(
+            'CREATE ROLE qflow_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD %L',
+            v_app_pass
+          );
+        ELSE
+          EXECUTE format(
+            'ALTER ROLE qflow_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD %L',
+            v_app_pass
+          );
+        END IF;
+
+        EXECUTE format('GRANT ALL ON DATABASE %I TO qflow_migrator', v_target_db);
+      END
+      $$$$;
+
+      ALTER SCHEMA public OWNER TO qflow_migrator;
+      GRANT ALL ON SCHEMA public TO qflow_migrator;
+      SQL
+  qflow_caddyfile:
+    content: |
+      {$$QFLOW_DOMAIN:localhost} {
+      	encode zstd gzip
+
+      	# Block external access to Prometheus /metrics (scrape internally on Docker network)
+      	@metrics path /metrics
+      	respond @metrics 403
+
+      	# SSE streams and REST/SPA traffic with immediate flush
+      	reverse_proxy qflow-app:3000 {
+      		flush_interval -1
+      		transport http {
+      			versions 2 1.1
+      		}
+      	}
+      }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qflow}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      QFLOW_MIGRATOR_PASSWORD: ${QFLOW_MIGRATOR_PASSWORD:?QFLOW_MIGRATOR_PASSWORD is required}
+      QFLOW_APP_PASSWORD: ${QFLOW_APP_PASSWORD:?QFLOW_APP_PASSWORD is required}
+    volumes:
+      - qflow_pgdata:/var/lib/postgresql/data
+    configs:
+      - source: qflow_pg_init_roles
+        target: /docker-entrypoint-initdb.d/01-init-roles.sh
+        mode: 0755
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  qflow-migrate:
+    # Mesma imagem publicada usada pelo qflow-app; roda apenas o CLI de migração.
+    image: ${QFLOW_IMAGE:-ghcr.io/gugaucb/qflow:latest}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_MIGRATOR_URL: postgres://qflow_migrator:${QFLOW_MIGRATOR_PASSWORD:?QFLOW_MIGRATOR_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-qflow}
+    command: ["node", "dist/cli/migrate.js"]
+
+  qflow-app:
+    image: ${QFLOW_IMAGE:-ghcr.io/gugaucb/qflow:latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      qflow-migrate:
+        condition: service_completed_successfully
+    ports:
+      # Bind em 127.0.0.1 por padrão; use o profile proxy (Caddy) ou um proxy
+      # externo. Defina QFLOW_APP_BIND_ADDR=0.0.0.0 apenas em rede confiável.
+      - "${QFLOW_APP_BIND_ADDR:-127.0.0.1}:${QFLOW_HTTP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WEB_DIST_DIR: /app/apps/web/dist
+      # Runtime role MUST be qflow_app (NOSUPERUSER, NOBYPASSRLS).
+      # QFLOW_BACKUP_KEY is intentionally omitted from qflow-app runtime.
+      DATABASE_URL: postgres://qflow_app:${QFLOW_APP_PASSWORD:?QFLOW_APP_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-qflow}
+      QFLOW_PIN_PEPPER_CURRENT: ${QFLOW_PIN_PEPPER_CURRENT:?QFLOW_PIN_PEPPER_CURRENT is required}
+      QFLOW_PIN_PEPPER_VERSION: ${QFLOW_PIN_PEPPER_VERSION:-1}
+      QFLOW_PIN_PEPPER_PREVIOUS: ${QFLOW_PIN_PEPPER_PREVIOUS:-}
+      QFLOW_PIN_PEPPER_PREVIOUS_VERSION: ${QFLOW_PIN_PEPPER_PREVIOUS_VERSION:-}
+      QFLOW_TENANT_KEY_CURRENT: ${QFLOW_TENANT_KEY_CURRENT:?QFLOW_TENANT_KEY_CURRENT is required}
+      QFLOW_TENANT_KEY_VERSION: ${QFLOW_TENANT_KEY_VERSION:-1}
+      QFLOW_TENANT_KEY_PREVIOUS: ${QFLOW_TENANT_KEY_PREVIOUS:-}
+      QFLOW_TENANT_KEY_PREVIOUS_VERSION: ${QFLOW_TENANT_KEY_PREVIOUS_VERSION:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      COOKIE_SECRET: ${COOKIE_SECRET:?COOKIE_SECRET is required}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      METRICS_TOKEN: ${METRICS_TOKEN:?METRICS_TOKEN is required}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      qflow-app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      QFLOW_DOMAIN: ${QFLOW_DOMAIN:-localhost}
+    configs:
+      - source: qflow_caddyfile
+        target: /etc/caddy/Caddyfile
+        mode: 0444
+    volumes:
+      - qflow_caddy_data:/data
+      - qflow_caddy_config:/config
+
+volumes:
+  qflow_pgdata:
+  qflow_caddy_data:
+  qflow_caddy_config:
