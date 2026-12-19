@@ -150,6 +150,7 @@ services:
       PORT: 3000
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WEB_DIST_DIR: /app/apps/web/dist
+      WEB_APP_BASE_PATH: ${WEB_APP_BASE_PATH:-/}
       # Runtime role MUST be qflow_app (NOSUPERUSER, NOBYPASSRLS).
       # QFLOW_BACKUP_KEY is intentionally omitted from qflow-app runtime.
       DATABASE_URL: postgres://qflow_app:${QFLOW_APP_PASSWORD:?QFLOW_APP_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-qflow}

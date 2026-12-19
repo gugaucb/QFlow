@@ -10,3 +10,5 @@ backups/
 
 playwright-report/
 test-results/
+# Paid edition site (kept only in the private edition repository)
+site/

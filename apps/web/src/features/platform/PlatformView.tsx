@@ -17,6 +17,7 @@ import {
   SurfaceFrame,
 } from '../../components/ui/index.js';
 import { useUiStore } from '../../stores/ui-store.js';
+import { withAppBase } from '../../lib/app-base.js';
 import type { PlatformApi } from '../../transports/platform-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { ModalDialog } from '../admin/AdminPrimitives.js';
@@ -146,7 +147,7 @@ export function PlatformView({
         email: inviteEmail.trim(),
         papel: 'org_admin',
       });
-      const path = `/convites/${res.token_convite}`;
+      const path = withAppBase(`/convites/${res.token_convite}`);
       const fullUrl =
         typeof window !== 'undefined' && window.location?.origin
           ? `${window.location.origin}${path}`

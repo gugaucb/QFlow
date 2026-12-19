@@ -33,6 +33,7 @@ import {
   SECONDARY_PILL_LINK_CLASS,
 } from '../../components/ui/index.js';
 import { isValidCanonicalSlug } from '../../routes/canonical-paths.js';
+import { withAppBase } from '../../lib/app-base.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
@@ -422,7 +423,7 @@ export function DispositivosUnidadeTab({
   );
 
   async function handleCopySurfaceUrl(label: string, path: string) {
-    const fullUrl = `${origin}${path}`;
+    const fullUrl = `${origin}${withAppBase(path)}`;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(fullUrl);
@@ -646,7 +647,7 @@ export function DispositivosUnidadeTab({
                   </p>
                   <p className="qf-mono mt-0.5 truncate text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]">
                     {origin}
-                    {item.path}
+                    {withAppBase(item.path)}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -658,7 +659,7 @@ export function DispositivosUnidadeTab({
                     Copiar URL
                   </PillButton>
                   <a
-                    href={item.path}
+                    href={withAppBase(item.path)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Abrir ${item.label}`}

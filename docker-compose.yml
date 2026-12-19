@@ -54,6 +54,7 @@ services:
       PORT: 3000
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WEB_DIST_DIR: /app/apps/web/dist
+      WEB_APP_BASE_PATH: ${WEB_APP_BASE_PATH:-/}
       # Runtime role MUST be qflow_app (NOSUPERUSER, NOBYPASSRLS).
       # QFLOW_BACKUP_KEY is intentionally omitted from qflow-app runtime.
       # Secrets intentionally have no hardcoded fallbacks so `parseEnv` fails fast if unset.

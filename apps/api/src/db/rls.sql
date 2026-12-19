@@ -9,7 +9,7 @@ BEGIN
 END
 $$;
 
--- 1. Enable and force RLS across all 23 tables
+-- 1. Enable and force RLS across all 24 tables
 ALTER TABLE organizacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organizacoes FORCE ROW LEVEL SECURITY;
 
@@ -30,6 +30,15 @@ ALTER TABLE auditoria_plataforma FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS platform_admin_only ON auditoria_plataforma;
 CREATE POLICY platform_admin_only ON auditoria_plataforma
+  AS PERMISSIVE FOR ALL TO qflow_app
+  USING (current_setting('app.rls_mode', true) = 'platform_admin')
+  WITH CHECK (current_setting('app.rls_mode', true) = 'platform_admin');
+
+ALTER TABLE outbox_eventos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE outbox_eventos FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS platform_admin_only ON outbox_eventos;
+CREATE POLICY platform_admin_only ON outbox_eventos
   AS PERMISSIVE FOR ALL TO qflow_app
   USING (current_setting('app.rls_mode', true) = 'platform_admin')
   WITH CHECK (current_setting('app.rls_mode', true) = 'platform_admin');

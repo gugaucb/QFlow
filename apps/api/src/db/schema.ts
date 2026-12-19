@@ -809,6 +809,32 @@ export const auditoria_plataforma = pgTable(
   ],
 );
 
+// 24. outbox_eventos (transactional outbox for module integration)
+export const outbox_eventos = pgTable(
+  'outbox_eventos',
+  {
+    id: uuid('id').notNull().primaryKey().$defaultFn(generateUuidV7),
+    tipo: text('tipo').notNull(),
+    agregado_id: uuid('agregado_id').notNull(),
+    payload: jsonb('payload')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    criado_em: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+    processado_em: timestamp('processado_em', { withTimezone: true }),
+    tentativas: integer('tentativas').notNull().default(0),
+    proxima_tentativa_em: timestamp('proxima_tentativa_em', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    reservado_ate: timestamp('reservado_ate', { withTimezone: true }),
+    ultimo_erro: text('ultimo_erro'),
+  },
+  (t) => [
+    index('idx_outbox_eventos_pendentes').on(t.proxima_tentativa_em, t.criado_em),
+    check('chk_outbox_eventos_tentativas', sql`${t.tentativas} >= 0`),
+  ],
+);
+
 export const qflowSchema = {
   organizacoes,
   unidades,
@@ -833,4 +859,5 @@ export const qflowSchema = {
   eventos_senha,
   chaves_idempotencia,
   auditoria_plataforma,
+  outbox_eventos,
 };

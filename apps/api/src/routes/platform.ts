@@ -18,7 +18,6 @@ import { generateUuidV7 } from '../db/schema.js';
 import {
   ApiHttpError,
   createSuccessEnvelope,
-  extractPgCode,
   fetchServerNow,
 } from '../http/error-envelope.js';
 import { authenticateHuman } from '../security/auth-guard.js';
@@ -68,48 +67,12 @@ export async function registerPlatformRoutes(
       allowedRoles: ['super_admin'],
     });
     const input = criarOrganizacaoInputSchema.parse(request.body);
-    const orgId = generateUuidV7();
     const clientIp = request.ip || '127.0.0.1';
 
-    const result = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
-      let orgRow: OrganizacaoDbRow;
-      try {
-        const inserted = await tx<OrganizacaoDbRow[]>`
-          INSERT INTO organizacoes (id, nome, slug, status)
-          VALUES (${orgId}, ${input.nome}, ${input.slug}, 'ativa')
-          RETURNING id, nome, slug, status, criado_em, atualizado_em
-        `;
-        orgRow = inserted[0]!;
-      } catch (error) {
-        if (extractPgCode(error) === '23505') {
-          throw new ApiHttpError(
-            409,
-            'VALIDATION_ERROR',
-            'Já existe uma Organização com este slug',
-          );
-        }
-        throw error;
-      }
-
-      await tx`
-        INSERT INTO auditoria_plataforma (
-          id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip
-        )
-        VALUES (
-          ${generateUuidV7()},
-          ${human.usuarioId},
-          ${orgRow.id},
-          'organizacao_criada',
-          ${JSON.stringify({ nome: orgRow.nome, slug: orgRow.slug })}::jsonb,
-          ${clientIp}
-        )
-      `;
-
-      const serverNow = await fetchServerNow(tx);
-      return {
-        organizacao: mapOrganizacaoRow(orgRow),
-        serverNow,
-      };
+    const result = await context.organizations.create({
+      atorSuperAdminId: human.usuarioId,
+      input,
+      clientIp,
     });
 
     return reply

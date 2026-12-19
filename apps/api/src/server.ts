@@ -37,13 +37,25 @@ import { registerOrganizacaoRoutes } from './routes/organizacao.js';
 import { registerPareamentoRoutes } from './routes/pareamento.js';
 import { registerPlatformRoutes } from './routes/platform.js';
 import { registerPublicoRoutes } from './routes/publico.js';
-import { registerStaticWebRoutes } from './routes/static-web.js';
+import {
+  normalizeStaticUrlPrefix,
+  registerStaticWebRoutes,
+} from './routes/static-web.js';
 import { registerStreamsRoutes } from './routes/streams.js';
 import { registerUnidadeAdminRoutes } from './routes/unidade-admin.js';
 import { registerUnidadeMesaRoutes } from './routes/unidade-mesa.js';
 import { registerUnidadeTotemRoutes } from './routes/unidade-totem.js';
+import { registerRawBodySupport } from './http/raw-body.js';
+import { validateQFlowModules } from './modules/compose.js';
+import type { ModuleContext, QFlowModule } from './modules/types.js';
 import { DeviceHeartbeatTracker } from './services/device-heartbeat.js';
 import { startExpedienteRolloverJob } from './services/expediente-rollover.js';
+import {
+  createOrganizacaoService,
+  type OrganizacaoHookRegistration,
+  type OrganizacaoService,
+} from './services/organizacao.js';
+import { createOutboxService, type OutboxService } from './services/outbox.js';
 import { createCsrfPreHandler } from './security/csrf.js';
 import { buildHelmetOptions } from './security/helmet.js';
 import {
@@ -97,11 +109,15 @@ export interface AppSecurityContext {
   readonly metrics: QFlowMetrics;
   readonly deviceHeartbeatTracker: DeviceHeartbeatTracker;
   readonly eventBus: QFlowEventBus;
+  readonly outbox: OutboxService;
+  readonly organizations: OrganizacaoService;
 }
 
 export interface BuildServerOptions {
   readonly env: ApiEnv;
   readonly loggerStream?: DestinationStream;
+  /** Private/extension modules composed into this server (empty in the community edition). */
+  readonly modules?: readonly QFlowModule[];
   readonly registerExtraRoutes?: (
     app: FastifyInstance,
     context: AppSecurityContext,
@@ -119,6 +135,8 @@ export async function buildServer(
   options: BuildServerOptions,
 ): Promise<{ app: FastifyInstance; context: AppSecurityContext }> {
   const { env } = options;
+  const modules = options.modules ?? [];
+  validateQFlowModules(modules);
 
   const tenantKeyRing = createTenantKeyRing({
     currentSecret: env.QFLOW_TENANT_KEY_CURRENT,
@@ -172,6 +190,7 @@ export async function buildServer(
 
   await registerRateLimitPlugin(app, metrics);
 
+  registerRawBodySupport(app, env.BODY_LIMIT_BYTES);
   app.addHook('preHandler', createCsrfPreHandler(env.APP_ORIGIN));
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
@@ -300,6 +319,25 @@ export async function buildServer(
     logger: app.log,
   });
 
+  const outbox = createOutboxService({ dbRuntime, logger: app.log });
+  const organizationHooks: OrganizacaoHookRegistration[] = modules.flatMap(
+    (mod) =>
+      mod.organization
+        ? [
+            {
+              moduleName: mod.name,
+              beforeCreate: mod.organization.beforeCreate,
+              afterCreate: mod.organization.afterCreate,
+            },
+          ]
+        : [],
+  );
+  const organizations = createOrganizacaoService({
+    dbRuntime,
+    outbox,
+    hooks: organizationHooks,
+  });
+
   const context: AppSecurityContext = {
     env,
     tenantKeyRing,
@@ -308,7 +346,18 @@ export async function buildServer(
     metrics,
     deviceHeartbeatTracker,
     eventBus,
+    outbox,
+    organizations,
   };
+
+  const moduleContexts = new Map<string, ModuleContext>();
+  for (const mod of modules) {
+    moduleContexts.set(mod.name, {
+      ...context,
+      env: env as ApiEnv & Readonly<Record<string, unknown>>,
+      module: { name: mod.name },
+    });
+  }
 
   await registerHealthRoutes(app, {
     dbRuntime,
@@ -332,13 +381,92 @@ export async function buildServer(
     await options.registerExtraRoutes(app, context);
   }
 
+  for (const mod of modules) {
+    const moduleContext = moduleContexts.get(mod.name)!;
+    if (mod.outboxHandlers) {
+      for (const [tipo, handler] of Object.entries(mod.outboxHandlers)) {
+        outbox.registerHandler(tipo, (event) => handler(event, moduleContext));
+      }
+    }
+    if (mod.routes) {
+      await mod.routes(app, moduleContext);
+    }
+  }
+
+  const staticMounts: {
+    rootDir: string;
+    urlPrefix: string;
+    spaFallback: boolean;
+    owner: string;
+  }[] = [];
   if (env.WEB_DIST_DIR) {
-    await registerStaticWebRoutes(app, env.WEB_DIST_DIR);
+    staticMounts.push({
+      rootDir: env.WEB_DIST_DIR,
+      urlPrefix: env.WEB_APP_BASE_PATH ?? '/',
+      spaFallback: true,
+      owner: 'core',
+    });
+  }
+  for (const mod of modules) {
+    for (const mount of mod.staticMounts ?? []) {
+      staticMounts.push({
+        rootDir: mount.rootDir,
+        urlPrefix: mount.urlPrefix ?? '/',
+        spaFallback: mount.spaFallback ?? true,
+        owner: mod.name,
+      });
+    }
+  }
+  const mountOwners = new Map<string, string>();
+  const normalizedMounts = staticMounts.map((mount) => {
+    const urlPrefix = normalizeStaticUrlPrefix(mount.urlPrefix);
+    const existingOwner = mountOwners.get(urlPrefix);
+    if (existingOwner) {
+      throw new Error(
+        `Duplicate static mount at "${urlPrefix}" (owners: ${existingOwner}, ${mount.owner})`,
+      );
+    }
+    mountOwners.set(urlPrefix, mount.owner);
+    return { ...mount, urlPrefix };
+  });
+  // Community mode serves the SPA at `/`; also expose the same artifact at `/app`
+  // so deployments can migrate to a prefixed SPA without rebuilding the web bundle.
+  // Private editions set WEB_APP_BASE_PATH=/app explicitly and mount the site at `/`.
+  if (
+    env.WEB_DIST_DIR &&
+    (env.WEB_APP_BASE_PATH ?? '/') === '/' &&
+    !normalizedMounts.some(
+      (mount) =>
+        mount.owner !== 'core' &&
+        (mount.urlPrefix === '/app' || mount.urlPrefix.startsWith('/app/')),
+    )
+  ) {
+    normalizedMounts.push({
+      rootDir: env.WEB_DIST_DIR,
+      urlPrefix: '/app',
+      spaFallback: true,
+      owner: 'core',
+    });
+  }
+  for (const mount of normalizedMounts) {
+    await registerStaticWebRoutes(app, mount.rootDir, {
+      urlPrefix: mount.urlPrefix,
+      spaFallback: mount.spaFallback,
+    });
   }
 
   const purgeJob = startPurgeEphemeralsJob(dbRuntime, app.log);
   const rolloverJob = startExpedienteRolloverJob(dbRuntime, app.log);
   eventBus.startOfflineDeviceMonitor();
+
+  for (const mod of modules) {
+    if (mod.onStart) {
+      await mod.onStart(moduleContexts.get(mod.name)!);
+    }
+  }
+  if (outbox.hasHandlers()) {
+    outbox.start();
+  }
 
   app.addHook('preClose', async () => {
     eventBus.closeAllStreams();
@@ -347,6 +475,20 @@ export async function buildServer(
   app.addHook('onClose', async () => {
     purgeJob.stop();
     rolloverJob.stop();
+    await outbox.stop();
+    for (const mod of modules) {
+      if (!mod.onStop) {
+        continue;
+      }
+      try {
+        await mod.onStop(moduleContexts.get(mod.name)!);
+      } catch (error) {
+        app.log.error(
+          { err: error, module: mod.name },
+          'Module onStop hook failed during shutdown',
+        );
+      }
+    }
     eventBus.close();
     await dbRuntime.close();
   });

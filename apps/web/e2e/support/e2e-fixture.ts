@@ -20,6 +20,21 @@ const APP_DB_URL =
 const SUPER_ADMIN_EMAIL = 'superadmin@qflow-e2e.test';
 const SUPER_ADMIN_PASSWORD = 'SuperAdminE2E!2026';
 
+export const E2E_APP_BASE_PATH = (() => {
+  const trimmed = (process.env.E2E_APP_BASE_PATH ?? '/').trim();
+  if (!trimmed || trimmed === '/') {
+    return '/';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.replace(/\/+$/, '') || '/';
+})();
+
+/** Prefixes an app-absolute path (`/login`) with `E2E_APP_BASE_PATH` when non-root. */
+export function appPath(pathname: string): string {
+  const normalized = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return E2E_APP_BASE_PATH === '/' ? normalized : `${E2E_APP_BASE_PATH}${normalized}`;
+}
+
 let cachedSuperAdminToken: string | null = null;
 
 export interface E2eOrganizacaoInfo {
@@ -345,7 +360,7 @@ export async function loginAsAdminInPage(
   page: Page,
   unit: ProvisionedE2eUnit,
 ): Promise<void> {
-  await page.goto('/login');
+  await page.goto(appPath('/login'));
   await page.locator('#login-email').fill(unit.adminEmail);
   await page.locator('#login-senha').fill(unit.adminPassword);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -367,7 +382,7 @@ export async function pairDeviceViaUi(params: {
   const { devicePage, adminPage, unit, tipo, apelido, mesaPadraoId, destinoCheckboxes } =
     params;
 
-  await devicePage.goto('/parear');
+  await devicePage.goto(appPath('/parear'));
   const codeEl = devicePage.getByTestId('pairing-code');
   await expect(codeEl).toBeVisible();
   const pairingCode = (await codeEl.innerText()).trim();

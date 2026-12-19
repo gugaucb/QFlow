@@ -162,6 +162,12 @@ jobs:
           set -o pipefail
           pnpm playwright test 2>&1 | tee playwright-e2e.log
 
+      - name: Run SPA base path E2E (/app)
+        shell: bash
+        run: |
+          set -o pipefail
+          E2E_APP_BASE_PATH=/app E2E_PORT=4174 pnpm playwright test apps/web/e2e/base-path.spec.ts 2>&1 | tee playwright-e2e-base.log
+
       - name: Surface E2E failure diagnostics
         if: failure()
         shell: bash

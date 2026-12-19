@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { createErrorEnvelope } from '../http/error-envelope.js';
+import { getRouteConfig } from '../http/raw-body.js';
 
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const ALLOWED_SEC_FETCH_SITES = new Set(['same-origin', 'same-site']);
@@ -26,6 +27,11 @@ export function createCsrfPreHandler(appOrigin: string) {
     reply: FastifyReply,
   ): Promise<void> {
     if (SAFE_HTTP_METHODS.has(request.method.toUpperCase())) {
+      return;
+    }
+
+    // Routes can opt out explicitly (e.g. signed provider webhooks without cookies).
+    if (getRouteConfig(request).csrfExempt === true) {
       return;
     }
 

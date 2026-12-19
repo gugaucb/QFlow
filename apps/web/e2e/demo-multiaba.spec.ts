@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { appPath } from './support/e2e-fixture.js';
 
 test.describe('Modo Demonstração (/demo): Split-Screen 2x2 e Sincronização Multi-Aba BroadcastChannel', () => {
   test('exibe Split-Screen 2x2 em >= 1280px, alterna para abas abaixo de 1280px e não faz chamadas ao backend', async ({
@@ -12,7 +13,7 @@ test.describe('Modo Demonstração (/demo): Split-Screen 2x2 e Sincronização M
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/demo');
+    await page.goto(appPath('/demo'));
 
     const grid = page.getByTestId('demo-split-grid');
     await expect(grid).toBeVisible();
@@ -86,8 +87,8 @@ test.describe('Modo Demonstração (/demo): Split-Screen 2x2 e Sincronização M
         });
       }
 
-      await tabA.goto('/demo');
-      await tabB.goto('/demo');
+      await tabA.goto(appPath('/demo'));
+      await tabB.goto(appPath('/demo'));
 
       await expect(tabA.getByTestId('demo-split-grid')).toBeVisible();
       await expect(tabB.getByTestId('demo-split-grid')).toBeVisible();

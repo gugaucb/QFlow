@@ -1,10 +1,76 @@
 {
   "name": "@qflow/api",
-  "version": "0.1.0",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./lib": {
+      "types": "./dist/lib.d.ts",
+      "import": "./dist/lib.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./config/env": {
+      "types": "./dist/config/env.d.ts",
+      "import": "./dist/config/env.js"
+    },
+    "./db/client": {
+      "types": "./dist/db/client.d.ts",
+      "import": "./dist/db/client.js"
+    },
+    "./db/schema": {
+      "types": "./dist/db/schema.d.ts",
+      "import": "./dist/db/schema.js"
+    },
+    "./http/error-envelope": {
+      "types": "./dist/http/error-envelope.d.ts",
+      "import": "./dist/http/error-envelope.js"
+    },
+    "./http/raw-body": {
+      "types": "./dist/http/raw-body.d.ts",
+      "import": "./dist/http/raw-body.js"
+    },
+    "./security/auth-guard": {
+      "types": "./dist/security/auth-guard.d.ts",
+      "import": "./dist/security/auth-guard.js"
+    },
+    "./security/csrf": {
+      "types": "./dist/security/csrf.d.ts",
+      "import": "./dist/security/csrf.js"
+    },
+    "./cli/migrate": {
+      "types": "./dist/cli/migrate.d.ts",
+      "import": "./dist/cli/migrate.js"
+    },
+    "./modules/types": {
+      "types": "./dist/modules/types.d.ts",
+      "import": "./dist/modules/types.js"
+    },
+    "./modules/compose": {
+      "types": "./dist/modules/compose.d.ts",
+      "import": "./dist/modules/compose.js"
+    },
+    "./services/organizacao": {
+      "types": "./dist/services/organizacao.d.ts",
+      "import": "./dist/services/organizacao.js"
+    },
+    "./services/outbox": {
+      "types": "./dist/services/outbox.d.ts",
+      "import": "./dist/services/outbox.js"
+    },
+    "./routes/static-web": {
+      "types": "./dist/routes/static-web.d.ts",
+      "import": "./dist/routes/static-web.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

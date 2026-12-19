@@ -71,10 +71,23 @@ if (fs.existsSync(indexHtmlPath)) {
   const html = fs.readFileSync(indexHtmlPath, 'utf8');
   const assetRefs = new Set();
 
-  for (const match of html.matchAll(/(?:src|href)=["'](\/?assets\/[^"']+\.js)["']/g)) {
-    if (match[1]) {
-      assetRefs.add(match[1].replace(/^\/+/, ''));
+  for (const match of html.matchAll(/(?:src|href)=["']([^"']+\.js)["']/g)) {
+    const ref = match[1];
+    if (!ref) {
+      continue;
     }
+    const assetsIndex = ref.lastIndexOf('assets/');
+    if (assetsIndex === -1) {
+      continue;
+    }
+    assetRefs.add(ref.slice(assetsIndex));
+  }
+
+  if (assetRefs.size === 0) {
+    console.error(
+      'Production bundle isolation check FAILED: no assets/*.js bundle references found in dist/index.html',
+    );
+    process.exit(1);
   }
 
   const bundleViolations = [];

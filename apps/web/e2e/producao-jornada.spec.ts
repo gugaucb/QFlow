@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  appPath,
   describeNocState,
   enterPinOnMesaPage,
   loginAsAdminInPage,
@@ -130,11 +131,11 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
       );
 
       // 3. Celular: acesso direto via /s/:token e fallback via /u/:slug
-      await mobileQrPage.goto(trackingPath);
+      await mobileQrPage.goto(appPath(trackingPath));
       await expect(mobileQrPage.getByTestId('celular-waiting-card')).toBeVisible();
       await expect(mobileQrPage.getByTestId('celular-senha-code')).toHaveText('P-001');
 
-      await mobileFallbackPage.goto(`/u/${unit.unidade.slug}`);
+      await mobileFallbackPage.goto(appPath(`/u/${unit.unidade.slug}`));
       await mobileFallbackPage.getByLabel('Número da senha').fill(issuedCode);
       await mobileFallbackPage.getByLabel('Código verificador').fill(verifierCode);
       await mobileFallbackPage
@@ -235,7 +236,7 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
       // 7. NOC Gerencial em tempo real
       const nocPage = await adminCtx.newPage();
       await nocPage.goto(
-        `/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/noc`,
+        appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/noc`),
       );
       await expect(nocPage.locator('[data-surface="noc"][data-theme="dark"]')).toBeVisible();
       await expect(nocPage.getByTestId('noc-kpi-fila')).toBeVisible();

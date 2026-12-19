@@ -43,6 +43,42 @@ export interface ApiEnv {
   readonly TRUST_PROXY_CIDRS: readonly string[];
   readonly METRICS_TOKEN?: string;
   readonly WEB_DIST_DIR?: string;
+  /** URL prefix where the core SPA is served. Defaults to `/`; e.g. `/app`. */
+  readonly WEB_APP_BASE_PATH: string;
+}
+
+const CORE_RESERVED_BASE_PREFIXES = ['/api', '/healthz', '/readyz', '/metrics'] as const;
+
+function normalizeWebAppBasePath(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed === '/') {
+    return '/';
+  }
+  if (!trimmed.startsWith('/')) {
+    return null;
+  }
+  if (trimmed.includes('?') || trimmed.includes('#') || trimmed.includes('//')) {
+    return null;
+  }
+  const normalized = trimmed.replace(/\/+$/, '') || '/';
+  const segments = normalized.split('/').slice(1);
+  if (
+    segments.some(
+      (segment) =>
+        segment === '' ||
+        segment === '.' ||
+        segment === '..' ||
+        !/^[A-Za-z0-9._~-]+$/.test(segment),
+    )
+  ) {
+    return null;
+  }
+  for (const prefix of CORE_RESERVED_BASE_PREFIXES) {
+    if (normalized === prefix || normalized.startsWith(`${prefix}/`)) {
+      return null;
+    }
+  }
+  return normalized;
 }
 
 function requiredSecret(name: string) {
@@ -141,23 +177,89 @@ const rawEnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
+  WEB_APP_BASE_PATH: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim())),
 });
+
+export const CORE_ENV_KEYS: readonly string[] = Object.keys(rawEnvSchema.shape);
+
+export function coreEnvShape(): z.ZodRawShape {
+  return rawEnvSchema.shape;
+}
+
+export type ParsedEnvWithExtensions<T extends z.ZodRawShape> = ApiEnv &
+  z.infer<z.ZodObject<T>>;
 
 /**
  * Parses and validates runtime environment variables, failing fast on short secrets,
  * insecure proxy settings, or missing production-mandatory variables.
+ *
+ * Modules can extend the schema by passing `extraSchemaShape`; keys colliding with
+ * core variables are rejected so a private module cannot silently override core env.
  */
 export function parseEnv(
+  rawEnv?: Readonly<Record<string, string | undefined>>,
+): ApiEnv;
+export function parseEnv<T extends z.ZodRawShape>(
+  rawEnv: Readonly<Record<string, string | undefined>>,
+  extraSchemaShape: T,
+): ParsedEnvWithExtensions<T>;
+export function parseEnv(
   rawEnv: Readonly<Record<string, string | undefined>> = process.env,
-): ApiEnv {
-  const parsed = rawEnvSchema.safeParse(rawEnv);
+  extraSchemaShape?: z.ZodRawShape,
+): ApiEnv & Record<string, unknown> {
+  const coreShape = rawEnvSchema.shape;
+  let combinedSchema: z.ZodType<Record<string, unknown>> = rawEnvSchema as unknown as z.ZodType<
+    Record<string, unknown>
+  >;
+  let extraKeys: readonly string[] = [];
+
+  if (extraSchemaShape) {
+    const collisions = Object.keys(extraSchemaShape).filter((key) => key in coreShape);
+    if (collisions.length > 0) {
+      throw new EnvValidationError(
+        collisions.map(
+          (key) => `${key}: module env schema cannot override a core environment variable`,
+        ),
+      );
+    }
+    extraKeys = Object.keys(extraSchemaShape);
+    const extended = z.object({ ...coreShape, ...extraSchemaShape });
+    combinedSchema = extended as unknown as z.ZodType<Record<string, unknown>>;
+  }
+
+  const parsed = combinedSchema.safeParse(rawEnv);
   if (!parsed.success) {
     throw new EnvValidationError(
       parsed.error.issues.map((i) => `${i.path.join('.') || 'env'}: ${i.message}`),
     );
   }
 
-  const data = parsed.data;
+  const data = parsed.data as Record<string, unknown> & {
+    NODE_ENV: ApiEnv['NODE_ENV'];
+    HOST: string;
+    PORT: number;
+    LOG_LEVEL: ApiEnv['LOG_LEVEL'];
+    BODY_LIMIT_BYTES: number;
+    DATABASE_URL: string;
+    QFLOW_PIN_PEPPER_CURRENT: string;
+    QFLOW_PIN_PEPPER_VERSION: number;
+    QFLOW_PIN_PEPPER_PREVIOUS?: string;
+    QFLOW_PIN_PEPPER_PREVIOUS_VERSION?: number;
+    QFLOW_TENANT_KEY_CURRENT: string;
+    QFLOW_TENANT_KEY_VERSION: number;
+    QFLOW_TENANT_KEY_PREVIOUS?: string;
+    QFLOW_TENANT_KEY_PREVIOUS_VERSION?: number;
+    JWT_ACCESS_SECRET: string;
+    COOKIE_SECRET: string;
+    APP_ORIGIN?: string;
+    TRUST_PROXY_CIDRS?: string;
+    METRICS_TOKEN?: string;
+    WEB_DIST_DIR?: string;
+    WEB_APP_BASE_PATH?: string;
+  };
   const issues: string[] = [];
   const isProd = data.NODE_ENV === 'production';
 
@@ -221,11 +323,23 @@ export function parseEnv(
     issues.push('METRICS_TOKEN is required when NODE_ENV=production');
   }
 
+  let webAppBasePath = '/';
+  if (data.WEB_APP_BASE_PATH !== undefined) {
+    const normalizedBasePath = normalizeWebAppBasePath(data.WEB_APP_BASE_PATH);
+    if (!normalizedBasePath) {
+      issues.push(
+        'WEB_APP_BASE_PATH must be a simple absolute path prefix (e.g. /app) and cannot collide with /api, /healthz, /readyz or /metrics',
+      );
+    } else {
+      webAppBasePath = normalizedBasePath;
+    }
+  }
+
   if (issues.length > 0) {
     throw new EnvValidationError(issues);
   }
 
-  return {
+  const coreEnv: ApiEnv = {
     NODE_ENV: data.NODE_ENV,
     HOST: data.HOST,
     PORT: data.PORT,
@@ -246,5 +360,16 @@ export function parseEnv(
     TRUST_PROXY_CIDRS: trustProxyCidrs,
     METRICS_TOKEN: data.METRICS_TOKEN,
     WEB_DIST_DIR: data.WEB_DIST_DIR,
+    WEB_APP_BASE_PATH: webAppBasePath,
   };
+
+  if (extraKeys.length === 0) {
+    return coreEnv as ApiEnv & Record<string, unknown>;
+  }
+
+  const extraValues: Record<string, unknown> = {};
+  for (const key of extraKeys) {
+    extraValues[key] = data[key];
+  }
+  return { ...coreEnv, ...extraValues };
 }

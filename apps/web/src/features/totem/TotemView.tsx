@@ -22,6 +22,7 @@ import {
   type ThermalSenhaPayload,
 } from '../../lib/print-80mm.js';
 import { playTotemConfirmBeep } from '../../lib/web-audio-beep.js';
+import { withAppBase } from '../../lib/app-base.js';
 import { buildCanonicalUnitPath } from '../../routes/canonical-paths.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { useUiStore } from '../../stores/ui-store.js';
@@ -379,9 +380,11 @@ export function TotemView({
           snapshot.organizacao?.slug ?? organizacaoSlug ?? null;
         const effectiveOrgNome =
           snapshot.organizacao?.nome ?? organizacaoNome ?? null;
-        const urlCurtaUnidade = effectiveOrgSlug
-          ? buildCanonicalUnitPath(effectiveOrgSlug, snapshot.unidade.slug)
-          : `/u/${snapshot.unidade.slug}`;
+        const urlCurtaUnidade = withAppBase(
+          effectiveOrgSlug
+            ? buildCanonicalUnitPath(effectiveOrgSlug, snapshot.unidade.slug)
+            : `/u/${snapshot.unidade.slug}`,
+        );
         const receiptPayload: ThermalSenhaPayload = {
           ...(effectiveOrgNome ? { organizacaoNome: effectiveOrgNome } : {}),
           ...(effectiveOrgSlug ? { organizacaoSlug: effectiveOrgSlug } : {}),
@@ -390,7 +393,7 @@ export function TotemView({
           codigo: res.senha.codigo,
           filaNome: fila.nome,
           codigoVerificador: res.codigo_verificador,
-          urlAcompanhamentoAbsoluta: `${baseOrigin}${res.url_acompanhamento}`,
+          urlAcompanhamentoAbsoluta: `${baseOrigin}${withAppBase(res.url_acompanhamento)}`,
           urlCurtaUnidade,
           emitidaEm: res.senha.emitida_em,
         };

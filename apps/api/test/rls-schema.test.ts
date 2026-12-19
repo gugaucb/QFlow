@@ -219,7 +219,7 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
     ]);
   });
 
-  it('creates all 23 canonical tables, pin_pepper_version, and identity columns', async () => {
+  it('creates all 24 canonical tables, pin_pepper_version, and identity columns', async () => {
     const tables = await migratorSql<{ table_name: string }[]>`
       SELECT table_name
       FROM information_schema.tables
@@ -245,6 +245,7 @@ describe('PostgreSQL 16 schema, RLS NOBYPASSRLS, SECURITY DEFINER & Fastify hard
         'mesa_filas',
         'mesas',
         'organizacoes',
+        'outbox_eventos',
         'passagens',
         'senhas',
         'sessoes',

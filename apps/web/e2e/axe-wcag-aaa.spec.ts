@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
   apiRequest,
+  appPath,
   loginAsAdminInPage,
   provisionE2eUnit,
 } from './support/e2e-fixture.js';
@@ -166,7 +167,7 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       const totemPage = await adminCtx.newPage();
       await totemPage.setViewportSize({ width: 1280, height: 800 });
       await totemPage.goto(
-        `/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/totem`,
+        appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/totem`),
       );
       await expect(totemPage.getByTestId('totem-queue-grid')).toBeVisible();
       await expectWcagAaaClean(totemPage, 'Totem - Seleção de Fila');
@@ -186,13 +187,13 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       await expectWcagAaaClean(totemPage, 'Totem - Confirmação');
 
       // 3. Celular (lookup + espera + alerta "Chegou a sua vez")
-      await publicPage.goto(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}`);
+      await publicPage.goto(appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}`));
       await expect(
         publicPage.getByRole('heading', { name: 'Consultar minha senha' }),
       ).toBeVisible();
       await expectWcagAaaClean(publicPage, 'Celular - Lookup');
 
-      await publicPage.goto(issuedWaiting.url_acompanhamento);
+      await publicPage.goto(appPath(issuedWaiting.url_acompanhamento));
       await expect(publicPage.getByTestId('celular-waiting-card')).toBeVisible();
       await expectWcagAaaClean(publicPage, 'Celular - Em espera');
 
@@ -200,7 +201,7 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       const mesaPage = await adminCtx.newPage();
       await mesaPage.setViewportSize({ width: 1366, height: 768 });
       await mesaPage.goto(
-        `/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/mesa`,
+        appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/mesa`),
       );
       await expect(
         mesaPage.getByRole('heading', { name: 'Selecionar posto de atendimento' }),
@@ -220,7 +221,9 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       // Verifica Celular em alerta "Chegou a sua vez" (a senha chamada pela Mesa)
       const activeCode = (await mesaPage.getByTestId('active-senha-code').innerText()).trim();
       await publicPage.goto(
-        activeCode === 'E-001' ? eIssuedUrl : issuedWaiting.url_acompanhamento,
+        appPath(
+          activeCode === 'E-001' ? eIssuedUrl : issuedWaiting.url_acompanhamento,
+        ),
       );
       await expect(publicPage.getByTestId('celular-turn-alert')).toBeVisible();
       await expectWcagAaaClean(publicPage, 'Celular - Chegou a sua vez');
@@ -229,7 +232,7 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       const tvPage = await adminCtx.newPage();
       await tvPage.setViewportSize({ width: 1280, height: 720 });
       await tvPage.goto(
-        `/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/tv`,
+        appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/tv`),
       );
       const autoplayOverlay = tvPage.getByTestId('tv-autoplay-overlay');
       if (await autoplayOverlay.isVisible().catch(() => false)) {
@@ -247,7 +250,7 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
       const nocPage = await adminCtx.newPage();
       await nocPage.setViewportSize({ width: 1366, height: 900 });
       await nocPage.goto(
-        `/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/noc`,
+        appPath(`/o/${unit.organizacao.slug}/u/${unit.unidade.slug}/noc`),
       );
       await expect(nocPage.getByTestId('noc-kpi-fila')).toBeVisible();
       await expect(nocPage.getByTestId('noc-flow-svg')).toBeVisible();

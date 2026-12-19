@@ -36,6 +36,7 @@ import {
   isValidCanonicalSlug,
 } from '../../routes/canonical-paths.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
+import { withAppBase } from '../../lib/app-base.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import {
@@ -415,7 +416,7 @@ export function AdminView({
             {quickSurfaceLinks.map((item) => (
               <a
                 key={item.key}
-                href={item.path}
+                href={withAppBase(item.path)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="qf-transition-colors inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"

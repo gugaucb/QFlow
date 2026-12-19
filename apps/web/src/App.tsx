@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminRoute, CanonicalAdminRoute } from './routes/admin.js';
 import { ConvitesRoute } from './routes/convites.js';
@@ -18,7 +18,12 @@ import { CanonicalPublicLookupRoute, USlugRoute } from './routes/u-slug.js';
 
 const LazyDemoRoute = lazy(() => import('./routes/demo.js'));
 
-export function AppRoutes() {
+export interface AppRoutesProps {
+  /** Extra `<Route>` elements supplied by a private edition (e.g. billing screens). */
+  readonly extraRoutes?: ReactNode;
+}
+
+export function AppRoutes({ extraRoutes }: AppRoutesProps = {}) {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
@@ -65,6 +70,7 @@ export function AppRoutes() {
         }
       />
 
+      {extraRoutes}
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );

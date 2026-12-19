@@ -44,6 +44,7 @@ import {
   buildCanonicalUnitPath,
   isValidCanonicalSlug,
 } from '../../routes/canonical-paths.js';
+import { withAppBase } from '../../lib/app-base.js';
 import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
@@ -708,7 +709,7 @@ export function OperacaoTab({
           <div className="flex flex-wrap items-center gap-2">
             {canonicalMesaPath ? (
               <a
-                href={canonicalMesaPath}
+                href={withAppBase(canonicalMesaPath)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={SECONDARY_PILL_LINK_CLASS}
@@ -821,7 +822,7 @@ export function OperacaoTab({
                     </PillButton>
                     {canonicalMesaPath && mesa.ativo ? (
                       <a
-                        href={`${canonicalMesaPath}?mesa=${encodeURIComponent(mesa.id)}`}
+                        href={`${withAppBase(canonicalMesaPath)}?mesa=${encodeURIComponent(mesa.id)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className={SECONDARY_PILL_LINK_CLASS}

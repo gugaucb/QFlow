@@ -119,7 +119,7 @@ describe('CLIs (migrate, bootstrap-admin, qflow-privacy), SPA static serving & S
 
     const migrateResult = await runMigrate({ databaseUrl: MIGRATOR_URL });
     expect(migrateResult.appliedRls).toBe(true);
-    expect(migrateResult.tablesWithForceRls).toBe(23);
+    expect(migrateResult.tablesWithForceRls).toBe(24);
 
     migratorSql = postgres(MIGRATOR_URL, { max: 2, onnotice: () => {} });
     appSql = postgres(APP_URL, { max: 4, onnotice: () => {} });

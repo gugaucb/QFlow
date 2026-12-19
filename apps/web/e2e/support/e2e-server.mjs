@@ -27,6 +27,17 @@ const PORT = process.env.E2E_PORT ?? '4173';
 const HOST = '127.0.0.1';
 const APP_ORIGIN = process.env.E2E_BASE_URL ?? `http://${HOST}:${PORT}`;
 
+function normalizeAppBasePath(raw) {
+  const trimmed = (raw ?? '/').trim();
+  if (!trimmed || trimmed === '/') {
+    return '/';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.replace(/\/+$/, '') || '/';
+}
+
+const APP_BASE_PATH = normalizeAppBasePath(process.env.E2E_APP_BASE_PATH);
+
 const API_ENTRY = path.join(REPO_ROOT, 'apps/api/dist/index.js');
 const MIGRATE_CLI = path.join(REPO_ROOT, 'apps/api/dist/cli/migrate.js');
 const BOOTSTRAP_CLI = path.join(REPO_ROOT, 'apps/api/dist/cli/bootstrap-admin.js');
@@ -40,6 +51,16 @@ function assertBuiltArtifacts() {
   if (missing.length > 0) {
     throw new Error(
       `Missing compiled build artifacts required for E2E (${missing.join(', ')}). Run "pnpm build" first.`,
+    );
+  }
+
+  const expectedAssetPrefix =
+    APP_BASE_PATH === '/' ? '/assets/' : `${APP_BASE_PATH}/assets/`;
+  const indexHtml = fs.readFileSync(WEB_INDEX_HTML, 'utf8');
+  const acceptsRelativeAssets = /(?:src|href)=["']\.\/assets\//.test(indexHtml);
+  if (!acceptsRelativeAssets && !indexHtml.includes(expectedAssetPrefix)) {
+    throw new Error(
+      `Web bundle at ${WEB_DIST_DIR} does not reference assets under "./assets/" or "${expectedAssetPrefix}". Rebuild the web app ("pnpm --filter @qflow/web build").`,
     );
   }
 }
@@ -134,6 +155,7 @@ async function main() {
       PORT,
       LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn',
       WEB_DIST_DIR,
+      WEB_APP_BASE_PATH: APP_BASE_PATH,
       DATABASE_URL: APP_URL,
       QFLOW_PIN_PEPPER_CURRENT:
         process.env.QFLOW_PIN_PEPPER_CURRENT ??
