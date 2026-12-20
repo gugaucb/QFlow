@@ -86,6 +86,8 @@ export {
   type CreateOrganizationResult,
   type CriarOrganizacaoData,
   type OrganizacaoAfterCreateHook,
+  type OrganizacaoAtor,
+  type OrganizacaoAtorSistema,
   type OrganizacaoBeforeCreateHook,
   type OrganizacaoCriadaEvento,
   type OrganizacaoHookContext,

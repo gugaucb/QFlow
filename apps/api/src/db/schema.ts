@@ -787,9 +787,11 @@ export const auditoria_plataforma = pgTable(
       .generatedAlwaysAsIdentity()
       .primaryKey(),
     id: uuid('id').notNull().unique().$defaultFn(generateUuidV7),
-    ator_super_admin_id: uuid('ator_super_admin_id')
-      .notNull()
-      .references(() => usuarios.id, { onDelete: 'restrict' }),
+    ator_super_admin_id: uuid('ator_super_admin_id').references(() => usuarios.id, {
+      onDelete: 'restrict',
+    }),
+    ator_sistema_modulo: text('ator_sistema_modulo'),
+    ator_sistema_motivo: text('ator_sistema_motivo'),
     organizacao_alvo_id: uuid('organizacao_alvo_id').references(() => organizacoes.id, {
       onDelete: 'set null',
     }),
@@ -805,6 +807,10 @@ export const auditoria_plataforma = pgTable(
     index('idx_auditoria_plataforma_org_seq').on(
       t.organizacao_alvo_id,
       sql`${t.seq} DESC`,
+    ),
+    check(
+      'chk_auditoria_plataforma_ator_unico',
+      sql`(((${t.ator_super_admin_id} IS NOT NULL)::int + (${t.ator_sistema_modulo} IS NOT NULL)::int) = 1)`,
     ),
   ],
 );

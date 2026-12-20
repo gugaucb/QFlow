@@ -258,14 +258,14 @@ export async function registerPlatformRoutes(
       const rows =
         query.cursor_seq !== undefined
           ? await tx<AuditoriaPlataformaDbRow[]>`
-              SELECT seq, id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
+              SELECT seq, id, ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
               FROM auditoria_plataforma
               WHERE seq < ${query.cursor_seq}
               ORDER BY seq DESC
               LIMIT ${limitPlusOne}
             `
           : await tx<AuditoriaPlataformaDbRow[]>`
-              SELECT seq, id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
+              SELECT seq, id, ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
               FROM auditoria_plataforma
               ORDER BY seq DESC
               LIMIT ${limitPlusOne}

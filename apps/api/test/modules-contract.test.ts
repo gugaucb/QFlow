@@ -417,6 +417,84 @@ describe('QFlowModule contract: env, migrations/RLS, routes, CSRF/rawBody, stati
     expect(await context.outbox.processOnce()).toBe(0);
   });
 
+  it('supports a generic system actor seam for automated organization provisioning', async () => {
+    const result = await context.organizations.create({
+      atorSistema: { modulo: 'payment-test', motivo: 'Checkout self-service concluído' },
+      input: { nome: 'Organizacao Self Service', slug: 'organizacao-self-service' },
+      clientIp: '127.0.0.1',
+    });
+
+    expect(result.organizacao.slug).toBe('organizacao-self-service');
+
+    const auditRows = await migratorSql<
+      {
+        ator_super_admin_id: string | null;
+        ator_sistema_modulo: string | null;
+        ator_sistema_motivo: string | null;
+        payload: Record<string, unknown>;
+      }[]
+    >`
+      SELECT ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, payload
+      FROM auditoria_plataforma
+      WHERE organizacao_alvo_id = ${result.organizacao.id}
+        AND acao = 'organizacao_criada'
+    `;
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      ator_super_admin_id: null,
+      ator_sistema_modulo: 'payment-test',
+      ator_sistema_motivo: 'Checkout self-service concluído',
+      payload: {
+        nome: 'Organizacao Self Service',
+        slug: 'organizacao-self-service',
+        ator_sistema: {
+          modulo: 'payment-test',
+          motivo: 'Checkout self-service concluído',
+        },
+      },
+    });
+
+    const outboxRows = await migratorSql<{ payload: Record<string, unknown> }[]>`
+      SELECT payload
+      FROM outbox_eventos
+      WHERE agregado_id = ${result.organizacao.id}
+        AND tipo = 'organizacao_criada'
+    `;
+    expect(outboxRows).toHaveLength(1);
+    expect(outboxRows[0]?.payload).toMatchObject({
+      organizacao_id: result.organizacao.id,
+      slug: 'organizacao-self-service',
+      ator_sistema: {
+        modulo: 'payment-test',
+        motivo: 'Checkout self-service concluído',
+      },
+    });
+    expect(outboxRows[0]?.payload).not.toHaveProperty('ator_super_admin_id');
+
+    // Exactly one actor: neither or both are rejected before touching the DB.
+    await expect(
+      context.organizations.create({
+        input: { nome: 'Sem Ator', slug: 'sem-ator' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      context.organizations.create({
+        atorSuperAdminId: SUPER_ADMIN_ID,
+        atorSistema: { modulo: 'payment-test', motivo: 'Duplicado' },
+        input: { nome: 'Dois Atores', slug: 'dois-atores' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      context.organizations.create({
+        atorSistema: { modulo: ' ', motivo: ' ' },
+        input: { nome: 'Ator Vazio', slug: 'ator-vazio' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it('calls module onStop during shutdown', async () => {
     await app.close();
     appClosed = true;

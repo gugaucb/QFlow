@@ -28,7 +28,8 @@
     },
     "./db/schema": {
       "types": "./dist/db/schema.d.ts",
-      "import": "./dist/db/schema.js"
+      "import": "./dist/db/schema.js",
+      "default": "./dist/db/schema.js"
     },
     "./http/error-envelope": {
       "types": "./dist/http/error-envelope.d.ts",
