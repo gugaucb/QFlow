@@ -8,10 +8,8 @@ import {
 } from '@qflow/contracts';
 import {
   mapAuditoriaPlataformaRow,
-  mapConviteRow,
   mapOrganizacaoRow,
   type AuditoriaPlataformaDbRow,
-  type ConviteOrganizacaoDbRow,
   type OrganizacaoDbRow,
 } from '../db/mappers.js';
 import { generateUuidV7 } from '../db/schema.js';
@@ -21,11 +19,6 @@ import {
   fetchServerNow,
 } from '../http/error-envelope.js';
 import { authenticateHuman } from '../security/auth-guard.js';
-import {
-  INVITE_TTL_HOURS,
-  generateOpaqueToken,
-  sha256Hex,
-} from '../security/tokens.js';
 import type { AppSecurityContext } from '../server.js';
 
 /**
@@ -93,86 +86,18 @@ export async function registerPlatformRoutes(
       };
       uuidSchema.parse(organizacaoId);
       const input = enviarConviteInputSchema.parse(request.body);
-
-      const tokenConvite = generateOpaqueToken(32);
-      const tokenHash = sha256Hex(tokenConvite);
-      const normalizedEmail = input.email.toLowerCase();
       const clientIp = request.ip || '127.0.0.1';
 
-      const result = await dbRuntime.withPlatformAdminTransaction(async (tx) => {
-        const orgRows = await tx<OrganizacaoDbRow[]>`
-          SELECT id, nome, slug, status, criado_em, atualizado_em
-          FROM organizacoes
-          WHERE id = ${organizacaoId}
-          LIMIT 1
-        `;
-        const org = orgRows[0];
-        if (!org) {
-          throw new ApiHttpError(404, 'NOT_FOUND', 'Organização não encontrada');
-        }
-        if (org.status === 'suspensa') {
-          throw new ApiHttpError(
-            403,
-            'ORG_SUSPENDED',
-            'Organização suspensa não pode receber convites',
-          );
-        }
-
-        const deletedPrev = await tx<{ id: string }[]>`
-          DELETE FROM convites_organizacao
-          WHERE organizacao_id = ${organizacaoId}
-            AND lower(email) = ${normalizedEmail}
-            AND aceito_em IS NULL
-          RETURNING id
-        `;
-        const reenvio = deletedPrev.length > 0;
-
-        const inserted = await tx<ConviteOrganizacaoDbRow[]>`
-          INSERT INTO convites_organizacao (
-            id, organizacao_id, email, token_hash, papel, expira_em, criado_por_usuario_id
-          )
-          VALUES (
-            ${generateUuidV7()},
-            ${organizacaoId},
-            ${normalizedEmail},
-            ${tokenHash},
-            ${input.papel},
-            NOW() + make_interval(hours => ${INVITE_TTL_HOURS}),
-            ${human.usuarioId}
-          )
-          RETURNING id, organizacao_id, email, papel, expira_em, aceito_em, criado_em
-        `;
-        const conviteRow = inserted[0]!;
-
-        await tx`
-          INSERT INTO auditoria_plataforma (
-            id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip
-          )
-          VALUES (
-            ${generateUuidV7()},
-            ${human.usuarioId},
-            ${organizacaoId},
-            ${reenvio ? 'convite_reenviado' : 'convite_criado'},
-            ${JSON.stringify({
-              convite_id: conviteRow.id,
-              email: normalizedEmail,
-              papel: input.papel,
-              reenvio,
-            })}::jsonb,
-            ${clientIp}
-          )
-        `;
-
-        const serverNow = await fetchServerNow(tx);
-        return {
-          convite: mapConviteRow(conviteRow),
-          serverNow,
-        };
+      const result = await context.convites.create({
+        atorSuperAdminId: human.usuarioId,
+        organizacaoId,
+        input,
+        clientIp,
       });
 
       return reply.code(201).send(
         createSuccessEnvelope(
-          { convite: result.convite, token_convite: tokenConvite },
+          { convite: result.convite, token_convite: result.tokenConvite },
           result.serverNow,
         ),
       );
@@ -258,14 +183,14 @@ export async function registerPlatformRoutes(
       const rows =
         query.cursor_seq !== undefined
           ? await tx<AuditoriaPlataformaDbRow[]>`
-              SELECT seq, id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
+              SELECT seq, id, ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
               FROM auditoria_plataforma
               WHERE seq < ${query.cursor_seq}
               ORDER BY seq DESC
               LIMIT ${limitPlusOne}
             `
           : await tx<AuditoriaPlataformaDbRow[]>`
-              SELECT seq, id, ator_super_admin_id, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
+              SELECT seq, id, ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, organizacao_alvo_id, acao, payload, ip::text AS ip, criado_em
               FROM auditoria_plataforma
               ORDER BY seq DESC
               LIMIT ${limitPlusOne}

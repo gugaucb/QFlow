@@ -417,6 +417,148 @@ describe('QFlowModule contract: env, migrations/RLS, routes, CSRF/rawBody, stati
     expect(await context.outbox.processOnce()).toBe(0);
   });
 
+  it('supports a generic system actor seam for automated organization provisioning', async () => {
+    const result = await context.organizations.create({
+      atorSistema: { modulo: 'payment-test', motivo: 'Checkout self-service concluído' },
+      input: { nome: 'Organizacao Self Service', slug: 'organizacao-self-service' },
+      clientIp: '127.0.0.1',
+    });
+
+    expect(result.organizacao.slug).toBe('organizacao-self-service');
+
+    const auditRows = await migratorSql<
+      {
+        ator_super_admin_id: string | null;
+        ator_sistema_modulo: string | null;
+        ator_sistema_motivo: string | null;
+        payload: Record<string, unknown>;
+      }[]
+    >`
+      SELECT ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo, payload
+      FROM auditoria_plataforma
+      WHERE organizacao_alvo_id = ${result.organizacao.id}
+        AND acao = 'organizacao_criada'
+    `;
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      ator_super_admin_id: null,
+      ator_sistema_modulo: 'payment-test',
+      ator_sistema_motivo: 'Checkout self-service concluído',
+      payload: {
+        nome: 'Organizacao Self Service',
+        slug: 'organizacao-self-service',
+        ator_sistema: {
+          modulo: 'payment-test',
+          motivo: 'Checkout self-service concluído',
+        },
+      },
+    });
+
+    const outboxRows = await migratorSql<{ payload: Record<string, unknown> }[]>`
+      SELECT payload
+      FROM outbox_eventos
+      WHERE agregado_id = ${result.organizacao.id}
+        AND tipo = 'organizacao_criada'
+    `;
+    expect(outboxRows).toHaveLength(1);
+    expect(outboxRows[0]?.payload).toMatchObject({
+      organizacao_id: result.organizacao.id,
+      slug: 'organizacao-self-service',
+      ator_sistema: {
+        modulo: 'payment-test',
+        motivo: 'Checkout self-service concluído',
+      },
+    });
+    expect(outboxRows[0]?.payload).not.toHaveProperty('ator_super_admin_id');
+
+    // The same system-actor seam provisions the first org_admin invite and is
+    // idempotent for deterministic tokens (token plaintext is never stored).
+    const inviteToken = 'deterministic-first-admin-token-1234567890';
+    const inviteInput = {
+      atorSistema: { modulo: 'payment-test', motivo: 'Convite inicial self-service' },
+      organizacaoId: result.organizacao.id,
+      input: {
+        email: 'admin@example.com',
+        papel: 'org_admin' as const,
+        tokenConvite: inviteToken,
+      },
+      clientIp: '127.0.0.1',
+    };
+    const firstInvite = await context.convites.create(inviteInput);
+    const repeatedInvite = await context.convites.create(inviteInput);
+    expect(repeatedInvite.convite.id).toBe(firstInvite.convite.id);
+    expect(firstInvite.tokenConvite).toBe(inviteToken);
+    expect(firstInvite.convite).toMatchObject({
+      organizacao_id: result.organizacao.id,
+      email: 'admin@example.com',
+      papel: 'org_admin',
+      aceito_em: null,
+    });
+    const inviteRows = await migratorSql<
+      {
+        token_hash: string;
+        criado_por_usuario_id: string | null;
+        aceito_em: string | null;
+      }[]
+    >`
+      SELECT token_hash, criado_por_usuario_id, aceito_em
+      FROM convites_organizacao
+      WHERE organizacao_id = ${result.organizacao.id}
+    `;
+    expect(inviteRows).toHaveLength(1);
+    expect(inviteRows[0]?.token_hash).not.toBe(inviteToken);
+    expect(inviteRows[0]?.criado_por_usuario_id).toBeNull();
+    expect(inviteRows[0]?.aceito_em).toBeNull();
+    const inviteAudit = await migratorSql<
+      {
+        ator_super_admin_id: string | null;
+        ator_sistema_modulo: string | null;
+        ator_sistema_motivo: string | null;
+      }[]
+    >`
+      SELECT ator_super_admin_id, ator_sistema_modulo, ator_sistema_motivo
+      FROM auditoria_plataforma
+      WHERE organizacao_alvo_id = ${result.organizacao.id}
+        AND acao = 'convite_criado'
+    `;
+    expect(inviteAudit).toHaveLength(1);
+    expect(inviteAudit[0]).toMatchObject({
+      ator_super_admin_id: null,
+      ator_sistema_modulo: 'payment-test',
+      ator_sistema_motivo: 'Convite inicial self-service',
+    });
+    await expect(
+      context.convites.create({
+        input: { email: 'admin@example.com', tokenConvite: inviteToken },
+        organizacaoId: result.organizacao.id,
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // Exactly one actor: neither or both are rejected before touching the DB.
+    await expect(
+      context.organizations.create({
+        input: { nome: 'Sem Ator', slug: 'sem-ator' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      context.organizations.create({
+        atorSuperAdminId: SUPER_ADMIN_ID,
+        atorSistema: { modulo: 'payment-test', motivo: 'Duplicado' },
+        input: { nome: 'Dois Atores', slug: 'dois-atores' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      context.organizations.create({
+        atorSistema: { modulo: ' ', motivo: ' ' },
+        input: { nome: 'Ator Vazio', slug: 'ator-vazio' },
+        clientIp: '127.0.0.1',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it('calls module onStop during shutdown', async () => {
     await app.close();
     appClosed = true;

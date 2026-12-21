@@ -118,7 +118,9 @@ export interface DispositivoEscopoDbRow {
 export interface AuditoriaPlataformaDbRow {
   seq: number | string;
   id: string;
-  ator_super_admin_id: string;
+  ator_super_admin_id: string | null;
+  ator_sistema_modulo?: string | null;
+  ator_sistema_motivo?: string | null;
   organizacao_alvo_id: string | null;
   acao: string;
   payload: Record<string, unknown> | string;
@@ -257,6 +259,8 @@ export function mapAuditoriaPlataformaRow(
     seq: Number(row.seq),
     id: row.id,
     ator_super_admin_id: row.ator_super_admin_id,
+    ator_sistema_modulo: row.ator_sistema_modulo ?? null,
+    ator_sistema_motivo: row.ator_sistema_motivo ?? null,
     organizacao_alvo_id: row.organizacao_alvo_id,
     acao: row.acao,
     payload,

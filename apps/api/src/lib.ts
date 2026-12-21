@@ -79,6 +79,16 @@ export {
   type AuthenticatedUnitActor,
 } from './security/auth-guard.js';
 export {
+  createConviteService,
+  type ConviteAtorSistema,
+  type ConvitePapel,
+  type ConviteService,
+  type CreateConviteInput,
+  type CreateConviteParams,
+  type CreateConviteResult,
+  type CreateConviteServiceOptions,
+} from './services/convite.js';
+export {
   createOrganizacaoService,
   ORGANIZACAO_CRIADA_EVENT_TYPE,
   type CreateOrganizacaoServiceOptions,
@@ -86,6 +96,8 @@ export {
   type CreateOrganizationResult,
   type CriarOrganizacaoData,
   type OrganizacaoAfterCreateHook,
+  type OrganizacaoAtor,
+  type OrganizacaoAtorSistema,
   type OrganizacaoBeforeCreateHook,
   type OrganizacaoCriadaEvento,
   type OrganizacaoHookContext,

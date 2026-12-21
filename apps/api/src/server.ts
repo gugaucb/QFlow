@@ -55,6 +55,7 @@ import {
   type OrganizacaoHookRegistration,
   type OrganizacaoService,
 } from './services/organizacao.js';
+import { createConviteService, type ConviteService } from './services/convite.js';
 import { createOutboxService, type OutboxService } from './services/outbox.js';
 import { createCsrfPreHandler } from './security/csrf.js';
 import { buildHelmetOptions } from './security/helmet.js';
@@ -111,6 +112,7 @@ export interface AppSecurityContext {
   readonly eventBus: QFlowEventBus;
   readonly outbox: OutboxService;
   readonly organizations: OrganizacaoService;
+  readonly convites: ConviteService;
 }
 
 export interface BuildServerOptions {
@@ -337,6 +339,7 @@ export async function buildServer(
     outbox,
     hooks: organizationHooks,
   });
+  const convites = createConviteService({ dbRuntime });
 
   const context: AppSecurityContext = {
     env,
@@ -348,6 +351,7 @@ export async function buildServer(
     eventBus,
     outbox,
     organizations,
+    convites,
   };
 
   const moduleContexts = new Map<string, ModuleContext>();

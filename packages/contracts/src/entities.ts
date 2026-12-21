@@ -289,7 +289,11 @@ export type EventoSenhaDto = z.infer<typeof eventoSenhaSchema>;
 export const auditoriaPlataformaSchema = z.object({
   seq: z.number().int().positive(),
   id: uuidSchema,
-  ator_super_admin_id: uuidSchema,
+  /** Present when the action was performed by a super admin; null for system actors. */
+  ator_super_admin_id: uuidSchema.nullable(),
+  /** Present when the action was performed by a module/system actor (e.g. payment webhook). */
+  ator_sistema_modulo: z.string().nullable().optional(),
+  ator_sistema_motivo: z.string().nullable().optional(),
   organizacao_alvo_id: uuidSchema.nullable(),
   acao: z.string().min(1),
   payload: z.record(z.unknown()),
