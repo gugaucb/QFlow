@@ -752,7 +752,7 @@
           "name": "criado_por_usuario_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "criado_em": {
           "name": "criado_em",

@@ -147,9 +147,10 @@ export const convites_organizacao = pgTable(
     papel: text('papel').notNull(),
     expira_em: timestamp('expira_em', { withTimezone: true }).notNull(),
     aceito_em: timestamp('aceito_em', { withTimezone: true }),
-    criado_por_usuario_id: uuid('criado_por_usuario_id')
-      .notNull()
-      .references(() => usuarios.id, { onDelete: 'restrict' }),
+    criado_por_usuario_id: uuid('criado_por_usuario_id').references(
+      () => usuarios.id,
+      { onDelete: 'restrict' },
+    ),
     criado_em: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
