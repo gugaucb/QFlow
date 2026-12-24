@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  compactLabel?: string;
   icon?: ReactNode;
   disabled?: boolean;
 }
@@ -45,7 +46,7 @@ export function SegmentedControl<T extends string>({
                 onChange(opt.value);
               }
             }}
-            className={`qf-transition-transform inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 min-h-[38px] text-[length:var(--qf-text-body-sm)] font-semibold ${
+            className={`qf-transition-transform inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 min-h-[38px] text-[length:var(--qf-text-body-sm)] font-semibold sm:gap-2 sm:px-3.5 ${
               opt.disabled
                 ? 'cursor-not-allowed opacity-45 text-[var(--qf-ink-muted)]'
                 : selected
@@ -58,7 +59,16 @@ export function SegmentedControl<T extends string>({
                 {opt.icon}
               </span>
             ) : null}
-            <span>{opt.label}</span>
+            {opt.compactLabel ? (
+              <>
+                <span className="sm:hidden" aria-hidden="true">
+                  {opt.compactLabel}
+                </span>
+                <span className="sr-only sm:not-sr-only">{opt.label}</span>
+              </>
+            ) : (
+              <span>{opt.label}</span>
+            )}
           </button>
         );
       })}

@@ -18,6 +18,9 @@
   --color-qf-focus: var(--qf-focus);
   --color-qf-primary: var(--qf-primary);
   --color-qf-on-primary: var(--qf-on-primary);
+  --color-qf-accent: var(--qf-accent);
+  --color-qf-on-accent: var(--qf-on-accent);
+  --color-qf-accent-hover: var(--qf-accent-hover);
   --color-qf-error: var(--qf-error);
   --color-qf-on-error: var(--qf-on-error);
   --color-qf-error-container: var(--qf-error-container);
@@ -39,6 +42,9 @@
   --qf-focus: #4f6bff;
   --qf-primary: #111318;
   --qf-on-primary: #ffffff;
+  --qf-accent: #065f46;
+  --qf-on-accent: #ffffff;
+  --qf-accent-hover: #054d39;
   --qf-error: #991b1b;
   --qf-on-error: #ffffff;
   --qf-error-container: #fef2f2;
@@ -147,6 +153,9 @@
   --qf-border-strong: #3f3f46;
   --qf-primary: #f5f6f8;
   --qf-on-primary: #09090b;
+  --qf-accent: #34d399;
+  --qf-on-accent: #09090b;
+  --qf-accent-hover: #6ee7b7;
   --qf-status-ok-ink: #34d399;
   --qf-status-warn-ink: #fcd34d;
   --qf-status-error-ink: #fca5a5;

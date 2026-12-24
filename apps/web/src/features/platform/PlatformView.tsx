@@ -205,14 +205,16 @@ export function PlatformView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2.5 px-4 py-3 sm:px-6 sm:py-3.5 lg:flex-nowrap lg:gap-x-3">
           <QFlowLogo size="md" />
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <PillButton
               variant="secondary"
+              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
+              className="whitespace-nowrap !gap-0 !px-3 sm:!gap-2 sm:!px-4"
               icon={
                 adminTheme === 'dark' ? (
                   <Sun size={16} strokeWidth={2.25} />
@@ -221,12 +223,15 @@ export function PlatformView({
                 )
               }
             >
-              {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              <span className="sr-only sm:not-sr-only">
+                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              </span>
             </PillButton>
             {onLogout ? (
               <PillButton
                 variant="secondary"
                 onClick={onLogout}
+                className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
                 Sair
@@ -236,7 +241,7 @@ export function PlatformView({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl space-y-5 px-6 py-6">
+      <main className="mx-auto w-full max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
         <ConnectionBanner />
 
         <div className="flex flex-wrap items-center justify-between gap-4">

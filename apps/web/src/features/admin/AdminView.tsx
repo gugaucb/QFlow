@@ -85,6 +85,7 @@ const ADMIN_TAB_OPTIONS: readonly SegmentedOption<AdminTabKey>[] = [
   {
     value: 'dispositivos_unidade',
     label: 'Dispositivos e unidade',
+    compactLabel: 'Dispositivos',
     icon: <Monitor size={15} strokeWidth={2.25} />,
   },
 ];
@@ -321,8 +322,8 @@ export function AdminView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-2 gap-y-2.5 px-4 py-3 sm:px-6 sm:py-3.5 xl:flex-nowrap xl:gap-x-3">
+          <div className="order-1 flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2 sm:gap-x-3 xl:flex-initial xl:flex-nowrap">
             <QFlowLogo size="md" />
             <SurfaceContextLockup
               testId="admin-context-lockup"
@@ -335,7 +336,7 @@ export function AdminView({
                 aria-label="Selecionar unidade"
                 value={localUnidade.id}
                 onChange={(e) => onSelectUnidade(e.target.value)}
-                className="min-h-[38px] shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+                className="min-h-[38px] max-w-full shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
                 {unidades.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -346,45 +347,49 @@ export function AdminView({
             ) : null}
           </div>
 
-          <div className="order-3 max-w-full w-full overflow-x-auto @4xl:order-none @4xl:w-auto">
+          <div className="order-4 w-full max-w-full overflow-x-auto xl:order-2 xl:mx-auto xl:w-auto">
             <SegmentedControl
               ariaLabel="Abas do painel administrativo"
               value={activeTab}
               onChange={setActiveTab}
               options={ADMIN_TAB_OPTIONS}
+              className="w-full justify-between sm:w-auto sm:justify-start"
             />
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {canShowExternalNav && effectiveOrgSlug && isOrgAdmin ? (
-              <Link
-                to={buildCanonicalOrgPath(effectiveOrgSlug)}
-                className={SECONDARY_PILL_LINK_CLASS}
-              >
-                <Building2 size={16} strokeWidth={2.25} aria-hidden="true" />
-                <span>Organização</span>
-              </Link>
-            ) : null}
+          {canShowExternalNav && effectiveOrgSlug ? (
+            <div className="order-3 flex w-full flex-wrap items-center gap-2 md:order-2 md:w-auto md:shrink-0 md:flex-nowrap xl:order-3">
+              {isOrgAdmin ? (
+                <Link
+                  to={buildCanonicalOrgPath(effectiveOrgSlug)}
+                  className={`${SECONDARY_PILL_LINK_CLASS} !px-3.5 sm:!px-4`}
+                >
+                  <Building2 size={16} strokeWidth={2.25} aria-hidden="true" />
+                  <span>Organização</span>
+                </Link>
+              ) : null}
 
-            {canShowExternalNav && effectiveOrgSlug ? (
               <Link
                 to={buildCanonicalUnitPath(
                   effectiveOrgSlug,
                   localUnidade.slug,
                   'noc',
                 )}
-                className={SECONDARY_PILL_LINK_CLASS}
+                className={`${SECONDARY_PILL_LINK_CLASS} !px-3.5 sm:!px-4`}
               >
                 NOC
               </Link>
-            ) : null}
+            </div>
+          ) : null}
 
+          <div className="order-2 ml-auto flex shrink-0 items-center gap-2 md:order-3 md:ml-0 xl:order-4">
             <PillButton
               variant="secondary"
+              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
-              className="whitespace-nowrap"
+              className="whitespace-nowrap !gap-0 !px-3 sm:!gap-2 sm:!px-4"
               icon={
                 adminTheme === 'dark' ? (
                   <Sun size={16} strokeWidth={2.25} />
@@ -393,14 +398,16 @@ export function AdminView({
                 )
               }
             >
-              {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              <span className="sr-only sm:not-sr-only">
+                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              </span>
             </PillButton>
 
             {onLogout ? (
               <PillButton
                 variant="secondary"
                 onClick={onLogout}
-                className="whitespace-nowrap"
+                className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
                 Sair
@@ -410,7 +417,7 @@ export function AdminView({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl space-y-5 px-6 py-6">
+      <main className="mx-auto w-full max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
         <ConnectionBanner />
 
         <div className="flex flex-wrap items-baseline justify-between gap-4">

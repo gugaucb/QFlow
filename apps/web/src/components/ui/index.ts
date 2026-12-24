@@ -1,6 +1,7 @@
 export { AuthPageLayout, type AuthPageLayoutProps } from './AuthPageLayout.js';
 export { ConnectionBanner, type ConnectionBannerProps } from './ConnectionBanner.js';
 export {
+  ACCENT_PILL_LINK_CLASS,
   PillButton,
   SECONDARY_PILL_LINK_CLASS,
   type PillButtonProps,

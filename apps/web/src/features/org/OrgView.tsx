@@ -7,10 +7,10 @@ import type {
   UsuarioDto,
 } from '@qflow/contracts';
 import {
+  ACCENT_PILL_LINK_CLASS,
   ConnectionBanner,
   PillButton,
   QFlowLogo,
-  SECONDARY_PILL_LINK_CLASS,
   SurfaceContextLockup,
   SurfaceFrame,
 } from '../../components/ui/index.js';
@@ -93,8 +93,8 @@ export function OrgView({
   return (
     <SurfaceFrame surface="admin" root={isRoot} className="flex flex-col">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5 lg:flex-nowrap">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2.5 px-4 py-3 sm:px-6 sm:py-3.5 lg:flex-nowrap lg:gap-x-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2 sm:gap-x-3 lg:flex-nowrap">
             <QFlowLogo size="md" />
             <SurfaceContextLockup
               testId="org-context-lockup"
@@ -110,7 +110,7 @@ export function OrgView({
                     onSelectUnidadeForAdmin(e.target.value);
                   }
                 }}
-                className="min-h-[38px] shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+                className="min-h-[38px] max-w-full shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
                 <option value="" disabled>
                   Ir para Unidade...
@@ -127,9 +127,11 @@ export function OrgView({
           <div className="flex shrink-0 items-center gap-2">
             <PillButton
               variant="secondary"
+              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
+              className="whitespace-nowrap !gap-0 !px-3 sm:!gap-2 sm:!px-4"
               icon={
                 adminTheme === 'dark' ? (
                   <Sun size={16} strokeWidth={2.25} />
@@ -138,13 +140,16 @@ export function OrgView({
                 )
               }
             >
-              {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              <span className="sr-only sm:not-sr-only">
+                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              </span>
             </PillButton>
 
             {onLogout ? (
               <PillButton
                 variant="secondary"
                 onClick={onLogout}
+                className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
                 Sair
@@ -154,7 +159,7 @@ export function OrgView({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl space-y-5 px-6 py-6">
+      <main className="mx-auto w-full max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
         <ConnectionBanner />
 
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -196,7 +201,7 @@ export function OrgView({
         ) : null}
 
         {/* Resumo operacional em 1 linha por Unidade */}
-        <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6">
+        <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-4 sm:p-6">
           <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
             Unidades ({unidades.length})
           </h2>
@@ -226,7 +231,7 @@ export function OrgView({
                       <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
                         {u.nome}
                       </span>
-                      <span className="qf-mono text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                      <span className="qf-mono break-all text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] sm:break-normal">
                         {canonicalUnitPath}
                       </span>
                       <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
@@ -246,14 +251,19 @@ export function OrgView({
                           to={canonicalAdminPath}
                           onClick={() => onSelectUnidadeForAdmin(u.id)}
                           aria-current={isSelected ? 'true' : undefined}
-                          className={SECONDARY_PILL_LINK_CLASS}
+                          className={ACCENT_PILL_LINK_CLASS}
                         >
                           <span>Abrir painel</span>
-                          <ArrowRight size={15} strokeWidth={2.25} aria-hidden="true" />
+                          <ArrowRight
+                            size={15}
+                            strokeWidth={2.25}
+                            aria-hidden="true"
+                            className="qf-transition-transform group-hover:translate-x-0.5"
+                          />
                         </Link>
                       ) : (
                         <PillButton
-                          variant="secondary"
+                          variant="accent"
                           icon={<ArrowRight size={15} strokeWidth={2.25} />}
                           onClick={() => onSelectUnidadeForAdmin(u.id)}
                         >

@@ -1807,4 +1807,107 @@ describe('Visão Organização Multi-Unidade (/org) e Plataforma (/platform)', (
       );
     });
   });
+
+  it('highlights "Abrir painel" in OrgView with accent tokens for both canonical Link and fallback PillButton', async () => {
+    const unitResumo: UnidadeResumoDto = {
+      id: UNIT_1_ID,
+      nome: 'SIA Brasilia',
+      slug: 'sia-brasilia',
+      template_nicho: 'saude',
+      recepcao_aberta: true,
+      expediente_status: 'aberto',
+      aguardando_count: 0,
+      em_atendimento_count: 0,
+      mesas_abertas: 0,
+      dispositivos_offline: 0,
+    };
+
+    const orgApi: OrgApi = {
+      listarUnidades: vi.fn(async () => ({ unidades: [unitResumo] })),
+      criarUnidade: vi.fn(),
+      listarUsuarios: vi.fn(async () => ({ usuarios: [] })),
+      criarUsuario: vi.fn(),
+      atualizarUsuario: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <OrgView
+          orgApi={orgApi}
+          organizacaoNome="Teste"
+          organizacaoSlug="teste-d4fd3a"
+          selectedUnidadeId={null}
+          onSelectUnidadeForAdmin={vi.fn()}
+          onLogout={vi.fn()}
+          isRoot
+        />
+      </MemoryRouter>,
+    );
+
+    const canonicalLink = await screen.findByRole('link', { name: /Abrir painel/i });
+    expect(canonicalLink.className).toContain('bg-[var(--qf-accent)]');
+    expect(canonicalLink.className).toContain('text-[var(--qf-on-accent)]');
+
+    rerender(
+      <MemoryRouter>
+        <OrgView
+          orgApi={orgApi}
+          organizacaoNome="Teste"
+          organizacaoSlug={null}
+          selectedUnidadeId={null}
+          onSelectUnidadeForAdmin={vi.fn()}
+          onLogout={vi.fn()}
+          isRoot
+        />
+      </MemoryRouter>,
+    );
+
+    const fallbackButton = await screen.findByRole('button', { name: /Abrir painel/i });
+    expect(fallbackButton.className).toContain('bg-[var(--qf-accent)]');
+    expect(fallbackButton.className).toContain('text-[var(--qf-on-accent)]');
+  });
+
+  it('keeps AdminView header controls separated for mobile wrapping and preserves accessible names', async () => {
+    const transport = createMockTransport(makeSnapshot());
+    const adminApi = createMockAdminApi();
+    const unidade = makeUnidade({ nome: 'SIA Brasilia', slug: 'sia-brasilia' });
+
+    render(
+      <MemoryRouter>
+        <AdminView
+          transport={transport}
+          adminApi={adminApi}
+          unidade={unidade}
+          organizacaoNome="Teste"
+          organizacaoSlug="teste-d4fd3a"
+          isOrgAdmin
+          onLogout={vi.fn()}
+          isRoot
+        />
+      </MemoryRouter>,
+    );
+
+    const header = screen.getByRole('banner');
+    const orgLink = within(header).getByRole('link', { name: 'Organização' });
+    const nocLink = within(header).getByRole('link', { name: 'NOC' });
+    const themeBtn = within(header).getByRole('button', { name: 'Modo escuro' });
+    const logoutBtn = within(header).getByRole('button', { name: 'Sair' });
+    const devicesTab = within(header).getByRole('tab', {
+      name: 'Dispositivos e unidade',
+    });
+
+    expect(orgLink).toBeInTheDocument();
+    expect(nocLink).toBeInTheDocument();
+    expect(themeBtn).toBeInTheDocument();
+    expect(logoutBtn).toBeInTheDocument();
+    expect(devicesTab).toBeInTheDocument();
+
+    // Ensure external nav links (Organização/NOC) are NOT locked inside the same
+    // shrink-0 wrapper as theme toggle and Sair, preventing mobile overflow.
+    const actionsWrapper = logoutBtn.parentElement;
+    expect(actionsWrapper).not.toBeNull();
+    expect(actionsWrapper).toContainElement(themeBtn);
+    expect(actionsWrapper).not.toContainElement(orgLink);
+    expect(actionsWrapper).not.toContainElement(nocLink);
+  });
 });
