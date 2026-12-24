@@ -69,6 +69,7 @@ import {
   computeUnitOperationalDate,
   ensureActiveExpediente,
   getCurrentExpedienteReadOnly,
+  resolveEffectiveExpedienteStatus,
 } from '../services/expediente-rollover.js';
 import {
   executeWithIdempotency,
@@ -197,31 +198,37 @@ export async function registerUnidadeAdminRoutes(
             RETURNING *
           `;
           const unidade = mapUnidadeRow(rows[0]!);
-          const { dataOperacional, serverNow } = await computeUnitOperationalDate(
-            tx,
-            unidadeId,
-          );
+          let serverNow: string;
+          let expedienteStatus: 'aberto' | 'drenando' | 'encerrado';
 
-          let reopenedExpediente = false;
-          let expedienteStatus: 'aberto' | 'drenando' | 'encerrado' = 'aberto';
           if (input.recepcao_aberta) {
-            const reopenedRows = await tx<{ id: string }[]>`
-              UPDATE expedientes
-              SET status = 'aberto', encerrado_em = NULL, encerrado_por = NULL
-              WHERE unidade_id = ${unidadeId}
-                AND data_operacional = ${dataOperacional}::date
-                AND status IN ('drenando', 'encerrado')
-              RETURNING id
-            `;
-            reopenedExpediente = reopenedRows.length > 0;
+            const ensured = await ensureActiveExpediente(
+              tx,
+              human.organizacaoId!,
+              unidadeId,
+            );
+            serverNow = ensured.serverNow;
+            if (ensured.expediente.status !== 'aberto') {
+              await tx`
+                UPDATE expedientes
+                SET status = 'aberto', encerrado_em = NULL, encerrado_por = NULL
+                WHERE id = ${ensured.expediente.id}
+              `;
+            }
+            expedienteStatus = 'aberto';
           } else {
+            const opDate = await computeUnitOperationalDate(tx, unidadeId);
+            serverNow = opDate.serverNow;
             const currentExp = await tx<{ status: 'aberto' | 'drenando' | 'encerrado' }[]>`
               SELECT status FROM expedientes
               WHERE unidade_id = ${unidadeId}
-                AND data_operacional = ${dataOperacional}::date
+                AND data_operacional = ${opDate.dataOperacional}::date
               LIMIT 1
             `;
-            expedienteStatus = currentExp[0]?.status ?? 'aberto';
+            expedienteStatus = resolveEffectiveExpedienteStatus(
+              currentExp[0] ?? null,
+              false,
+            );
           }
 
           await emitQflowNotify(tx, {
@@ -231,14 +238,12 @@ export async function registerUnidadeAdminRoutes(
             criado_em: serverNow,
           });
 
-          if (reopenedExpediente) {
-            await emitQflowNotify(tx, {
-              organizacao_id: human.organizacaoId!,
-              unidade_id: unidadeId,
-              tipo: 'expediente_status_changed',
-              criado_em: serverNow,
-            });
-          }
+          await emitQflowNotify(tx, {
+            organizacao_id: human.organizacaoId!,
+            unidade_id: unidadeId,
+            tipo: 'expediente_status_changed',
+            criado_em: serverNow,
+          });
 
           return { unidade, expedienteStatus, serverNow };
         },

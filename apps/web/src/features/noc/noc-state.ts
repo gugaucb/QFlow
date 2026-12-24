@@ -170,7 +170,9 @@ const EMPTY_KPIS: KpiExpedienteDto = {
   taxa_conclusao: null,
 };
 
-export function createInitialNocState(): NocViewState {
+export function createInitialNocState(
+  initialExpedienteStatus: ExpedienteStatus = 'aberto',
+): NocViewState {
   return {
     organizacao: null,
     unidade: null,
@@ -180,7 +182,7 @@ export function createInitialNocState(): NocViewState {
     destinos: [],
     passagensById: {},
     hasFullExpedientePassagens: false,
-    expedienteStatus: 'aberto',
+    expedienteStatus: initialExpedienteStatus,
     rawKpisExpediente: EMPTY_KPIS,
     rawSeriesHorarias: [],
     dispositivosStatus: [],

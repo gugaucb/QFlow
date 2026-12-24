@@ -274,7 +274,11 @@ export const nocStreamEventSchema = z.discriminatedUnion('type', [
   ),
   createStreamEventSchema(
     'expediente_status_changed',
-    z.object({ status: expedienteStatusSchema, recepcao_aberta: z.boolean() }),
+    z.object({
+      status: expedienteStatusSchema,
+      recepcao_aberta: z.boolean(),
+      abertura_emergencial: z.boolean().optional(),
+    }),
   ),
   createStreamEventSchema('device_revoked', z.object({ dispositivo_id: uuidSchema })),
 ]);

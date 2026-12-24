@@ -15,7 +15,11 @@ import type {
   PassagemDto,
   UnidadeDto,
 } from './entities.js';
-import type { ExpedienteEncerramentoModo, ForcarPausaDesfecho } from '@qflow/domain';
+import type {
+  ExpedienteEncerramentoModo,
+  ExpedienteStatus,
+  ForcarPausaDesfecho,
+} from '@qflow/domain';
 
 export type TransportConnectionStatus =
   | 'connected'
@@ -134,7 +138,7 @@ export interface QueueTransport {
     unidadeId: string,
     recepcaoAberta: boolean,
     options?: { aberturaEmergencial?: boolean },
-  ): Promise<{ unidade: UnidadeDto }>;
+  ): Promise<{ unidade: UnidadeDto; expediente_status?: ExpedienteStatus }>;
 
   encerrarExpediente(
     unidadeId: string,

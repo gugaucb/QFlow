@@ -40,7 +40,10 @@ import {
   type AuthenticatedUnitActor,
 } from '../security/auth-guard.js';
 import type { AppSecurityContext } from '../server.js';
-import { getCurrentExpedienteReadOnly } from '../services/expediente-rollover.js';
+import {
+  getCurrentExpedienteReadOnly,
+  resolveEffectiveExpedienteStatus,
+} from '../services/expediente-rollover.js';
 import {
   PASSAGEM_CREATED_EVENT_TYPES,
   PASSAGEM_TRANSITION_EVENT_TYPES,
@@ -500,7 +503,10 @@ export async function registerStreamsRoutes(
               dicionario_rotulos: ctx.unidade.dicionario_rotulos,
             },
             filas_ativas: ctx.filas.filter((f) => f.ativo),
-            expediente_status: expediente?.status ?? 'aberto',
+            expediente_status: resolveEffectiveExpedienteStatus(
+              expediente,
+              ctx.unidade.recepcao_aberta,
+            ),
             last_seq: lastSeq,
             server_now: serverNow,
           });
@@ -578,7 +584,10 @@ export async function registerStreamsRoutes(
                   seq: event.seq,
                   server_now: serverNow,
                   data: {
-                    status: expediente?.status ?? 'aberto',
+                    status: resolveEffectiveExpedienteStatus(
+                      expediente,
+                      ctx.unidade.recepcao_aberta,
+                    ),
                     recepcao_aberta: ctx.unidade.recepcao_aberta,
                     abertura_emergencial: ctx.unidade.abertura_emergencial ?? false,
                   },
@@ -1043,7 +1052,10 @@ export async function registerStreamsRoutes(
                   seq: event.seq,
                   server_now: serverNow,
                   data: {
-                    status: expediente?.status ?? 'aberto',
+                    status: resolveEffectiveExpedienteStatus(
+                      expediente,
+                      ctx.unidade.recepcao_aberta,
+                    ),
                     recepcao_aberta: ctx.unidade.recepcao_aberta,
                   },
                 });
@@ -1108,7 +1120,10 @@ export async function registerStreamsRoutes(
             (p) => p.estado === 'esperando' || p.estado === 'em_atendimento',
           ),
           passagens_expediente: ctx.passagens,
-          expediente_status: expediente?.status ?? 'aberto',
+          expediente_status: resolveEffectiveExpedienteStatus(
+            expediente,
+            ctx.unidade.recepcao_aberta,
+          ),
           kpis_expediente: metricsData.kpis_expediente,
           series_horarias: metricsData.series_horarias,
           dispositivos_status: dispositivosStatus,
@@ -1291,8 +1306,12 @@ export async function registerStreamsRoutes(
                 seq: event.seq,
                 server_now: serverNow,
                 data: {
-                  status: expediente?.status ?? 'aberto',
+                  status: resolveEffectiveExpedienteStatus(
+                    expediente,
+                    ctx.unidade.recepcao_aberta,
+                  ),
                   recepcao_aberta: ctx.unidade.recepcao_aberta,
+                  abertura_emergencial: ctx.unidade.abertura_emergencial ?? false,
                 },
               });
               handle.sendEvent('kpis_updated', {

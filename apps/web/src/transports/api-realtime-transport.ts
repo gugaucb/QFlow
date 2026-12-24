@@ -30,7 +30,11 @@ import type {
   TvStreamSnapshot,
   UnidadeDto,
 } from '@qflow/contracts';
-import type { ExpedienteEncerramentoModo, ForcarPausaDesfecho } from '@qflow/domain';
+import type {
+  ExpedienteEncerramentoModo,
+  ExpedienteStatus,
+  ForcarPausaDesfecho,
+} from '@qflow/domain';
 import { promoteTvHistoryItem } from '../lib/tv-announcement-queue.js';
 import { ServerClockOffset } from './clock-offset.js';
 import {
@@ -1399,7 +1403,7 @@ export class ApiRealtimeTransport implements QueueTransport {
     unidadeId: string,
     recepcaoAberta: boolean,
     options?: { aberturaEmergencial?: boolean },
-  ): Promise<{ unidade: UnidadeDto }> {
+  ): Promise<{ unidade: UnidadeDto; expediente_status?: ExpedienteStatus }> {
     return this.requestJson({
       method: 'PATCH',
       path: `/api/v1/unidades/${encodeURIComponent(unidadeId)}/recepcao`,

@@ -55,6 +55,16 @@ import {
   isMesaPinLocked,
   validateCsvDateRange,
 } from './admin-state.js';
+import {
+  resolveControleExpedienteState,
+  type ControleExpedienteTone,
+} from './expediente-control.js';
+
+const CONTROLE_TONE_CLASS: Record<ControleExpedienteTone, string> = {
+  ok: 'text-[var(--qf-status-ok-ink)]',
+  warn: 'text-[var(--qf-status-warn-ink)]',
+  error: 'text-[var(--qf-status-error-ink)]',
+};
 
 export interface OperacaoTabProps {
   unidade: UnidadeDto;
@@ -96,7 +106,7 @@ export function OperacaoTab({
   atendentes,
   passagensAtivas,
   alertasAtivos,
-  expedienteStatus = 'aberto',
+  expedienteStatus: expedienteStatusProp,
   nowMs,
   organizacaoSlug,
   hideExternalNavLinks = false,
@@ -113,6 +123,9 @@ export function OperacaoTab({
       ? buildCanonicalUnitPath(organizacaoSlug, unidade.slug, 'mesa')
       : null;
 
+  const expedienteStatus: ExpedienteStatus =
+    expedienteStatusProp ?? (unidade.recepcao_aberta ? 'aberto' : 'encerrado');
+
   const horarioEvaluation = useMemo(
     () =>
       avaliarHorarioFuncionamento(
@@ -121,6 +134,22 @@ export function OperacaoTab({
         nowMs,
       ),
     [unidade.horarios_funcionamento, unidade.timezone, nowMs],
+  );
+
+  const controleState = useMemo(
+    () =>
+      resolveControleExpedienteState({
+        expedienteStatus,
+        recepcaoAberta: unidade.recepcao_aberta,
+        aberturaEmergencial: Boolean(unidade.abertura_emergencial),
+        horarioEvaluation,
+      }),
+    [
+      expedienteStatus,
+      unidade.recepcao_aberta,
+      unidade.abertura_emergencial,
+      horarioEvaluation,
+    ],
   );
 
   const horarioResumoTexto = useMemo(() => {
@@ -250,13 +279,23 @@ export function OperacaoTab({
             })
           : await transport.toggleRecepcao(unidade.id, next);
       onUnidadeUpdated(res.unidade);
-      if (res.unidade.recepcao_aberta) {
+      if (res.expediente_status) {
+        onExpedienteStatusChange?.(res.expediente_status);
+      } else if (res.unidade.recepcao_aberta) {
         onExpedienteStatusChange?.('aberto');
       }
       if (aberturaEmergencial === true) {
         onFeedback('Abertura emergencial ativada para emissão de senhas fora do horário.');
       } else if (aberturaEmergencial === false) {
         onFeedback('Abertura emergencial encerrada.');
+      } else if (
+        res.unidade.recepcao_aberta &&
+        horarioEvaluation.configurado &&
+        !horarioEvaluation.dentroHorario
+      ) {
+        onFeedback(
+          'Recepção habilitada para o próximo horário de funcionamento. O Totem permanece fechado fora do horário; use Abertura emergencial para atender agora.',
+        );
       } else {
         onFeedback(
           res.unidade.recepcao_aberta
@@ -527,40 +566,51 @@ export function OperacaoTab({
                 Controle do expediente
               </h2>
               <span
-                className={`text-[length:var(--qf-text-body-sm)] font-semibold ${
-                  expedienteStatus === 'encerrado'
-                    ? 'text-[var(--qf-status-error-ink)]'
-                    : expedienteStatus === 'drenando'
-                      ? 'text-[var(--qf-status-warn-ink)]'
-                      : 'text-[var(--qf-status-ok-ink)]'
-                }`}
+                data-testid="expediente-status-badge"
+                className={`text-[length:var(--qf-text-body-sm)] font-semibold ${CONTROLE_TONE_CLASS[controleState.statusTone]}`}
               >
-                {expedienteStatus === 'encerrado'
-                  ? 'Expediente encerrado'
-                  : expedienteStatus === 'drenando'
-                    ? 'Drenando restantes'
-                    : 'Expediente aberto'}
+                {controleState.statusLabel}
               </span>
             </div>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Abertura e fechamento do Totem dependem exclusivamente deste controle operacional.
+              {controleState.subtitle}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {expedienteStatus !== 'aberto' ? (
+            {controleState.primaryAction ? (
               <PillButton
-                variant="primary"
-                icon={<Play size={16} strokeWidth={2.25} />}
-                onClick={() => void handleToggleRecepcao(true)}
+                type="button"
+                variant={controleState.primaryAction.variant}
+                icon={
+                  controleState.primaryAction.kind === 'emergencial' ? (
+                    <Clock size={16} strokeWidth={2.25} />
+                  ) : (
+                    <Play size={16} strokeWidth={2.25} />
+                  )
+                }
+                onClick={() =>
+                  controleState.primaryAction!.kind === 'emergencial'
+                    ? void handleToggleRecepcao(true, true)
+                    : void handleToggleRecepcao(true)
+                }
                 disabled={busyAction}
               >
-                {expedienteStatus === 'drenando'
-                  ? 'Retomar expediente'
-                  : 'Iniciar expediente'}
+                {controleState.primaryAction.label}
               </PillButton>
             ) : null}
-            {expedienteStatus !== 'encerrado' ? (
+            {controleState.secondaryEmergencyAction ? (
               <PillButton
+                type="button"
+                variant="secondary"
+                onClick={() => void handleToggleRecepcao(true, false)}
+                disabled={busyAction}
+              >
+                {controleState.secondaryEmergencyAction.label}
+              </PillButton>
+            ) : null}
+            {controleState.showEncerrarButton ? (
+              <PillButton
+                type="button"
                 variant="danger"
                 icon={<Power size={16} strokeWidth={2.25} />}
                 onClick={() => setShowEncerrarModal(true)}
@@ -577,8 +627,8 @@ export function OperacaoTab({
             id="switch-recepcao-aberta"
             checked={unidade.recepcao_aberta}
             onChange={(next) => void handleToggleRecepcao(next)}
-            label={unidade.recepcao_aberta ? 'Recepção aberta' : 'Recepção fechada'}
-            description="Alterna a emissão de novas senhas no Totem preservando as senhas já emitidas."
+            label={controleState.switchLabel}
+            description={controleState.switchDescription}
             disabled={busyAction}
           />
         </div>
@@ -590,7 +640,7 @@ export function OperacaoTab({
               <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
                 Horário de funcionamento
               </span>
-              {unidade.abertura_emergencial ? (
+              {controleState.showEmergencyOperatingHoursBadge ? (
                 <span
                   data-testid="operating-hours-status-badge"
                   className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-warn-ink)]"
@@ -617,30 +667,6 @@ export function OperacaoTab({
               {horarioResumoTexto}
             </p>
           </div>
-
-          {horarioEvaluation.configurado &&
-          !horarioEvaluation.dentroHorario &&
-          expedienteStatus === 'aberto' ? (
-            unidade.abertura_emergencial ? (
-              <PillButton
-                type="button"
-                variant="secondary"
-                disabled={busyAction}
-                onClick={() => void handleToggleRecepcao(true, false)}
-              >
-                Encerrar abertura emergencial
-              </PillButton>
-            ) : (
-              <PillButton
-                type="button"
-                variant="secondary"
-                disabled={busyAction}
-                onClick={() => void handleToggleRecepcao(true, true)}
-              >
-                Abertura emergencial
-              </PillButton>
-            )
-          ) : null}
         </div>
       </section>
 

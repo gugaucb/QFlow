@@ -1199,6 +1199,18 @@ describe('Visão 4 — Dashboard Admin Bento (/admin)', () => {
         expediente_status: 'aberto' as const,
       };
       const transport = createMockTransport(snapshot);
+      vi.mocked(transport.toggleRecepcao).mockImplementationOnce(
+        async (_u, recepcaoAberta, options) => ({
+          unidade: makeUnidade({
+            recepcao_aberta: recepcaoAberta,
+            horarios_funcionamento: horarios,
+            abertura_emergencial: recepcaoAberta
+              ? (options?.aberturaEmergencial ?? false)
+              : false,
+          }),
+          expediente_status: 'aberto',
+        }),
+      );
       const adminApi = createMockAdminApi();
 
       render(
@@ -1226,6 +1238,325 @@ describe('Visão 4 — Dashboard Admin Bento (/admin)', () => {
           aberturaEmergencial: true,
         });
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows Iniciar expediente (not Expediente aberto) on first access when recepcao_aberta is false before snapshot arrives', () => {
+    const transport: QueueTransport = {
+      ...createMockTransport(makeSnapshot()),
+      connect: vi.fn(() => ({ close: vi.fn() })),
+    };
+    const adminApi = createMockAdminApi();
+    const unidadeClosed = makeUnidade({ recepcao_aberta: false });
+
+    render(
+      <MemoryRouter>
+        <AdminView
+          transport={transport}
+          adminApi={adminApi}
+          unidade={unidadeClosed}
+          isRoot
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('expediente-status-badge')).not.toHaveTextContent(
+      /Expediente aberto/i,
+    );
+    expect(
+      screen.getByRole('button', { name: /Iniciar expediente/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Encerrar expediente/i })).toBeNull();
+  });
+
+  it('shows Recepção pausada and Reabrir recepção when expediente is aberto but recepcao_aberta is false', async () => {
+    const snapshot = {
+      ...makeSnapshot(),
+      expediente_status: 'aberto' as const,
+    };
+    const transport = createMockTransport(snapshot);
+    const adminApi = createMockAdminApi();
+    const unidadePaused = makeUnidade({
+      recepcao_aberta: false,
+      horarios_funcionamento: null,
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminView
+          transport={transport}
+          adminApi={adminApi}
+          unidade={unidadePaused}
+          isRoot
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+        /^Recepção pausada$/,
+      );
+    });
+    expect(
+      screen.getByRole('button', { name: /Reabrir recepção/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Encerrar expediente/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('adapts header badge, switch label, and emergency actions when outside operating hours', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 2026-12-14 is Monday; 12:30 BRT = 15:30Z (lunch break)
+    vi.setSystemTime(new Date('2026-12-14T15:30:00.000Z'));
+    try {
+      const horarios = createDefaultHorariosFuncionamento();
+      const unidade = makeUnidade({
+        recepcao_aberta: true,
+        horarios_funcionamento: horarios,
+        abertura_emergencial: false,
+      });
+      const snapshot = {
+        ...makeSnapshot({ server_now: '2026-12-14T15:30:00.000Z' }),
+        expediente_status: 'aberto' as const,
+      };
+      const transport = createMockTransport(snapshot);
+      vi.mocked(transport.toggleRecepcao).mockImplementationOnce(
+        async (_u, recepcaoAberta, options) => ({
+          unidade: makeUnidade({
+            recepcao_aberta: recepcaoAberta,
+            horarios_funcionamento: horarios,
+            abertura_emergencial: recepcaoAberta
+              ? (options?.aberturaEmergencial ?? false)
+              : false,
+          }),
+          expediente_status: 'aberto',
+        }),
+      );
+      const adminApi = createMockAdminApi();
+
+      render(
+        <MemoryRouter>
+          <AdminView
+            unidade={unidade}
+            transport={transport}
+            adminApi={adminApi}
+            isRoot
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Fora do horário$/,
+        );
+      });
+      expect(screen.getByTestId('expediente-status-badge')).not.toHaveTextContent(
+        /Expediente aberto/i,
+      );
+      expect(
+        screen.getByRole('switch', {
+          name: /Recepção programada \(pausada fora do horário\)/i,
+        }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Abertura emergencial/i }),
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Abertura emergencial ativa$/,
+        );
+      });
+      expect(
+        screen.getByRole('button', { name: /Encerrar abertura emergencial/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('switch', { name: /Recepção aberta \(emergencial\)/i }),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('allows Abertura emergencial when expediente is encerrado outside operating hours', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-14T15:30:00.000Z'));
+    try {
+      const horarios = createDefaultHorariosFuncionamento();
+      const unidade = makeUnidade({
+        recepcao_aberta: false,
+        horarios_funcionamento: horarios,
+        abertura_emergencial: false,
+      });
+      const snapshot = {
+        ...makeSnapshot({ server_now: '2026-12-14T15:30:00.000Z' }),
+        expediente_status: 'encerrado' as const,
+      };
+      const transport = createMockTransport(snapshot);
+      vi.mocked(transport.toggleRecepcao).mockImplementationOnce(
+        async (_u, recepcaoAberta, options) => ({
+          unidade: makeUnidade({
+            recepcao_aberta: recepcaoAberta,
+            horarios_funcionamento: horarios,
+            abertura_emergencial: recepcaoAberta
+              ? (options?.aberturaEmergencial ?? false)
+              : false,
+          }),
+          expediente_status: 'aberto',
+        }),
+      );
+      const adminApi = createMockAdminApi();
+
+      render(
+        <MemoryRouter>
+          <AdminView
+            unidade={unidade}
+            transport={transport}
+            adminApi={adminApi}
+            isRoot
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Fora do horário · Expediente encerrado$/,
+        );
+      });
+      expect(screen.queryByRole('button', { name: /Encerrar expediente/i })).toBeNull();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Abertura emergencial/i }),
+      );
+      await waitFor(() => {
+        expect(transport.toggleRecepcao).toHaveBeenCalledWith(UNIT_1_ID, true, {
+          aberturaEmergencial: true,
+        });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows Drenando restantes with Abertura emergencial when draining outside operating hours', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-14T15:30:00.000Z'));
+    try {
+      const horarios = createDefaultHorariosFuncionamento();
+      const unidade = makeUnidade({
+        recepcao_aberta: false,
+        horarios_funcionamento: horarios,
+        abertura_emergencial: false,
+      });
+      const snapshot = {
+        ...makeSnapshot({ server_now: '2026-12-14T15:30:00.000Z' }),
+        expediente_status: 'drenando' as const,
+      };
+      const transport = createMockTransport(snapshot);
+      vi.mocked(transport.toggleRecepcao).mockImplementationOnce(
+        async (_u, recepcaoAberta, options) => ({
+          unidade: makeUnidade({
+            recepcao_aberta: recepcaoAberta,
+            horarios_funcionamento: horarios,
+            abertura_emergencial: recepcaoAberta
+              ? (options?.aberturaEmergencial ?? false)
+              : false,
+          }),
+          expediente_status: 'aberto',
+        }),
+      );
+      const adminApi = createMockAdminApi();
+
+      render(
+        <MemoryRouter>
+          <AdminView
+            unidade={unidade}
+            transport={transport}
+            adminApi={adminApi}
+            isRoot
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Drenando restantes$/,
+        );
+      });
+      expect(
+        screen.getByRole('button', { name: /Abertura emergencial/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Encerrar expediente/i }),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('transitions automatically from Expediente aberto to Fora do horário when crossing schedule boundary', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 2026-12-14 is Monday; 11:59 BRT = 14:59Z
+    vi.setSystemTime(new Date('2026-12-14T14:59:00.000Z'));
+    try {
+      const horarios = createDefaultHorariosFuncionamento();
+      const unidade = makeUnidade({
+        recepcao_aberta: true,
+        horarios_funcionamento: horarios,
+        abertura_emergencial: false,
+      });
+      const snapshot = {
+        ...makeSnapshot({ server_now: '2026-12-14T14:59:00.000Z' }),
+        expediente_status: 'aberto' as const,
+      };
+      const transport = createMockTransport(snapshot);
+      vi.mocked(transport.toggleRecepcao).mockImplementationOnce(
+        async (_u, recepcaoAberta, options) => ({
+          unidade: makeUnidade({
+            recepcao_aberta: recepcaoAberta,
+            horarios_funcionamento: horarios,
+            abertura_emergencial: recepcaoAberta
+              ? (options?.aberturaEmergencial ?? false)
+              : false,
+          }),
+          expediente_status: 'aberto',
+        }),
+      );
+      const adminApi = createMockAdminApi();
+
+      render(
+        <MemoryRouter>
+          <AdminView
+            unidade={unidade}
+            transport={transport}
+            adminApi={adminApi}
+            isRoot
+          />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Expediente aberto$/,
+        );
+      });
+
+      await act(async () => {
+        vi.setSystemTime(new Date('2026-12-14T15:00:05.000Z'));
+        vi.advanceTimersByTime(65_000);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('expediente-status-badge')).toHaveTextContent(
+          /^Fora do horário$/,
+        );
+      });
+      expect(
+        screen.getByRole('button', { name: /Abertura emergencial/i }),
+      ).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

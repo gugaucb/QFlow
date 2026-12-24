@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -116,7 +116,11 @@ export function AdminView({
 
   const [activeTab, setActiveTab] = useState<AdminTabKey>(initialTab);
   const [localUnidade, setLocalUnidade] = useState<UnidadeDto>(unidade);
-  const [nocState, setNocState] = useState<NocViewState>(() => createInitialNocState());
+  const initialRecepcaoAbertaRef = useRef(localUnidade.recepcao_aberta);
+  initialRecepcaoAbertaRef.current = localUnidade.recepcao_aberta;
+  const [nocState, setNocState] = useState<NocViewState>(() =>
+    createInitialNocState(unidade.recepcao_aberta ? 'aberto' : 'encerrado'),
+  );
   const [atendentes, setAtendentes] = useState<AtendenteDto[]>([]);
   const [dispositivos, setDispositivos] = useState<DispositivoPareadoDto[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -190,7 +194,9 @@ export function AdminView({
   }, [adminApi, localUnidade.id]);
 
   useEffect(() => {
-    setNocState(createInitialNocState());
+    setNocState(
+      createInitialNocState(initialRecepcaoAbertaRef.current ? 'aberto' : 'encerrado'),
+    );
 
     const sub = transport.connect(
       'noc',
@@ -206,11 +212,28 @@ export function AdminView({
         onEvent: (event) => {
           setNocState((prev) => applyNocEvent(prev, event));
           if (event.type === 'expediente_status_changed') {
-            setLocalUnidade((prev) =>
-              prev.recepcao_aberta === event.data.recepcao_aberta
-                ? prev
-                : { ...prev, recepcao_aberta: event.data.recepcao_aberta },
-            );
+            setLocalUnidade((prev) => {
+              const nextRecepcao = event.data.recepcao_aberta;
+              const nextEmergencial =
+                event.data.abertura_emergencial !== undefined
+                  ? event.data.abertura_emergencial
+                  : prev.abertura_emergencial;
+              if (
+                prev.recepcao_aberta === nextRecepcao &&
+                prev.abertura_emergencial === nextEmergencial
+              ) {
+                return prev;
+              }
+              const updated: UnidadeDto = {
+                ...prev,
+                recepcao_aberta: nextRecepcao,
+                ...(nextEmergencial !== undefined
+                  ? { abertura_emergencial: nextEmergencial }
+                  : {}),
+              };
+              onUnidadeUpdated?.(updated);
+              return updated;
+            });
           }
         },
       },

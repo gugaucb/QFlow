@@ -60,6 +60,7 @@ import {
   trocarAtendenteMesa,
   type EventoDominio,
   type ExpedienteEncerramentoModo,
+  type ExpedienteStatus,
   type ForcarPausaDesfecho,
   type Mesa,
   type Passagem,
@@ -935,6 +936,18 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
             data: { kpis_expediente: kpis, series_horarias: series },
           });
         }
+        if (hints.expedienteStatusChanged) {
+          emitNoc({
+            type: 'expediente_status_changed',
+            seq,
+            server_now: serverNow,
+            data: {
+              status: d.expediente.status,
+              recepcao_aberta: d.recepcao_aberta,
+              abertura_emergencial: this.state.unidade.abertura_emergencial ?? false,
+            },
+          });
+        }
       } else if (sub.stream === 'ticket') {
         const emitTicket = (ev: TicketStreamEvent) =>
           (sub.handlers as StreamHandlers<'ticket'>).onEvent(ev);
@@ -1473,7 +1486,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     _unidadeId: string,
     recepcaoAberta: boolean,
     options?: { aberturaEmergencial?: boolean },
-  ): Promise<{ unidade: UnidadeDto }> {
+  ): Promise<{ unidade: UnidadeDto; expediente_status?: ExpedienteStatus }> {
     const nextEmergencial = recepcaoAberta
       ? (options?.aberturaEmergencial ?? false)
       : false;
@@ -1483,6 +1496,15 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       abertura_emergencial: nextEmergencial,
       atualizado_em: this.nowIso(),
     };
+    const nextExpediente =
+      recepcaoAberta && this.state.domainState.expediente.status !== 'aberto'
+        ? {
+            ...this.state.domainState.expediente,
+            status: 'aberto' as const,
+            encerrado_em: null,
+            encerrado_por: null,
+          }
+        : this.state.domainState.expediente;
     this.commitState(
       {
         ...this.state,
@@ -1490,11 +1512,12 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         domainState: {
           ...this.state.domainState,
           recepcao_aberta: recepcaoAberta,
+          expediente: nextExpediente,
         },
       },
-      { unitConfigUpdated: true },
+      { unitConfigUpdated: true, expedienteStatusChanged: true },
     );
-    return { unidade: nextUnidade };
+    return { unidade: nextUnidade, expediente_status: nextExpediente.status };
   }
 
   async encerrarExpediente(

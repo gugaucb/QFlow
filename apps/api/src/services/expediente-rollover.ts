@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type postgres from 'postgres';
 import type { ExpedienteDto } from '@qflow/contracts';
+import type { ExpedienteStatus } from '@qflow/domain';
 import type { DatabaseRuntime } from '../db/client.js';
 import {
   mapExpedienteRow,
@@ -225,6 +226,21 @@ export async function ensureActiveExpediente(
     serverNow,
     autoClosedCount,
   };
+}
+
+/**
+ * Resolves the effective Expediente status when today's row may not exist yet:
+ * on first access (`expediente === null`) with `recepcao_aberta === false`, the
+ * day has not started (`'encerrado'`).
+ */
+export function resolveEffectiveExpedienteStatus(
+  expediente: Pick<ExpedienteDto, 'status'> | null,
+  recepcaoAberta: boolean,
+): ExpedienteStatus {
+  if (expediente) {
+    return expediente.status;
+  }
+  return recepcaoAberta ? 'aberto' : 'encerrado';
 }
 
 /**
