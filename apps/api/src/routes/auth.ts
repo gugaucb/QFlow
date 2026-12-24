@@ -20,7 +20,11 @@ import {
   fetchServerNow,
   toIsoString,
 } from '../http/error-envelope.js';
-import { AUTH_LOGIN_RATE_LIMIT } from '../plugins/rate-limit.js';
+import {
+  AUTH_LOGIN_CLIENT_RATE_LIMIT,
+  AUTH_LOGIN_RATE_LIMIT,
+  createClientRateLimitPreHandler,
+} from '../plugins/rate-limit.js';
 import { authenticateHuman } from '../security/auth-guard.js';
 import { signAccessToken } from '../security/jwt.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
@@ -153,12 +157,18 @@ export async function registerAuthRoutes(
 ): Promise<void> {
   const { dbRuntime, env } = context;
   const authBodyLimit = Math.min(env.BODY_LIMIT_BYTES, AUTH_ROUTE_BODY_LIMIT_BYTES);
+  const enforceLoginClientLimit = createClientRateLimitPreHandler(
+    app,
+    context.metrics,
+    AUTH_LOGIN_CLIENT_RATE_LIMIT,
+  );
 
   app.post(
     '/api/v1/auth/login',
     {
       bodyLimit: authBodyLimit,
       config: { rateLimit: AUTH_LOGIN_RATE_LIMIT },
+      preHandler: enforceLoginClientLimit,
     },
     async (request, reply) => {
       const input = loginInputSchema.parse(request.body);

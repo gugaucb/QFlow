@@ -1077,6 +1077,28 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
     });
     expect(bobAllowed.statusCode).toBe(200);
 
+    // Client-scoped ceiling (30/10 min per IP) stops password spraying across fresh e-mails
+    // from the same source IP even though each e-mail has its own untouched bucket.
+    let sprayBlocked = 0;
+    let sprayBlockedMax: number | undefined;
+    for (let i = 0; i < 25; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        remoteAddress: '127.0.0.1',
+        headers: { 'x-forwarded-for': '192.0.2.50' },
+        payload: { email: `spray-${i}@example.invalid`, senha: 'WrongPass123!' },
+      });
+      if (res.statusCode === 429) {
+        sprayBlocked += 1;
+        sprayBlockedMax ??= res.json().error.details.max as number;
+      } else {
+        expect(res.statusCode).toBe(401);
+      }
+    }
+    expect(sprayBlocked).toBeGreaterThanOrEqual(5);
+    expect(sprayBlockedMax).toBe(30);
+
     // Auth routes enforce tighter 16 KiB bodyLimit -> 413
     const oversizedAuthRes = await app.inject({
       method: 'POST',

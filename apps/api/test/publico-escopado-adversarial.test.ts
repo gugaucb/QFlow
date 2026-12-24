@@ -509,6 +509,27 @@ describe('Seam 2: Consulta pública escopada, fallback seguro /u/:slug, metadado
     });
     expect(otherUnitSameIp.statusCode).toBe(200);
     expect(otherUnitSameIp.json().data.token_publico).toBe(alfaSulTicket.tokenPublico);
+
+    // Shared client-scoped ceiling (45/min per IP across legacy + scoped lookup routes)
+    // stops verifier-code guessing by rotating slug/org/unit identifiers.
+    let lookupSprayBlocked = 0;
+    let lookupSprayBlockedMax: number | undefined;
+    for (let i = 0; i < 35; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/v1/publico/o/spray-org-${i}/u/spray-unit-${i}/consultar`,
+        remoteAddress: rateIp,
+        payload: { codigo: 'G-001', codigo_verificador: 'ZZZZ' },
+      });
+      if (res.statusCode === 429) {
+        lookupSprayBlocked += 1;
+        lookupSprayBlockedMax ??= res.json().error.details.max as number;
+      } else {
+        expect(res.statusCode).toBe(404);
+      }
+    }
+    expect(lookupSprayBlocked).toBeGreaterThanOrEqual(5);
+    expect(lookupSprayBlockedMax).toBe(45);
   });
 
   it('2. hardens legacy POST /api/v1/publico/unidades/:slug/consultar to fail safely when slug is ambiguous across active Organizations', async () => {

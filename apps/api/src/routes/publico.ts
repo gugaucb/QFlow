@@ -16,8 +16,10 @@ import {
   toIsoString,
 } from '../http/error-envelope.js';
 import {
+  PUBLICO_CONSULTAR_CLIENT_RATE_LIMIT,
   PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT,
   PUBLICO_CONSULTAR_RATE_LIMIT,
+  createClientRateLimitPreHandler,
 } from '../plugins/rate-limit.js';
 import type { AppSecurityContext } from '../server.js';
 import { loadUnitOperationalContext } from '../services/unidade-state.js';
@@ -104,6 +106,13 @@ export async function registerPublicoRoutes(
   context: AppSecurityContext,
 ): Promise<void> {
   const { dbRuntime } = context;
+  // Shared across both public lookup forms so an attacker cannot alternate
+  // legacy and scoped URLs to double the per-IP verifier-code budget.
+  const enforcePublicConsultaClientLimit = createClientRateLimitPreHandler(
+    app,
+    context.metrics,
+    PUBLICO_CONSULTAR_CLIENT_RATE_LIMIT,
+  );
 
   app.get('/api/v1/publico/senhas/:token', async (request, reply) => {
     const rawToken = (request.params as { token: string }).token ?? '';
@@ -165,7 +174,10 @@ export async function registerPublicoRoutes(
 
   app.post(
     '/api/v1/publico/o/:orgSlug/u/:unitSlug/consultar',
-    { config: { rateLimit: PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT } },
+    {
+      config: { rateLimit: PUBLICO_CONSULTAR_ESCOPADO_RATE_LIMIT },
+      preHandler: enforcePublicConsultaClientLimit,
+    },
     async (request, reply) => {
       const params = request.params as { orgSlug?: string; unitSlug?: string };
       const orgSlug = parseSlugParam(params.orgSlug, 'Organização');
@@ -189,7 +201,10 @@ export async function registerPublicoRoutes(
 
   app.post(
     '/api/v1/publico/unidades/:slug/consultar',
-    { config: { rateLimit: PUBLICO_CONSULTAR_RATE_LIMIT } },
+    {
+      config: { rateLimit: PUBLICO_CONSULTAR_RATE_LIMIT },
+      preHandler: enforcePublicConsultaClientLimit,
+    },
     async (request, reply) => {
       const { slug: rawSlug } = request.params as { slug?: string };
       const slug = parseSlugParam(rawSlug, 'Unidade');
