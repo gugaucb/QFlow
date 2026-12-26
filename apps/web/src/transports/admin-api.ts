@@ -16,6 +16,7 @@ import type {
   DispositivoTipo,
   EventoSenhaTipo,
   HorariosFuncionamentoPorDia,
+  QFlowLocale,
   TemplateNichoKey,
 } from '@qflow/domain';
 import {
@@ -91,6 +92,7 @@ export interface AtualizarMesaPayload {
 export interface AtualizarConfiguracoesUnidadePayload {
   nome?: string;
   timezone?: string;
+  locale?: QFlowLocale;
   hora_virada_expediente?: string;
   horario_funcionamento?: string;
   horarios_funcionamento?: HorariosFuncionamentoPorDia | null;
@@ -125,12 +127,14 @@ export interface ConfirmarDispositivoPayload {
   codigo: string;
   tipo: DispositivoTipo;
   apelido: string;
+  locale?: QFlowLocale | null;
   mesa_padrao_id?: string | null;
   escopos?: DispositivoEscopoPayload[];
 }
 
 export interface AtualizarDispositivoPayload {
   apelido?: string;
+  locale?: QFlowLocale | null;
   mesa_padrao_id?: string | null;
   escopos?: DispositivoEscopoPayload[];
 }
@@ -146,6 +150,7 @@ export interface ExportarCsvParams {
   de: string;
   ate: string;
   tipo?: EventoSenhaTipo;
+  locale?: QFlowLocale;
 }
 
 export interface ReaplicarTemplateResult {
@@ -427,6 +432,9 @@ export function createAdminUnitApi(options: AuthedApiOptions = {}): AdminUnitApi
       });
       if (query.tipo) {
         search.set('tipo', query.tipo);
+      }
+      if (query.locale) {
+        search.set('locale', query.locale);
       }
       const { content, contentDisposition } = await callAuthedText(
         `${unitBase(unidadeId)}/auditoria/export.csv?${search.toString()}`,

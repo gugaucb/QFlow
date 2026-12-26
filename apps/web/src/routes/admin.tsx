@@ -106,6 +106,7 @@ export function CanonicalAdminRoute() {
       transport={transport}
       adminApi={adminApi}
       unidade={scope.unidadeDto}
+      usuarioLocale={scope.usuario.locale ?? null}
       organizacaoNome={scope.organizacao.nome}
       organizacaoSlug={scope.organizacao.slug}
       unidades={unidades}

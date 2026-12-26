@@ -14,6 +14,7 @@ import {
   RotateCcw,
   UserCheck,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
   AlertaOperacionalDto,
   AtendenteDto,
@@ -27,9 +28,10 @@ import type {
   UnidadeDto,
 } from '@qflow/contracts';
 import {
+  EVENTO_SENHA_TIPOS,
   avaliarHorarioFuncionamento,
   formatHorariosFuncionamentoResumo,
-  formatProximoRetorno,
+  resolveQFlowLocale,
   type EventoSenhaTipo,
   type ExpedienteEncerramentoModo,
   type ExpedienteStatus,
@@ -40,6 +42,7 @@ import {
   SECONDARY_PILL_LINK_CLASS,
   SegmentedControl,
 } from '../../components/ui/index.js';
+import { formatDateTime } from '../../i18n/index.js';
 import {
   buildCanonicalUnitPath,
   isValidCanonicalSlug,
@@ -49,8 +52,6 @@ import type { AdminUnitApi } from '../../transports/admin-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
 import {
-  EVENTO_TIPO_LABELS,
-  formatIsoDateTimePtBr,
   getUnitOperationalDateIso,
   isMesaPinLocked,
   validateCsvDateRange,
@@ -115,6 +116,8 @@ export function OperacaoTab({
   onMesasRefresh,
   onFeedback,
 }: OperacaoTabProps) {
+  const { t, i18n } = useTranslation('admin');
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
   const [busyAction, setBusyAction] = useState(false);
   const canShowExternalNav =
     !hideExternalNavLinks && isValidCanonicalSlug(organizacaoSlug ?? undefined);
@@ -152,12 +155,106 @@ export function OperacaoTab({
     ],
   );
 
+  const localizedExpediente = useMemo(() => {
+    const sit = controleState.situation;
+    const configured = horarioEvaluation.configurado;
+    const foraHorario = configured && !horarioEvaluation.dentroHorario;
+    switch (sit) {
+      case 'encerrado_fora_horario':
+        return {
+          statusLabel: t('expediente.situations.encerrado_fora_horario.statusLabel'),
+          subtitle: t('expediente.situations.encerrado_fora_horario.subtitle'),
+          primaryLabel: t('expediente.situations.encerrado_fora_horario.primaryAction'),
+          secondaryLabel: null,
+          switchLabel: t('expediente.situations.encerrado_fora_horario.switchLabel'),
+          switchDescription: t('expediente.situations.encerrado_fora_horario.switchDescription'),
+        };
+      case 'encerrado':
+        return {
+          statusLabel: t('expediente.situations.encerrado.statusLabel'),
+          subtitle: configured
+            ? t('expediente.situations.encerrado.subtitleConfigured')
+            : t('expediente.situations.encerrado.subtitleDefault'),
+          primaryLabel: t('expediente.situations.encerrado.primaryAction'),
+          secondaryLabel: null,
+          switchLabel: t('expediente.situations.encerrado.switchLabel'),
+          switchDescription: t('expediente.situations.encerrado.switchDescription'),
+        };
+      case 'drenando':
+        return {
+          statusLabel: t('expediente.situations.drenando.statusLabel'),
+          subtitle: foraHorario
+            ? t('expediente.situations.drenando.subtitleOutside')
+            : t('expediente.situations.drenando.subtitleDefault'),
+          primaryLabel: foraHorario
+            ? t('expediente.situations.drenando.primaryActionOutside')
+            : t('expediente.situations.drenando.primaryActionDefault'),
+          secondaryLabel: null,
+          switchLabel: t('expediente.situations.drenando.switchLabel'),
+          switchDescription: t('expediente.situations.drenando.switchDescription'),
+        };
+      case 'abertura_emergencial':
+        return {
+          statusLabel: t('expediente.situations.abertura_emergencial.statusLabel'),
+          subtitle: t('expediente.situations.abertura_emergencial.subtitle'),
+          primaryLabel: null,
+          secondaryLabel: t('expediente.situations.abertura_emergencial.secondaryEmergencyAction'),
+          switchLabel: t('expediente.situations.abertura_emergencial.switchLabel'),
+          switchDescription: t('expediente.situations.abertura_emergencial.switchDescription'),
+        };
+      case 'fora_horario':
+        return {
+          statusLabel: t('expediente.situations.fora_horario.statusLabel'),
+          subtitle: t('expediente.situations.fora_horario.subtitle'),
+          primaryLabel: t('expediente.situations.fora_horario.primaryAction'),
+          secondaryLabel: null,
+          switchLabel: unidade.recepcao_aberta
+            ? t('expediente.situations.fora_horario.switchLabelOpen')
+            : t('expediente.situations.fora_horario.switchLabelClosed'),
+          switchDescription: unidade.recepcao_aberta
+            ? t('expediente.situations.fora_horario.switchDescriptionOpen')
+            : t('expediente.situations.fora_horario.switchDescriptionClosed'),
+        };
+      case 'recepcao_pausada':
+        return {
+          statusLabel: t('expediente.situations.recepcao_pausada.statusLabel'),
+          subtitle: t('expediente.situations.recepcao_pausada.subtitle'),
+          primaryLabel: t('expediente.situations.recepcao_pausada.primaryAction'),
+          secondaryLabel: null,
+          switchLabel: t('expediente.situations.recepcao_pausada.switchLabel'),
+          switchDescription: t('expediente.situations.recepcao_pausada.switchDescription'),
+        };
+      case 'aberto':
+        return {
+          statusLabel: t('expediente.situations.aberto.statusLabel'),
+          subtitle: configured
+            ? t('expediente.situations.aberto.subtitleConfigured')
+            : t('expediente.situations.aberto.subtitleDefault'),
+          primaryLabel: null,
+          secondaryLabel: null,
+          switchLabel: t('expediente.situations.aberto.switchLabel'),
+          switchDescription: t('expediente.situations.aberto.switchDescription'),
+        };
+    }
+  }, [controleState.situation, horarioEvaluation.configurado, horarioEvaluation.dentroHorario, t, unidade.recepcao_aberta]);
+
   const horarioResumoTexto = useMemo(() => {
     if (unidade.horarios_funcionamento) {
       return formatHorariosFuncionamentoResumo(unidade.horarios_funcionamento);
     }
-    return unidade.horario_funcionamento || 'Sem controle automático de horário';
-  }, [unidade.horarios_funcionamento, unidade.horario_funcionamento]);
+    return unidade.horario_funcionamento || t('operatingHours.noAutoControl');
+  }, [unidade.horarios_funcionamento, unidade.horario_funcionamento, t]);
+
+  const nextReturnText = useMemo(() => {
+    const proximo = horarioEvaluation.proximoPeriodo;
+    if (!proximo) return t('operatingHours.nextReturnNone');
+    if (proximo.offsetDias === 0) return t('operatingHours.nextReturnToday', { time: proximo.periodo.inicio });
+    if (proximo.offsetDias === 1) return t('operatingHours.nextReturnTomorrow', { time: proximo.periodo.inicio });
+    return t('operatingHours.nextReturnDay', {
+      day: t(`weekdays.${proximo.dia}`),
+      time: proximo.periodo.inicio,
+    });
+  }, [horarioEvaluation.proximoPeriodo, t]);
 
   // Encerrar expediente modal
   const [showEncerrarModal, setShowEncerrarModal] = useState(false);
@@ -246,14 +343,14 @@ export function OperacaoTab({
         setNextCursorSeq(res.next_cursor_seq);
       } catch (err) {
         onFeedback(
-          err instanceof Error ? err.message : 'Não foi possível carregar os eventos.',
+          err instanceof Error ? err.message : t('operacao.feedback.eventsLoadError'),
           true,
         );
       } finally {
         setLoadingEventos(false);
       }
     },
-    [adminApi, unidade.id, filtroTipo, filtroData, onFeedback],
+    [adminApi, unidade.id, filtroTipo, filtroData, onFeedback, t],
   );
 
   useEffect(() => {
@@ -285,27 +382,25 @@ export function OperacaoTab({
         onExpedienteStatusChange?.('aberto');
       }
       if (aberturaEmergencial === true) {
-        onFeedback('Abertura emergencial ativada para emissão de senhas fora do horário.');
+        onFeedback(t('operacao.feedback.emergencyActivated'));
       } else if (aberturaEmergencial === false) {
-        onFeedback('Abertura emergencial encerrada.');
+        onFeedback(t('operacao.feedback.emergencyEnded'));
       } else if (
         res.unidade.recepcao_aberta &&
         horarioEvaluation.configurado &&
         !horarioEvaluation.dentroHorario
       ) {
-        onFeedback(
-          'Recepção habilitada para o próximo horário de funcionamento. O Totem permanece fechado fora do horário; use Abertura emergencial para atender agora.',
-        );
+        onFeedback(t('operacao.feedback.receptionScheduled'));
       } else {
         onFeedback(
           res.unidade.recepcao_aberta
-            ? 'Expediente iniciado e recepção aberta para emissão de senhas.'
-            : 'Recepção fechada temporariamente para novas emissões.',
+            ? t('operacao.feedback.receptionOpened')
+            : t('operacao.feedback.receptionClosed'),
         );
       }
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao atualizar recepção.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.receptionUpdateError'),
         true,
       );
     } finally {
@@ -322,13 +417,13 @@ export function OperacaoTab({
       setShowEncerrarModal(false);
       onFeedback(
         modo === 'drenar'
-          ? 'Entrada fechada. O expediente permanecerá drenando as senhas restantes.'
-          : 'Expediente encerrado imediatamente.',
+          ? t('operacao.feedback.dayDraining')
+          : t('operacao.feedback.dayClosed'),
       );
       await loadPendencias();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao encerrar expediente.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.dayCloseError'),
         true,
       );
     } finally {
@@ -361,7 +456,7 @@ export function OperacaoTab({
   async function handleSubmitMesa(e: FormEvent) {
     e.preventDefault();
     if (!mesaNome.trim() || !mesaEtapaId || !mesaDestinoId) {
-      onFeedback('Informe nome, Etapa e Destino da Mesa.', true);
+      onFeedback(t('operacao.feedback.mesaMissingFields'), true);
       return;
     }
     setBusyAction(true);
@@ -375,7 +470,7 @@ export function OperacaoTab({
           fila_ids: effectiveFilaIds,
           ativo: mesaAtivo,
         });
-        onFeedback('Mesa atualizada.');
+        onFeedback(t('operacao.feedback.mesaUpdated'));
       } else {
         await adminApi.criarMesa(unidade.id, {
           nome: mesaNome.trim(),
@@ -383,13 +478,13 @@ export function OperacaoTab({
           destino_id: mesaDestinoId,
           fila_ids: effectiveFilaIds,
         });
-        onFeedback('Mesa criada.');
+        onFeedback(t('operacao.feedback.mesaCreated'));
       }
       setMesaModalOpen(false);
       await onMesasRefresh();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar Mesa.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.mesaSaveError'),
         true,
       );
     } finally {
@@ -406,11 +501,11 @@ export function OperacaoTab({
     try {
       await transport.trocarAtendenteMesa(unidade.id, trocarMesa.id, novoAtendenteId);
       setTrocarMesa(null);
-      onFeedback(`Atendente atualizado na ${trocarMesa.nome}.`);
+      onFeedback(t('operacao.feedback.attendantSwapped', { name: trocarMesa.nome }));
       await onMesasRefresh();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao trocar atendente.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.attendantSwapError'),
         true,
       );
     } finally {
@@ -423,7 +518,7 @@ export function OperacaoTab({
       return;
     }
     if (desfecho === 'encaminhar' && !pausaDestinoId) {
-      onFeedback('Selecione o Destino para encaminhar antes de pausar.', true);
+      onFeedback(t('operacao.feedback.pauseSelectDestination'), true);
       return;
     }
     setBusyAction(true);
@@ -435,11 +530,11 @@ export function OperacaoTab({
         desfecho === 'encaminhar' ? pausaDestinoId : undefined,
       );
       setPausaMesa(null);
-      onFeedback(`${pausaMesa.nome} colocada em pausa.`);
+      onFeedback(t('operacao.feedback.mesaPaused', { name: pausaMesa.nome }));
       await onMesasRefresh();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao forçar pausa.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.pauseError'),
         true,
       );
     } finally {
@@ -451,11 +546,11 @@ export function OperacaoTab({
     setBusyAction(true);
     try {
       await transport.destravarPinMesa(unidade.id, mesaId);
-      onFeedback('Bloqueio de PIN removido.');
+      onFeedback(t('operacao.feedback.pinUnlocked'));
       await onMesasRefresh();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao destravar PIN.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.pinUnlockError'),
         true,
       );
     } finally {
@@ -467,11 +562,11 @@ export function OperacaoTab({
     setBusyAction(true);
     try {
       await transport.reinserirPassagem(unidade.id, passagemId);
-      onFeedback('Senha reinserida no fim da fila com novo relógio de SLA.');
+      onFeedback(t('operacao.feedback.ticketRequeued'));
       await loadPendencias();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao reinserir senha.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.requeueError'),
         true,
       );
     } finally {
@@ -492,11 +587,11 @@ export function OperacaoTab({
         reencaminharDestinoId,
       );
       setReencaminharTarget(null);
-      onFeedback('Destino atualizado preservando o horário de entrada original.');
+      onFeedback(t('operacao.feedback.destinationUpdated'));
       await loadPendencias();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao reencaminhar destino.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.reforwardError'),
         true,
       );
     } finally {
@@ -515,6 +610,7 @@ export function OperacaoTab({
       const file = await adminApi.exportarCsvAuditoria(unidade.id, {
         de: csvDe,
         ate: csvAte,
+        locale: activeLocale,
         ...(filtroTipo ? { tipo: filtroTipo } : {}),
       });
       if (typeof URL.createObjectURL === 'function') {
@@ -526,10 +622,10 @@ export function OperacaoTab({
         anchor.click();
         URL.revokeObjectURL(url);
       }
-      onFeedback(`Arquivo ${file.filename} exportado.`);
+      onFeedback(t('operacao.feedback.csvExported', { filename: file.filename }));
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao exportar CSV.',
+        err instanceof ApiTransportError ? err.message : t('operacao.feedback.csvExportError'),
         true,
       );
     } finally {
@@ -563,21 +659,21 @@ export function OperacaoTab({
           <div>
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-                Controle do expediente
+                {t('expediente.cardTitle')}
               </h2>
               <span
                 data-testid="expediente-status-badge"
                 className={`text-[length:var(--qf-text-body-sm)] font-semibold ${CONTROLE_TONE_CLASS[controleState.statusTone]}`}
               >
-                {controleState.statusLabel}
+                {localizedExpediente.statusLabel}
               </span>
             </div>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              {controleState.subtitle}
+              {localizedExpediente.subtitle}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {controleState.primaryAction ? (
+            {controleState.primaryAction && localizedExpediente.primaryLabel ? (
               <PillButton
                 type="button"
                 variant={controleState.primaryAction.variant}
@@ -595,17 +691,17 @@ export function OperacaoTab({
                 }
                 disabled={busyAction}
               >
-                {controleState.primaryAction.label}
+                {localizedExpediente.primaryLabel}
               </PillButton>
             ) : null}
-            {controleState.secondaryEmergencyAction ? (
+            {controleState.secondaryEmergencyAction && localizedExpediente.secondaryLabel ? (
               <PillButton
                 type="button"
                 variant="secondary"
                 onClick={() => void handleToggleRecepcao(true, false)}
                 disabled={busyAction}
               >
-                {controleState.secondaryEmergencyAction.label}
+                {localizedExpediente.secondaryLabel}
               </PillButton>
             ) : null}
             {controleState.showEncerrarButton ? (
@@ -616,7 +712,7 @@ export function OperacaoTab({
                 onClick={() => setShowEncerrarModal(true)}
                 disabled={busyAction}
               >
-                Encerrar expediente
+                {t('expediente.closeServiceDay')}
               </PillButton>
             ) : null}
           </div>
@@ -627,8 +723,8 @@ export function OperacaoTab({
             id="switch-recepcao-aberta"
             checked={unidade.recepcao_aberta}
             onChange={(next) => void handleToggleRecepcao(next)}
-            label={controleState.switchLabel}
-            description={controleState.switchDescription}
+            label={localizedExpediente.switchLabel}
+            description={localizedExpediente.switchDescription}
             disabled={busyAction}
           />
         </div>
@@ -638,28 +734,31 @@ export function OperacaoTab({
             <div className="flex flex-wrap items-center gap-2">
               <Clock size={15} strokeWidth={2.25} className="text-[var(--qf-ink-muted)]" aria-hidden="true" />
               <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-                Horário de funcionamento
+                {t('expediente.operatingHoursTitle')}
               </span>
               {controleState.showEmergencyOperatingHoursBadge ? (
                 <span
                   data-testid="operating-hours-status-badge"
                   className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-warn-ink)]"
                 >
-                  Abertura emergencial ativa
+                  {t('operatingHours.emergencyActive')}
                 </span>
               ) : horarioEvaluation.configurado && horarioEvaluation.dentroHorario && horarioEvaluation.periodoAtual ? (
                 <span
                   data-testid="operating-hours-status-badge"
                   className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-ok-ink)]"
                 >
-                  Dentro do horário ({horarioEvaluation.periodoAtual.inicio}–{horarioEvaluation.periodoAtual.fim})
+                  {t('operatingHours.withinHours', {
+                    start: horarioEvaluation.periodoAtual.inicio,
+                    end: horarioEvaluation.periodoAtual.fim,
+                  })}
                 </span>
               ) : horarioEvaluation.configurado && !horarioEvaluation.dentroHorario ? (
                 <span
                   data-testid="operating-hours-status-badge"
                   className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-status-warn-ink)]"
                 >
-                  Fora do horário · {formatProximoRetorno(horarioEvaluation.proximoPeriodo)}
+                  {t('operatingHours.outsideHours', { next: nextReturnText })}
                 </span>
               ) : null}
             </div>
@@ -673,15 +772,19 @@ export function OperacaoTab({
       {/* Alertas Ativos Reais */}
       <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-5">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-          Alertas operacionais
+          {t('operacao.alerts.title')}
         </h2>
         <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-          {aguardandoCount} aguardando · {emAtendimentoCount} em atendimento · {puladas.length} puladas
+          {t('operacao.alerts.summary', {
+            count: aguardandoCount,
+            inService: emAtendimentoCount,
+            skipped: puladas.length,
+          })}
         </p>
 
         {alertasAtivos.length === 0 ? (
           <div className="mt-5 rounded-2xl bg-[var(--qf-surface-recessed)] px-4 py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Nenhum alerta ativo no momento. Dispositivos e Mesas operam dentro do esperado.
+            {t('operacao.alerts.empty')}
           </div>
         ) : (
           <ul className="mt-4 divide-y divide-[var(--qf-border)]">
@@ -712,7 +815,7 @@ export function OperacaoTab({
                     onClick={() => void handleDestravarPin(alerta.recurso_id)}
                     icon={<KeyRound size={15} strokeWidth={2.25} />}
                   >
-                    Destravar PIN
+                    {t('operacao.alerts.unlockPin')}
                   </PillButton>
                 ) : null}
               </li>
@@ -726,10 +829,10 @@ export function OperacaoTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Mesas
+              {t('operacao.mesas.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Gerencie postos de atendimento, troca de Atendente, pausa assistida e desbloqueio de PIN.
+              {t('operacao.mesas.subtitle')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -741,7 +844,7 @@ export function OperacaoTab({
                 className={SECONDARY_PILL_LINK_CLASS}
               >
                 <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
-                <span>Abrir painel das mesas</span>
+                <span>{t('operacao.mesas.openBoard')}</span>
               </a>
             ) : null}
             <PillButton
@@ -749,7 +852,7 @@ export function OperacaoTab({
               icon={<Plus size={16} strokeWidth={2.25} />}
               onClick={openCreateMesaModal}
             >
-              Nova mesa
+              {t('operacao.mesas.newMesa')}
             </PillButton>
           </div>
         </div>
@@ -757,7 +860,7 @@ export function OperacaoTab({
         <div className="mt-4 divide-y divide-[var(--qf-border)]">
           {mesas.length === 0 ? (
             <p className="py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Nenhuma Mesa cadastrada nesta Unidade.
+              {t('operacao.mesas.empty')}
             </p>
           ) : (
             mesas.map((mesa) => {
@@ -784,8 +887,8 @@ export function OperacaoTab({
                         {mesa.nome}
                       </span>
                       <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                        {MESA_STATUS_LABELS[mesa.status]}
-                        {!mesa.ativo ? ' · Inativa' : ''}
+                        {t(`mesaStatus.${mesa.status}`)}
+                        {!mesa.ativo ? t('operacao.mesas.inactiveSuffix') : ''}
                       </span>
                       {activePassagem ? (
                         <span className="qf-mono text-[length:var(--qf-text-code-ticket)] font-bold text-[var(--qf-status-ok-ink)]">
@@ -794,11 +897,11 @@ export function OperacaoTab({
                       ) : null}
                     </div>
                     <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                      {etapa?.nome ?? 'Etapa'} · {destino?.nome ?? 'Destino'}
+                      {etapa?.nome ?? t('common.stageFallback')} · {destino?.nome ?? t('common.destinationFallback')}
                       {mesa.atendente_atual_nome
-                        ? ` · Atendente: ${mesa.atendente_atual_nome}`
-                        : ' · Sem atendente'}
-                      {filaPrefixos ? ` · Filas: ${filaPrefixos}` : ''}
+                        ? t('operacao.mesas.attendantLabel', { name: mesa.atendente_atual_nome })
+                        : t('operacao.mesas.noAttendant')}
+                      {filaPrefixos ? t('operacao.mesas.queuesLabel', { prefixes: filaPrefixos }) : ''}
                     </p>
                   </div>
 
@@ -810,7 +913,7 @@ export function OperacaoTab({
                         onClick={() => void handleDestravarPin(mesa.id)}
                         disabled={busyAction}
                       >
-                        Destravar PIN
+                        {t('operacao.mesas.unlockPin')}
                       </PillButton>
                     ) : null}
                     <PillButton
@@ -824,7 +927,7 @@ export function OperacaoTab({
                       }}
                       disabled={activeAtendentes.length === 0}
                     >
-                      Trocar atendente
+                      {t('operacao.mesas.swapAttendant')}
                     </PillButton>
                     <PillButton
                       variant="secondary"
@@ -837,14 +940,14 @@ export function OperacaoTab({
                         setPausaDestinoId(firstOther?.id ?? activeDestinos[0]?.id ?? '');
                       }}
                     >
-                      Forçar pausa
+                      {t('operacao.mesas.forcePause')}
                     </PillButton>
                     <PillButton
                       variant="secondary"
                       icon={<Pencil size={15} strokeWidth={2.25} />}
                       onClick={() => openEditMesaModal(mesa)}
                     >
-                      Editar
+                      {t('common.edit')}
                     </PillButton>
                     {canonicalMesaPath && mesa.ativo ? (
                       <a
@@ -854,7 +957,7 @@ export function OperacaoTab({
                         className={SECONDARY_PILL_LINK_CLASS}
                       >
                         <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
-                        <span>Abrir tela</span>
+                        <span>{t('operacao.mesas.openScreen')}</span>
                       </a>
                     ) : null}
                   </div>
@@ -870,19 +973,19 @@ export function OperacaoTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Auditoria e exceções
+              {t('operacao.auditoria.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Recupere senhas puladas, ajuste destinos encaminhados e exporte a trilha do expediente.
+              {t('operacao.auditoria.subtitle')}
             </p>
           </div>
           <SegmentedControl
-            ariaLabel="Modo de auditoria"
+            ariaLabel={t('operacao.auditoria.modeAria')}
             value={auditoriaTab}
             onChange={setAuditoriaTab}
             options={[
-              { value: 'pendencias', label: 'Pendências e exceções' },
-              { value: 'timeline', label: 'Linha do tempo' },
+              { value: 'pendencias', label: t('operacao.auditoria.tabPendencias') },
+              { value: 'timeline', label: t('operacao.auditoria.tabTimeline') },
             ]}
           />
         </div>
@@ -891,12 +994,12 @@ export function OperacaoTab({
           <div className="mt-5 grid grid-cols-1 gap-6 @4xl:grid-cols-2">
             <div>
               <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
-                Senhas puladas ({puladas.length})
+                {t('operacao.auditoria.skippedHeading', { count: puladas.length })}
               </h3>
               <div className="mt-3 divide-y divide-[var(--qf-border)]">
                 {puladas.length === 0 ? (
                   <p className="py-3 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    Nenhuma senha pulada pendente neste expediente.
+                    {t('operacao.auditoria.skippedEmpty')}
                   </p>
                 ) : (
                   puladas.map((p) => {
@@ -912,7 +1015,7 @@ export function OperacaoTab({
                             {p.codigo}
                           </span>
                           <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                            {fila?.nome ?? 'Fila'} · {destino?.nome ?? 'Destino'}
+                            {fila?.nome ?? t('common.queueFallback')} · {destino?.nome ?? t('common.destinationFallback')}
                           </p>
                         </div>
                         <PillButton
@@ -921,7 +1024,7 @@ export function OperacaoTab({
                           onClick={() => void handleReinserir(p.id)}
                           disabled={busyAction}
                         >
-                          Reinserir na fila
+                          {t('operacao.auditoria.requeue')}
                         </PillButton>
                       </div>
                     );
@@ -932,12 +1035,12 @@ export function OperacaoTab({
 
             <div>
               <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
-                Encaminhadas aguardando ({encaminhadas.length})
+                {t('operacao.auditoria.forwardedHeading', { count: encaminhadas.length })}
               </h3>
               <div className="mt-3 divide-y divide-[var(--qf-border)]">
                 {encaminhadas.length === 0 ? (
                   <p className="py-3 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    Nenhuma senha aguardando em etapa posterior.
+                    {t('operacao.auditoria.forwardedEmpty')}
                   </p>
                 ) : (
                   encaminhadas.map((p) => {
@@ -952,7 +1055,9 @@ export function OperacaoTab({
                             {p.codigo}
                           </span>
                           <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                            Destino atual: {destino?.nome ?? 'Destino'}
+                            {t('operacao.auditoria.currentDestination', {
+                              name: destino?.nome ?? t('common.destinationFallback'),
+                            })}
                           </p>
                         </div>
                         <PillButton
@@ -964,7 +1069,7 @@ export function OperacaoTab({
                             setReencaminharDestinoId(nextDest?.id ?? '');
                           }}
                         >
-                          Reencaminhar destino
+                          {t('operacao.auditoria.reforward')}
                         </PillButton>
                       </div>
                     );
@@ -982,7 +1087,7 @@ export function OperacaoTab({
                     htmlFor="audit-filtro-tipo"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Tipo de evento
+                    {t('operacao.auditoria.filterEventType')}
                   </label>
                   <select
                     id="audit-filtro-tipo"
@@ -990,10 +1095,10 @@ export function OperacaoTab({
                     onChange={(e) => setFiltroTipo(e.target.value as EventoSenhaTipo | '')}
                     className="mt-1 min-h-[42px] rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]"
                   >
-                    <option value="">Todos os eventos</option>
-                    {Object.entries(EVENTO_TIPO_LABELS).map(([key, label]) => (
+                    <option value="">{t('operacao.auditoria.allEvents')}</option>
+                    {EVENTO_SENHA_TIPOS.map((key) => (
                       <option key={key} value={key}>
-                        {label}
+                        {t(`eventTypes.${key}`)}
                       </option>
                     ))}
                   </select>
@@ -1003,7 +1108,7 @@ export function OperacaoTab({
                     htmlFor="audit-filtro-data"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Data operacional
+                    {t('operacao.auditoria.filterDate')}
                   </label>
                   <input
                     id="audit-filtro-data"
@@ -1021,7 +1126,7 @@ export function OperacaoTab({
                     htmlFor="audit-csv-de"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Exportar de
+                    {t('operacao.auditoria.exportFrom')}
                   </label>
                   <input
                     id="audit-csv-de"
@@ -1036,7 +1141,7 @@ export function OperacaoTab({
                     htmlFor="audit-csv-ate"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Até
+                    {t('operacao.auditoria.exportTo')}
                   </label>
                   <input
                     id="audit-csv-ate"
@@ -1052,7 +1157,7 @@ export function OperacaoTab({
                   onClick={() => void handleExportarCsv()}
                   disabled={exportingCsv}
                 >
-                  {exportingCsv ? 'Exportando...' : 'Exportar CSV'}
+                  {exportingCsv ? t('operacao.auditoria.exportingCsv') : t('operacao.auditoria.exportCsv')}
                 </PillButton>
               </div>
             </div>
@@ -1061,10 +1166,10 @@ export function OperacaoTab({
               <table className="w-full border-collapse text-left text-[length:var(--qf-text-table-compact)]">
                 <thead>
                   <tr className="border-b border-[var(--qf-border-strong)] text-[var(--qf-ink-muted)]">
-                    <th className="py-2.5 pr-4 font-semibold">Sequência</th>
-                    <th className="py-2.5 pr-4 font-semibold">Evento</th>
-                    <th className="py-2.5 pr-4 font-semibold">Horário</th>
-                    <th className="py-2.5 font-semibold">Detalhes</th>
+                    <th className="py-2.5 pr-4 font-semibold">{t('operacao.auditoria.colSeq')}</th>
+                    <th className="py-2.5 pr-4 font-semibold">{t('operacao.auditoria.colEvent')}</th>
+                    <th className="py-2.5 pr-4 font-semibold">{t('operacao.auditoria.colTime')}</th>
+                    <th className="py-2.5 font-semibold">{t('operacao.auditoria.colDetails')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--qf-border)]">
@@ -1072,8 +1177,8 @@ export function OperacaoTab({
                     <tr>
                       <td colSpan={4} className="py-4 text-[var(--qf-ink-muted)]">
                         {loadingEventos
-                          ? 'Carregando linha do tempo...'
-                          : 'Nenhum evento encontrado para os filtros aplicados.'}
+                          ? t('operacao.auditoria.loadingTimeline')
+                          : t('operacao.auditoria.emptyTimeline')}
                       </td>
                     </tr>
                   ) : (
@@ -1083,10 +1188,14 @@ export function OperacaoTab({
                           #{ev.seq}
                         </td>
                         <td className="py-2.5 pr-4 font-semibold text-[var(--qf-ink)]">
-                          {EVENTO_TIPO_LABELS[ev.tipo] ?? ev.tipo}
+                          {t(`eventTypes.${ev.tipo}`)}
                         </td>
                         <td className="py-2.5 pr-4 qf-tabular-nums text-[var(--qf-ink-muted)]">
-                          {formatIsoDateTimePtBr(ev.criado_em)}
+                          {formatDateTime(ev.criado_em, activeLocale, {
+                            dateStyle: 'short',
+                            timeStyle: 'medium',
+                            timeZone: unidade.timezone,
+                          }) || t('common.noRecord')}
                         </td>
                         <td className="py-2.5 text-[var(--qf-ink-muted)]">
                           {typeof ev.payload.codigo === 'string' ? (
@@ -1112,7 +1221,7 @@ export function OperacaoTab({
                   onClick={() => void loadEventos(nextCursorSeq)}
                   disabled={loadingEventos}
                 >
-                  {loadingEventos ? 'Carregando...' : 'Carregar mais'}
+                  {loadingEventos ? t('common.loading') : t('operacao.auditoria.loadMore')}
                 </PillButton>
               </div>
             ) : null}
@@ -1123,16 +1232,20 @@ export function OperacaoTab({
       {/* Modal Encerrar Expediente */}
       {showEncerrarModal ? (
         <ModalDialog
-          title="Confirmar encerramento do expediente"
-          description="Revise as pendências atuais antes de escolher como encerrar o dia."
+          title={t('operacao.modals.closeDayTitle')}
+          description={t('operacao.modals.closeDayDescription')}
           onClose={() => setShowEncerrarModal(false)}
         >
           <div className="rounded-2xl bg-[var(--qf-surface-recessed)] p-4 qf-tabular-nums">
             <p className="text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]">
-              Resumo de pendências
+              {t('operacao.modals.pendingSummaryTitle')}
             </p>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              {aguardandoCount} esperando · {emAtendimentoCount} em atendimento · {puladas.length} puladas
+              {t('operacao.modals.pendingSummaryBody', {
+                waiting: aguardandoCount,
+                inService: emAtendimentoCount,
+                skipped: puladas.length,
+              })}
             </p>
           </div>
 
@@ -1143,7 +1256,7 @@ export function OperacaoTab({
               disabled={busyAction}
               className="w-full"
             >
-              Fechar entrada e atender restantes
+              {t('operacao.modals.closeDrain')}
             </PillButton>
             <PillButton
               variant="danger"
@@ -1151,14 +1264,14 @@ export function OperacaoTab({
               disabled={busyAction}
               className="w-full"
             >
-              Encerrar agora
+              {t('operacao.modals.closeImmediate')}
             </PillButton>
             <PillButton
               variant="secondary"
               onClick={() => setShowEncerrarModal(false)}
               className="w-full"
             >
-              Cancelar
+              {t('common.cancel')}
             </PillButton>
           </div>
         </ModalDialog>
@@ -1167,7 +1280,11 @@ export function OperacaoTab({
       {/* Modal Criar/Editar Mesa */}
       {mesaModalOpen ? (
         <ModalDialog
-          title={editingMesa ? `Editar ${editingMesa.nome}` : 'Nova mesa'}
+          title={
+            editingMesa
+              ? t('operacao.modals.editMesaTitle', { name: editingMesa.nome })
+              : t('operacao.modals.newMesaTitle')
+          }
           onClose={() => setMesaModalOpen(false)}
         >
           <form onSubmit={handleSubmitMesa} className="space-y-4">
@@ -1176,7 +1293,7 @@ export function OperacaoTab({
                 htmlFor="mesa-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome da mesa
+                {t('operacao.modals.mesaNameLabel')}
               </label>
               <input
                 id="mesa-nome-input"
@@ -1185,7 +1302,7 @@ export function OperacaoTab({
                 value={mesaNome}
                 onChange={(e) => setMesaNome(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="Ex.: Mesa 04"
+                placeholder={t('operacao.modals.mesaNamePlaceholder')}
               />
             </div>
 
@@ -1194,7 +1311,7 @@ export function OperacaoTab({
                 htmlFor="mesa-etapa-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Etapa
+                {t('operacao.modals.stageLabel')}
               </label>
               <select
                 id="mesa-etapa-select"
@@ -1224,7 +1341,7 @@ export function OperacaoTab({
                 htmlFor="mesa-destino-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Destino
+                {t('operacao.modals.destinationLabel')}
               </label>
               <select
                 id="mesa-destino-select"
@@ -1243,7 +1360,7 @@ export function OperacaoTab({
             {selectedEtapaObj?.ordem === 1 ? (
               <div>
                 <span className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-                  Filas atendidas nesta Mesa
+                  {t('operacao.modals.queuesServedLabel')}
                 </span>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {activeFilas.map((fila) => {
@@ -1278,7 +1395,7 @@ export function OperacaoTab({
                 id="mesa-ativo-switch"
                 checked={mesaAtivo}
                 onChange={setMesaAtivo}
-                label="Mesa ativa"
+                label={t('operacao.modals.mesaActiveLabel')}
               />
             ) : null}
 
@@ -1287,10 +1404,10 @@ export function OperacaoTab({
                 variant="secondary"
                 onClick={() => setMesaModalOpen(false)}
               >
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busyAction}>
-                Salvar mesa
+                {t('operacao.modals.saveMesa')}
               </PillButton>
             </div>
           </form>
@@ -1300,8 +1417,8 @@ export function OperacaoTab({
       {/* Modal Trocar Atendente */}
       {trocarMesa ? (
         <ModalDialog
-          title={`Trocar atendente: ${trocarMesa.nome}`}
-          description="O atendimento em andamento na Mesa é preservado durante a troca."
+          title={t('operacao.modals.swapTitle', { name: trocarMesa.nome })}
+          description={t('operacao.modals.swapDescription')}
           onClose={() => setTrocarMesa(null)}
         >
           <form onSubmit={handleTrocarAtendente} className="space-y-4">
@@ -1310,7 +1427,7 @@ export function OperacaoTab({
                 htmlFor="trocar-atendente-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Novo atendente
+                {t('operacao.modals.newAttendantLabel')}
               </label>
               <select
                 id="trocar-atendente-select"
@@ -1327,10 +1444,10 @@ export function OperacaoTab({
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setTrocarMesa(null)}>
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busyAction}>
-                Confirmar troca
+                {t('operacao.modals.confirmSwap')}
               </PillButton>
             </div>
           </form>
@@ -1340,11 +1457,11 @@ export function OperacaoTab({
       {/* Modal Forcar Pausa (4 opcoes) */}
       {pausaMesa ? (
         <ModalDialog
-          title={`Forçar pausa: ${pausaMesa.nome}`}
+          title={t('operacao.modals.forcePauseTitle', { name: pausaMesa.nome })}
           description={
             pausaActivePassagem
-              ? `A senha ${pausaActivePassagem.codigo} está em atendimento. Escolha o desfecho antes de pausar.`
-              : 'Nenhuma senha está em atendimento neste posto no momento.'
+              ? t('operacao.modals.forcePauseWithTicket', { code: pausaActivePassagem.codigo })
+              : t('operacao.modals.forcePauseEmpty')
           }
           onClose={() => setPausaMesa(null)}
         >
@@ -1357,7 +1474,7 @@ export function OperacaoTab({
                   onClick={() => void handleForcarPausa('concluir')}
                   disabled={busyAction}
                 >
-                  Concluir atendimento atual e pausar
+                  {t('operacao.modals.completeAndPause')}
                 </PillButton>
 
                 <div className="rounded-2xl bg-[var(--qf-surface-recessed)] p-4 space-y-2.5">
@@ -1365,7 +1482,7 @@ export function OperacaoTab({
                     htmlFor="pausa-destino-select"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Destino para encaminhamento
+                    {t('operacao.modals.forwardDestLabel')}
                   </label>
                   <select
                     id="pausa-destino-select"
@@ -1390,7 +1507,7 @@ export function OperacaoTab({
                       activeDestinos.filter((d) => d.id !== pausaMesa.destino_id).length === 0
                     }
                   >
-                    Encaminhar e pausar
+                    {t('operacao.modals.forwardAndPause')}
                   </PillButton>
                 </div>
 
@@ -1400,7 +1517,7 @@ export function OperacaoTab({
                   onClick={() => void handleForcarPausa('devolver_espera')}
                   disabled={busyAction}
                 >
-                  Devolver ao topo da fila e pausar
+                  {t('operacao.modals.returnToTopAndPause')}
                 </PillButton>
               </>
             ) : (
@@ -1410,7 +1527,7 @@ export function OperacaoTab({
                 onClick={() => void handleForcarPausa(undefined)}
                 disabled={busyAction}
               >
-                Pausar mesa agora
+                {t('operacao.modals.pauseNow')}
               </PillButton>
             )}
 
@@ -1419,7 +1536,7 @@ export function OperacaoTab({
               className="w-full"
               onClick={() => setPausaMesa(null)}
             >
-              Cancelar
+              {t('common.cancel')}
             </PillButton>
           </div>
         </ModalDialog>
@@ -1428,8 +1545,8 @@ export function OperacaoTab({
       {/* Modal Reencaminhar Destino */}
       {reencaminharTarget ? (
         <ModalDialog
-          title={`Reencaminhar senha ${reencaminharTarget.codigo}`}
-          description="Atualiza o destino preservando o horário de entrada original da passagem."
+          title={t('operacao.modals.reforwardTitle', { code: reencaminharTarget.codigo })}
+          description={t('operacao.modals.reforwardDescription')}
           onClose={() => setReencaminharTarget(null)}
         >
           <form onSubmit={handleReencaminhar} className="space-y-4">
@@ -1438,7 +1555,7 @@ export function OperacaoTab({
                 htmlFor="reencaminhar-destino-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Novo destino
+                {t('operacao.modals.newDestinationLabel')}
               </label>
               <select
                 id="reencaminhar-destino-select"
@@ -1460,10 +1577,10 @@ export function OperacaoTab({
                 variant="secondary"
                 onClick={() => setReencaminharTarget(null)}
               >
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busyAction}>
-                Confirmar destino
+                {t('operacao.modals.confirmDestination')}
               </PillButton>
             </div>
           </form>

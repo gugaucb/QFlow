@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Volume2,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
   DestinoDto,
   EtapaDto,
@@ -16,8 +17,9 @@ import type {
 } from '@qflow/contracts';
 import {
   CURATED_SWATCHES,
-  NICHE_TEMPLATES,
   TEMPLATE_NICHO_KEYS,
+  getNicheTemplate,
+  resolveQFlowLocale,
   type CorSwatchKey,
   type TemplateNichoKey,
 } from '@qflow/domain';
@@ -30,7 +32,6 @@ import { TotemQueueIcon } from '../totem/TotemQueueIcon.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
 import {
   QUEUE_ICON_OPTIONS,
-  TEMPLATE_NICHO_DESCRIPTIONS,
   canReapplyNicheTemplate,
   sortFilasForAdmin,
   validateFilaForm,
@@ -67,6 +68,8 @@ export function FilasFluxoTab({
   onRefreshAll,
   onFeedback,
 }: FilasFluxoTabProps) {
+  const { t, i18n } = useTranslation('admin');
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
   const [busy, setBusy] = useState(false);
 
   // Fila drawer state
@@ -119,14 +122,21 @@ export function FilasFluxoTab({
     () => [...etapas].sort((a, b) => a.ordem - b.ordem),
     [etapas],
   );
-  const reapplyGuard = useMemo(
-    () =>
-      canReapplyNicheTemplate({
-        recepcaoAberta: unidade.recepcao_aberta,
-        passagensAtivas,
-      }),
-    [unidade.recepcao_aberta, passagensAtivas],
-  );
+  const reapplyGuard = useMemo(() => {
+    const raw = canReapplyNicheTemplate({
+      recepcaoAberta: unidade.recepcao_aberta,
+      passagensAtivas,
+    });
+    if (raw.allowed) {
+      return raw;
+    }
+    return {
+      allowed: false,
+      reason: unidade.recepcao_aberta
+        ? t('filasFluxo.guards.closeReceptionFirst')
+        : t('filasFluxo.guards.finishActiveVisits'),
+    };
+  }, [unidade.recepcao_aberta, passagensAtivas, t]);
 
   function openNewFilaDrawer() {
     setEditingFila(null);
@@ -161,7 +171,7 @@ export function FilasFluxoTab({
     setSandboxPreview({
       ...data,
       prefixo: data.prefixo.trim().toUpperCase() || 'T',
-      nome: data.nome.trim() || 'Fila de teste',
+      nome: data.nome.trim() || t('filasFluxo.filas.testQueueFallback'),
     });
   }
 
@@ -203,7 +213,7 @@ export function FilasFluxoTab({
           icone: filaIcone,
           cor_swatch: filaSwatch,
         });
-        onFeedback(`Fila ${editingFila.prefixo} atualizada.`);
+        onFeedback(t('filasFluxo.feedback.filaUpdated', { prefix: editingFila.prefixo }));
       } else {
         await adminApi.criarFila(unidade.id, {
           nome: filaNome.trim(),
@@ -215,12 +225,12 @@ export function FilasFluxoTab({
           icone: filaIcone,
           cor_swatch: filaSwatch,
         });
-        onFeedback('Nova Fila criada.');
+        onFeedback(t('filasFluxo.feedback.filaCreated'));
       }
       setDrawerOpen(false);
       await onRefreshAll();
     } catch (err) {
-      const msg = err instanceof ApiTransportError ? err.message : 'Falha ao salvar Fila.';
+      const msg = err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.filaSaveError');
       setFilaError(msg);
       onFeedback(msg, true);
     } finally {
@@ -237,13 +247,13 @@ export function FilasFluxoTab({
       await adminApi.atualizarFila(unidade.id, fila.id, { ativo: !fila.ativo });
       onFeedback(
         fila.ativo
-          ? `Fila ${fila.prefixo} desativada em drenagem suave.`
-          : `Fila ${fila.prefixo} reativada.`,
+          ? t('filasFluxo.feedback.filaDisabled', { prefix: fila.prefixo })
+          : t('filasFluxo.feedback.filaEnabled', { prefix: fila.prefixo }),
       );
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao alterar Fila.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.filaToggleError'),
         true,
       );
     } finally {
@@ -274,7 +284,7 @@ export function FilasFluxoTab({
     const ordem = Number(etapaOrdem);
     const metaTma = etapaMetaTma.trim() === '' ? null : Number(etapaMetaTma);
     if (!etapaNome.trim() || !etapaRotuloMesa.trim() || !Number.isInteger(ordem) || ordem < 1) {
-      onFeedback('Preencha nome, ordem e rótulo da Mesa da Etapa.', true);
+      onFeedback(t('filasFluxo.feedback.etapaMissingFields'), true);
       return;
     }
     setBusy(true);
@@ -286,7 +296,7 @@ export function FilasFluxoTab({
           rotulo_mesa: etapaRotuloMesa.trim(),
           meta_tma_minutos: metaTma,
         });
-        onFeedback('Etapa atualizada.');
+        onFeedback(t('filasFluxo.feedback.etapaUpdated'));
       } else {
         await adminApi.criarEtapa(unidade.id, {
           nome: etapaNome.trim(),
@@ -294,13 +304,13 @@ export function FilasFluxoTab({
           rotulo_mesa: etapaRotuloMesa.trim(),
           meta_tma_minutos: metaTma,
         });
-        onFeedback('Etapa criada.');
+        onFeedback(t('filasFluxo.feedback.etapaCreated'));
       }
       setEtapaModalOpen(false);
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar Etapa.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.etapaSaveError'),
         true,
       );
     } finally {
@@ -314,13 +324,13 @@ export function FilasFluxoTab({
       await adminApi.atualizarEtapa(unidade.id, etapa.id, { ativo: !etapa.ativo });
       onFeedback(
         etapa.ativo
-          ? `Etapa ${etapa.nome} desativada em drenagem suave.`
-          : `Etapa ${etapa.nome} reativada.`,
+          ? t('filasFluxo.feedback.etapaDisabled', { name: etapa.nome })
+          : t('filasFluxo.feedback.etapaEnabled', { name: etapa.nome }),
       );
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao atualizar Etapa.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.etapaToggleError'),
         true,
       );
     } finally {
@@ -348,7 +358,7 @@ export function FilasFluxoTab({
     e.preventDefault();
     const sla = destinoSla.trim() === '' ? null : Number(destinoSla);
     if (!destinoNome.trim() || !destinoEtapaId) {
-      onFeedback('Informe o nome e a Etapa do Destino.', true);
+      onFeedback(t('filasFluxo.feedback.destinoMissingFields'), true);
       return;
     }
     setBusy(true);
@@ -358,20 +368,20 @@ export function FilasFluxoTab({
           nome: destinoNome.trim(),
           sla_minutos: sla,
         });
-        onFeedback('Destino atualizado.');
+        onFeedback(t('filasFluxo.feedback.destinoUpdated'));
       } else {
         await adminApi.criarDestino(unidade.id, {
           etapa_id: destinoEtapaId,
           nome: destinoNome.trim(),
           sla_minutos: sla,
         });
-        onFeedback('Destino criado.');
+        onFeedback(t('filasFluxo.feedback.destinoCreated'));
       }
       setDestinoModalOpen(false);
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar Destino.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.destinoSaveError'),
         true,
       );
     } finally {
@@ -385,13 +395,13 @@ export function FilasFluxoTab({
       await adminApi.atualizarDestino(unidade.id, destino.id, { ativo: !destino.ativo });
       onFeedback(
         destino.ativo
-          ? `Destino ${destino.nome} desativado em drenagem suave.`
-          : `Destino ${destino.nome} reativado.`,
+          ? t('filasFluxo.feedback.destinoDisabled', { name: destino.nome })
+          : t('filasFluxo.feedback.destinoEnabled', { name: destino.nome }),
       );
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao atualizar Destino.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.destinoToggleError'),
         true,
       );
     } finally {
@@ -402,7 +412,7 @@ export function FilasFluxoTab({
   async function handleSaveRotulos(e: FormEvent) {
     e.preventDefault();
     if (!rotuloPessoa.trim()) {
-      onFeedback('Informe o rótulo da pessoa atendida.', true);
+      onFeedback(t('filasFluxo.feedback.personLabelRequired'), true);
       return;
     }
     setBusy(true);
@@ -411,10 +421,10 @@ export function FilasFluxoTab({
         dicionario_rotulos: { rotulo_pessoa: rotuloPessoa.trim() },
       });
       onUnidadeUpdated(res.unidade);
-      onFeedback('Rótulos de interface atualizados.');
+      onFeedback(t('filasFluxo.feedback.labelsUpdated'));
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar rótulos.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.labelsSaveError'),
         true,
       );
     } finally {
@@ -432,12 +442,14 @@ export function FilasFluxoTab({
       onUnidadeUpdated(res.unidade);
       setConfirmReapplyOpen(false);
       onFeedback(
-        `Template ${TEMPLATE_NICHO_DESCRIPTIONS[selectedTemplate].titulo} aplicado com sucesso.`,
+        t('filasFluxo.feedback.templateApplied', {
+          name: t(`templates.${selectedTemplate}.titulo`),
+        }),
       );
       await onRefreshAll();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao reaplicar template.',
+        err instanceof ApiTransportError ? err.message : t('filasFluxo.feedback.templateApplyError'),
         true,
       );
     } finally {
@@ -452,10 +464,10 @@ export function FilasFluxoTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Filas de atendimento
+              {t('filasFluxo.filas.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              As Filas obrigatórias E e P são protegidas por lei. Filas opcionais usam drenagem suave ao desativar.
+              {t('filasFluxo.filas.subtitle')}
             </p>
           </div>
           <PillButton
@@ -463,7 +475,7 @@ export function FilasFluxoTab({
             icon={<Plus size={16} strokeWidth={2.25} />}
             onClick={openNewFilaDrawer}
           >
-            Nova fila
+            {t('filasFluxo.filas.newFila')}
           </PillButton>
         </div>
 
@@ -494,15 +506,17 @@ export function FilasFluxoTab({
                       </span>
                       {!fila.ativo ? (
                         <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                          Drenando (inativa)
+                          {t('common.drainingInactive')}
                         </span>
                       ) : null}
                     </div>
                     <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                      Peso {fila.peso} ·{' '}
-                      {fila.sla_minutos !== null ? `SLA ${fila.sla_minutos} min` : 'Sem SLA'}
-                      {fila.encaminha_por_padrao ? ' · Encaminha por padrão' : ''}
-                      {fila.obrigatoria ? ' · Obrigatória por lei' : ''}
+                      {t('filasFluxo.filas.metaWeight', { peso: fila.peso })} ·{' '}
+                      {fila.sla_minutos !== null
+                        ? t('common.slaMinutes', { minutes: fila.sla_minutos })
+                        : t('common.noSla')}
+                      {fila.encaminha_por_padrao ? ` · ${t('filasFluxo.filas.forwardsDefault')}` : ''}
+                      {fila.obrigatoria ? ` · ${t('filasFluxo.filas.mandatory')}` : ''}
                     </p>
                   </div>
                 </div>
@@ -521,14 +535,14 @@ export function FilasFluxoTab({
                       })
                     }
                   >
-                    Testar
+                    {t('filasFluxo.filas.test')}
                   </PillButton>
                   <PillButton
                     variant="secondary"
                     icon={<Pencil size={15} strokeWidth={2.25} />}
                     onClick={() => openEditFilaDrawer(fila)}
                   >
-                    Editar
+                    {t('common.edit')}
                   </PillButton>
                   {!fila.obrigatoria ? (
                     <PillButton
@@ -536,7 +550,7 @@ export function FilasFluxoTab({
                       onClick={() => void handleToggleFilaAtivo(fila)}
                       disabled={busy}
                     >
-                      {fila.ativo ? 'Desativar' : 'Reativar'}
+                      {fila.ativo ? t('common.disable') : t('common.enable')}
                     </PillButton>
                   ) : null}
                 </div>
@@ -554,10 +568,10 @@ export function FilasFluxoTab({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
-                  Sandbox local do Totem
+                  {t('filasFluxo.filas.sandboxTitle')}
                 </h3>
                 <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                  Simulação visual e sonora local sem emissão de senha ou escrita no banco.
+                  {t('filasFluxo.filas.sandboxSubtitle')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -566,13 +580,13 @@ export function FilasFluxoTab({
                   icon={<Volume2 size={15} strokeWidth={2.25} />}
                   onClick={() => playTotemConfirmBeep()}
                 >
-                  Ouvir bipe
+                  {t('filasFluxo.filas.hearBeep')}
                 </PillButton>
                 <PillButton
                   variant="secondary"
                   onClick={() => setSandboxPreview(null)}
                 >
-                  Fechar sandbox
+                  {t('filasFluxo.filas.closeSandbox')}
                 </PillButton>
               </div>
             </div>
@@ -609,7 +623,7 @@ export function FilasFluxoTab({
               </div>
               <div className="px-2 text-left sm:text-right">
                 <span className="block text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                  Exemplo gerado
+                  {t('filasFluxo.filas.exampleCode')}
                 </span>
                 <span className="qf-mono text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)]">
                   {sandboxPreview.prefixo}-001
@@ -623,10 +637,10 @@ export function FilasFluxoTab({
       {/* Rótulos e Template de Nicho */}
       <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-5">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-          Rótulos e Template de Nicho
+          {t('filasFluxo.labelsAndTemplate.title')}
         </h2>
         <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-          Adapte os termos exibidos para o público e a equipe sem alterar o motor de filas.
+          {t('filasFluxo.labelsAndTemplate.subtitle')}
         </p>
 
         <form onSubmit={handleSaveRotulos} className="mt-5 space-y-4">
@@ -635,7 +649,7 @@ export function FilasFluxoTab({
               htmlFor="rotulo-pessoa-input"
               className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
             >
-              Rótulo da pessoa atendida
+              {t('filasFluxo.labelsAndTemplate.personLabel')}
             </label>
             <input
               id="rotulo-pessoa-input"
@@ -648,16 +662,16 @@ export function FilasFluxoTab({
           </div>
 
           <PillButton type="submit" variant="primary" disabled={busy}>
-            Salvar rótulos
+            {t('filasFluxo.labelsAndTemplate.saveLabels')}
           </PillButton>
         </form>
 
         <div className="mt-6 border-t border-[var(--qf-border)] pt-5">
           <h3 className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
-            Reaplicar Template de Nicho
+            {t('filasFluxo.labelsAndTemplate.reapplyTitle')}
           </h3>
           <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Substitui Etapas, Destinos, Mesas e Filas iniciais pelo modelo selecionado.
+            {t('filasFluxo.labelsAndTemplate.reapplySubtitle')}
           </p>
 
           <div className="mt-3 space-y-3">
@@ -666,7 +680,7 @@ export function FilasFluxoTab({
                 htmlFor="reapply-template-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Template de Nicho
+                {t('filasFluxo.labelsAndTemplate.templateLabel')}
               </label>
               <select
                 id="reapply-template-select"
@@ -676,12 +690,12 @@ export function FilasFluxoTab({
               >
                 {TEMPLATE_NICHO_KEYS.map((key) => (
                   <option key={key} value={key}>
-                    {TEMPLATE_NICHO_DESCRIPTIONS[key].titulo}
+                    {t(`templates.${key}.titulo`)}
                   </option>
                 ))}
               </select>
               <p className="mt-1.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                {TEMPLATE_NICHO_DESCRIPTIONS[selectedTemplate].resumo}
+                {t(`templates.${selectedTemplate}.resumo`)}
               </p>
             </div>
 
@@ -701,7 +715,7 @@ export function FilasFluxoTab({
               disabled={!reapplyGuard.allowed || busy}
               onClick={() => setConfirmReapplyOpen(true)}
             >
-              Reaplicar template
+              {t('filasFluxo.labelsAndTemplate.reapplyButton')}
             </PillButton>
           </div>
         </div>
@@ -712,10 +726,10 @@ export function FilasFluxoTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Etapas e Destinos
+              {t('filasFluxo.etapasDestinos.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Configure a sequência lógica do atendimento e metas opcionais de TMA e SLA.
+              {t('filasFluxo.etapasDestinos.subtitle')}
             </p>
           </div>
           <PillButton
@@ -723,7 +737,7 @@ export function FilasFluxoTab({
             icon={<Plus size={16} strokeWidth={2.25} />}
             onClick={openNewEtapaModal}
           >
-            Nova etapa
+            {t('filasFluxo.etapasDestinos.newEtapa')}
           </PillButton>
         </div>
 
@@ -736,19 +750,27 @@ export function FilasFluxoTab({
                   <div>
                     <div className="flex flex-wrap items-baseline gap-2.5">
                       <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
-                        Etapa {etapa.ordem}: {etapa.nome}
+                        {t('filasFluxo.etapasDestinos.etapaHeading', {
+                          ordem: etapa.ordem,
+                          nome: etapa.nome,
+                        })}
                       </span>
                       {!etapa.ativo ? (
                         <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                          Drenando (inativa)
+                          {t('common.drainingInactive')}
                         </span>
                       ) : null}
                     </div>
                     <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                      Rótulo das mesas: {etapa.rotulo_mesa} ·{' '}
+                      {t('filasFluxo.etapasDestinos.mesaLabelMeta', {
+                        label: etapa.rotulo_mesa,
+                      })}{' '}
+                      ·{' '}
                       {etapa.meta_tma_minutos !== null
-                        ? `Meta TMA: ${etapa.meta_tma_minutos} min`
-                        : 'Sem meta de TMA'}
+                        ? t('filasFluxo.etapasDestinos.metaTma', {
+                            minutes: etapa.meta_tma_minutos,
+                          })
+                        : t('filasFluxo.etapasDestinos.noTma')}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -757,21 +779,23 @@ export function FilasFluxoTab({
                       icon={<Plus size={15} strokeWidth={2.25} />}
                       onClick={() => openNewDestinoModal(etapa.id)}
                     >
-                      Novo destino
+                      {t('filasFluxo.etapasDestinos.newDestino')}
                     </PillButton>
                     <PillButton
                       variant="secondary"
                       icon={<Pencil size={15} strokeWidth={2.25} />}
                       onClick={() => openEditEtapaModal(etapa)}
                     >
-                      Editar etapa
+                      {t('filasFluxo.etapasDestinos.editEtapa')}
                     </PillButton>
                     <PillButton
                       variant="secondary"
                       onClick={() => void handleToggleEtapaAtiva(etapa)}
                       disabled={busy}
                     >
-                      {etapa.ativo ? 'Desativar etapa' : 'Reativar etapa'}
+                      {etapa.ativo
+                        ? t('filasFluxo.etapasDestinos.disableEtapa')
+                        : t('filasFluxo.etapasDestinos.enableEtapa')}
                     </PillButton>
                   </div>
                 </div>
@@ -789,9 +813,9 @@ export function FilasFluxoTab({
                           </span>
                           <span className="ml-2.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
                             {dest.sla_minutos !== null
-                              ? `SLA ${dest.sla_minutos} min`
-                              : 'Sem SLA'}
-                            {!dest.ativo ? ' · Inativo (drenando)' : ''}
+                              ? t('common.slaMinutes', { minutes: dest.sla_minutos })
+                              : t('common.noSla')}
+                            {!dest.ativo ? ` · ${t('common.inactiveDraining')}` : ''}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -800,14 +824,14 @@ export function FilasFluxoTab({
                             icon={<Pencil size={14} strokeWidth={2.25} />}
                             onClick={() => openEditDestinoModal(dest)}
                           >
-                            Editar
+                            {t('common.edit')}
                           </PillButton>
                           <PillButton
                             variant="secondary"
                             onClick={() => void handleToggleDestinoAtivo(dest)}
                             disabled={busy}
                           >
-                            {dest.ativo ? 'Desativar' : 'Reativar'}
+                            {dest.ativo ? t('common.disable') : t('common.enable')}
                           </PillButton>
                         </div>
                       </div>
@@ -824,8 +848,12 @@ export function FilasFluxoTab({
       {drawerOpen ? (
         <ModalDialog
           variant="drawer"
-          title={editingFila ? `Editar fila ${editingFila.prefixo}` : 'Nova fila'}
-          description="Defina prioridade, SLA opcional e escolha uma das 8 cores curadas WCAG AAA."
+          title={
+            editingFila
+              ? t('filasFluxo.modals.editFilaTitle', { prefix: editingFila.prefixo })
+              : t('filasFluxo.modals.newFilaTitle')
+          }
+          description={t('filasFluxo.modals.filaDrawerDescription')}
           onClose={() => setDrawerOpen(false)}
         >
           <form onSubmit={handleSubmitFila} className="space-y-4">
@@ -843,7 +871,7 @@ export function FilasFluxoTab({
                 htmlFor="fila-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome da fila
+                {t('filasFluxo.modals.filaNameLabel')}
               </label>
               <input
                 id="fila-nome-input"
@@ -852,7 +880,7 @@ export function FilasFluxoTab({
                 value={filaNome}
                 onChange={(e) => setFilaNome(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="Ex.: Coleta Infantil"
+                placeholder={t('filasFluxo.modals.filaNamePlaceholder')}
               />
             </div>
 
@@ -862,7 +890,7 @@ export function FilasFluxoTab({
                   htmlFor="fila-prefixo-input"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  Prefixo
+                  {t('filasFluxo.modals.filaPrefixLabel')}
                 </label>
                 <input
                   id="fila-prefixo-input"
@@ -873,11 +901,11 @@ export function FilasFluxoTab({
                   value={filaPrefixo}
                   onChange={(e) => setFilaPrefixo(e.target.value.toUpperCase())}
                   className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)] disabled:bg-[var(--qf-surface-recessed)] disabled:text-[var(--qf-ink-muted)]"
-                  placeholder="EX"
+                  placeholder={t('filasFluxo.modals.filaPrefixPlaceholder')}
                 />
                 {editingFila ? (
                   <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    Prefixo imutável após criação.
+                    {t('filasFluxo.modals.prefixImmutable')}
                   </p>
                 ) : null}
               </div>
@@ -887,7 +915,7 @@ export function FilasFluxoTab({
                   htmlFor="fila-peso-input"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  Peso de prioridade
+                  {t('filasFluxo.modals.filaWeightLabel')}
                 </label>
                 <input
                   id="fila-peso-input"
@@ -907,7 +935,7 @@ export function FilasFluxoTab({
                 htmlFor="fila-sla-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                SLA de espera em minutos (opcional)
+                {t('filasFluxo.modals.filaSlaLabel')}
               </label>
               <input
                 id="fila-sla-input"
@@ -917,7 +945,7 @@ export function FilasFluxoTab({
                 value={filaSla}
                 onChange={(e) => setFilaSla(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)] qf-tabular-nums"
-                placeholder="Deixe vazio para não usar SLA"
+                placeholder={t('filasFluxo.modals.filaSlaPlaceholder')}
               />
             </div>
 
@@ -926,7 +954,7 @@ export function FilasFluxoTab({
                 htmlFor="fila-descricao-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Descrição curta (opcional)
+                {t('filasFluxo.modals.filaDescriptionLabel')}
               </label>
               <input
                 id="fila-descricao-input"
@@ -943,7 +971,7 @@ export function FilasFluxoTab({
                 htmlFor="fila-icone-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Ícone do Totem
+                {t('filasFluxo.modals.filaIconLabel')}
               </label>
               <select
                 id="fila-icone-select"
@@ -953,7 +981,7 @@ export function FilasFluxoTab({
               >
                 {QUEUE_ICON_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {t(`queueIcons.${opt.value}` as never, { defaultValue: opt.label })}
                   </option>
                 ))}
               </select>
@@ -961,7 +989,7 @@ export function FilasFluxoTab({
 
             <div>
               <span className="mb-2 block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-                Cor da fila (paleta WCAG AAA)
+                {t('filasFluxo.modals.filaColorLabel')}
               </span>
               <SwatchSelector value={filaSwatch} onChange={setFilaSwatch} />
             </div>
@@ -970,8 +998,8 @@ export function FilasFluxoTab({
               id="fila-encaminha-switch"
               checked={filaEncaminha}
               onChange={setFilaEncaminha}
-              label="Encaminhar por padrão"
-              description="Quando ativo em Multi-Etapa, Concluir e encaminhar aparece como ação principal na Etapa 1."
+              label={t('filasFluxo.modals.filaForwardsLabel')}
+              description={t('filasFluxo.modals.filaForwardsDescription')}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--qf-border)] pt-4">
@@ -988,7 +1016,7 @@ export function FilasFluxoTab({
                   })
                 }
               >
-                Testar no sandbox
+                {t('filasFluxo.modals.testInSandbox')}
               </PillButton>
 
               <div className="flex items-center gap-2">
@@ -996,10 +1024,12 @@ export function FilasFluxoTab({
                   variant="secondary"
                   onClick={() => setDrawerOpen(false)}
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </PillButton>
                 <PillButton type="submit" variant="primary" disabled={busy}>
-                  {editingFila ? 'Salvar alterações' : 'Criar fila'}
+                  {editingFila
+                    ? t('filasFluxo.modals.saveChanges')
+                    : t('filasFluxo.modals.createFila')}
                 </PillButton>
               </div>
             </div>
@@ -1010,7 +1040,11 @@ export function FilasFluxoTab({
       {/* Modal Etapa */}
       {etapaModalOpen ? (
         <ModalDialog
-          title={editingEtapa ? `Editar etapa: ${editingEtapa.nome}` : 'Nova etapa'}
+          title={
+            editingEtapa
+              ? t('filasFluxo.modals.editEtapaTitle', { name: editingEtapa.nome })
+              : t('filasFluxo.modals.newEtapaTitle')
+          }
           onClose={() => setEtapaModalOpen(false)}
         >
           <form onSubmit={handleSubmitEtapa} className="space-y-4">
@@ -1019,7 +1053,7 @@ export function FilasFluxoTab({
                 htmlFor="etapa-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome da etapa
+                {t('filasFluxo.modals.etapaNameLabel')}
               </label>
               <input
                 id="etapa-nome-input"
@@ -1037,7 +1071,7 @@ export function FilasFluxoTab({
                   htmlFor="etapa-ordem-input"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  Ordem
+                  {t('filasFluxo.modals.etapaOrderLabel')}
                 </label>
                 <input
                   id="etapa-ordem-input"
@@ -1055,7 +1089,7 @@ export function FilasFluxoTab({
                   htmlFor="etapa-rotulo-mesa-input"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  Rótulo da mesa
+                  {t('filasFluxo.modals.etapaMesaLabel')}
                 </label>
                 <input
                   id="etapa-rotulo-mesa-input"
@@ -1064,7 +1098,7 @@ export function FilasFluxoTab({
                   value={etapaRotuloMesa}
                   onChange={(e) => setEtapaRotuloMesa(e.target.value)}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                  placeholder="Consultório, Guichê, Balcão"
+                  placeholder={t('filasFluxo.modals.etapaMesaPlaceholder')}
                 />
               </div>
             </div>
@@ -1074,7 +1108,7 @@ export function FilasFluxoTab({
                 htmlFor="etapa-meta-tma-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Meta de TMA em minutos (opcional)
+                {t('filasFluxo.modals.etapaTmaLabel')}
               </label>
               <input
                 id="etapa-meta-tma-input"
@@ -1089,10 +1123,10 @@ export function FilasFluxoTab({
 
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setEtapaModalOpen(false)}>
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                Salvar etapa
+                {t('filasFluxo.modals.saveEtapa')}
               </PillButton>
             </div>
           </form>
@@ -1102,7 +1136,11 @@ export function FilasFluxoTab({
       {/* Modal Destino */}
       {destinoModalOpen ? (
         <ModalDialog
-          title={editingDestino ? `Editar destino: ${editingDestino.nome}` : 'Novo destino'}
+          title={
+            editingDestino
+              ? t('filasFluxo.modals.editDestinoTitle', { name: editingDestino.nome })
+              : t('filasFluxo.modals.newDestinoTitle')
+          }
           onClose={() => setDestinoModalOpen(false)}
         >
           <form onSubmit={handleSubmitDestino} className="space-y-4">
@@ -1111,7 +1149,7 @@ export function FilasFluxoTab({
                 htmlFor="destino-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome do destino
+                {t('filasFluxo.modals.destinoNameLabel')}
               </label>
               <input
                 id="destino-nome-input"
@@ -1128,7 +1166,7 @@ export function FilasFluxoTab({
                 htmlFor="destino-sla-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                SLA de espera em minutos (opcional)
+                {t('filasFluxo.modals.destinoSlaLabel')}
               </label>
               <input
                 id="destino-sla-input"
@@ -1143,10 +1181,10 @@ export function FilasFluxoTab({
 
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setDestinoModalOpen(false)}>
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                Salvar destino
+                {t('filasFluxo.modals.saveDestino')}
               </PillButton>
             </div>
           </form>
@@ -1156,8 +1194,10 @@ export function FilasFluxoTab({
       {/* Modal Confirmação Reaplicar Template */}
       {confirmReapplyOpen ? (
         <ModalDialog
-          title="Confirmar reaplicação de Template de Nicho"
-          description={`Etapas, Destinos e Mesas atuais serão desativados e substituídos pelo template ${NICHE_TEMPLATES[selectedTemplate].nome}.`}
+          title={t('filasFluxo.modals.confirmReapplyTitle')}
+          description={t('filasFluxo.modals.confirmReapplyDescription', {
+            templateName: getNicheTemplate(selectedTemplate, activeLocale).nome,
+          })}
           onClose={() => setConfirmReapplyOpen(false)}
         >
           <div className="flex justify-end gap-2 pt-2">
@@ -1165,14 +1205,14 @@ export function FilasFluxoTab({
               variant="secondary"
               onClick={() => setConfirmReapplyOpen(false)}
             >
-              Cancelar
+              {t('common.cancel')}
             </PillButton>
             <PillButton
               variant="primary"
               onClick={() => void handleReapplyTemplate()}
               disabled={busy}
             >
-              Confirmar reaplicação
+              {t('filasFluxo.modals.confirmReapplyButton')}
             </PillButton>
           </div>
         </ModalDialog>

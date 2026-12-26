@@ -1543,7 +1543,9 @@ export async function registerUnidadeAdminRoutes(
         // Enforces TEMPLATE_REAPPLY_BLOCKED when reception is open or active passagens exist
         validarReaplicacaoTemplateNicho(ctx.domainState);
 
-        const template = getNicheTemplate(input.template_nicho);
+        const existingUnit = await loadUnidadeRow(tx, unidadeId);
+        const unitLocale = existingUnit.locale ?? 'en';
+        const template = getNicheTemplate(input.template_nicho, unitLocale);
 
         // Soft-deactivate prior etapas/destinos/mesas so historical FKs stay intact
         await tx`

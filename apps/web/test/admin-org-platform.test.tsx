@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
   cleanup,
@@ -9,6 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { i18n } from '../src/i18n/index.js';
 import type {
   AtendenteDto,
   DestinoDto,
@@ -47,6 +48,10 @@ import { useUiStore } from '../src/stores/ui-store.js';
 import type { AdminUnitApi } from '../src/transports/admin-api.js';
 import type { OrgApi } from '../src/transports/org-api.js';
 import type { PlatformApi } from '../src/transports/platform-api.js';
+
+beforeAll(async () => {
+  await i18n.loadNamespaces(['admin']);
+});
 
 const ORG_ID = '01950000-0000-7000-8000-000000000001';
 const UNIT_1_ID = '01950000-0000-7000-8000-000000000010';
