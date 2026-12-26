@@ -1,0 +1,89 @@
+{
+  "pageTitle": "My Ticket — QFlow",
+  "lookupPageTitle": "Track my ticket — QFlow",
+  "shell": {
+    "footerNote": "Tracking without registration"
+  },
+  "waiting": {
+    "title": "My tracking",
+    "loading": "Loading your queue position in real time...",
+    "position_zero": "You are next",
+    "position_one": "1 person ahead of your turn",
+    "position_other": "{{count}} people ahead of your turn",
+    "progressAriaLabel": "Progress toward your turn",
+    "priorityNotice": "Your position may change if a legally prioritized ticket arrives.",
+    "stageWithDestination": "{{stage}} · Waiting for {{destination}}",
+    "stageOnly": "Waiting for {{target}}",
+    "stageFallback": "Waiting for service"
+  },
+  "notices": {
+    "devolucaoPausa": "The counter went on pause and your ticket returned to the waiting queue keeping its priority.",
+    "reencaminhado": "Your ticket was routed to {{destination}}.",
+    "reencaminhadoGeneric": "Your ticket was routed to another destination.",
+    "novaEtapa": "You moved to {{stage}} at {{destination}}.",
+    "novaEtapaGeneric": "You moved to {{stage}}.",
+    "reinserido": "Your ticket was placed back in the waiting queue."
+  },
+  "audio": {
+    "activateButton": "Enable voice & sound alerts",
+    "activateHint": "Get a spoken alert in English and keep the screen awake until your turn.",
+    "mutedInAlert": "Sound alert muted on this screen.",
+    "keepVisibleInAlert": "Keep this screen visible until you reach the counter.",
+    "mutedTitle": "Sound alert muted",
+    "activeTitle": "Voice and sound alert active",
+    "wakeLockOn": "Screen kept awake while waiting.",
+    "wakeLockOff": "Keep this tab open to hear your call.",
+    "unmuteButton": "Unmute sound",
+    "muteButton": "Mute sound",
+    "voiceUnavailableNotice": "No voice is installed for this language on this device. Sound chime, vibration, and visual alert remain active."
+  },
+  "turnAlert": {
+    "title": "It is your turn",
+    "ticketLabel": "Your ticket",
+    "goToLabel": "Please go to",
+    "destinationFallback": "Service counter"
+  },
+  "status": {
+    "ticketLabel": "Ticket",
+    "lookupAnother": "Track another ticket",
+    "pulada": {
+      "title": "Your ticket was called and skipped",
+      "body": "No one appeared during the calls. Please check with reception to see if you can return to the queue."
+    },
+    "concluida": {
+      "title": "Service completed",
+      "body": "All steps for this ticket have been completed. Thank you for visiting."
+    },
+    "expirada": {
+      "title": "Service day ended",
+      "body": "Today's service hours at this location have ended and this ticket is no longer waiting."
+    },
+    "tokenExpiredDayEnded": {
+      "title": "Link closed at the end of the service day",
+      "body": "The location's service day has ended and this tracking link is no longer active."
+    },
+    "tokenExpired": {
+      "title": "Tracking link expired",
+      "body": "This link is no longer valid. If you took a new ticket, look it up by code at the location."
+    },
+    "offlineInitial": {
+      "title": "No connection to the location",
+      "body": "Check your internet connection. Your position will appear automatically once you are back online."
+    }
+  },
+  "lookup": {
+    "title": "Track my ticket",
+    "subtitle": "Enter your ticket number and the 4-character verification code printed on your slip.",
+    "ticketLabel": "Ticket number",
+    "ticketPlaceholder": "e.g. P-042",
+    "verifierLabel": "Verification code",
+    "verifierPlaceholder": "e.g. 7K9M",
+    "verifierHint": "4 characters from your slip (0, O, 1, I, and L are never used).",
+    "invalidTicketFormat": "Enter the ticket number in the right format (e.g. P-042).",
+    "invalidVerifierLength": "Enter the 4 characters of the verification code.",
+    "invalidVerifierChars": "Invalid verification code (characters 0, O, 1, I, and L are not used).",
+    "notFoundError": "Ticket or verification code not found.",
+    "submitting": "Checking...",
+    "submit": "Track my ticket"
+  }
+}

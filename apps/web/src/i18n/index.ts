@@ -22,6 +22,7 @@ export {
   getActiveQFlowLocale,
   i18n,
   initQFlowI18n,
+  isBrowserDetectionEnabled,
   registerI18nBackendLoader,
   registerI18nNamespace,
   registerI18nResourceBundle,

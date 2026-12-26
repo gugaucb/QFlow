@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Info } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type {
@@ -9,12 +10,12 @@ import type {
 import { ConnectionBanner } from '../../components/ui/index.js';
 import {
   buildTurnSpeechText,
-  createPtBrSpeechSpeaker,
+  createSpeechSpeaker,
   playTurnAlertChime,
   triggerTurnVibration,
   unlockAlertAudioContext,
-  type PtBrSpeechSpeaker,
-} from '../../lib/speech-ptbr.js';
+  type SpeechSpeaker,
+} from '../../lib/speech.js';
 import {
   createScreenWakeLockController,
   type ScreenWakeLockController,
@@ -32,10 +33,9 @@ import {
   applyTicketProjection,
   applyTokenExpired,
   createInitialCelularTrackingState,
-  formatPositionHeadline,
-  formatStageSubtitle,
   type CelularSpecialNotice,
 } from './celular-state.js';
+import { useCelularLocale } from './useCelularLocale.js';
 
 export interface CelularViewProps {
   transport: QueueTransport;
@@ -45,29 +45,14 @@ export interface CelularViewProps {
   organizacaoSlug?: string;
   unidadeNome?: string;
   unidadeSlug?: string;
+  unidadeLocale?: string | null;
+  urlLangHint?: string | null;
   initialExpiredMotivo?: 'expirado' | 'expediente_encerrado' | null;
-  speechSpeaker?: PtBrSpeechSpeaker;
+  speechSpeaker?: SpeechSpeaker;
   wakeLock?: ScreenWakeLockController;
   onUnlockAudio?: () => boolean;
   onPlayChime?: () => boolean;
   onVibrate?: () => boolean;
-}
-
-function renderSpecialNoticeCopy(notice: CelularSpecialNotice): string {
-  switch (notice.kind) {
-    case 'devolucao_pausa':
-      return 'A mesa entrou em pausa e seu atendimento retornou para a fila de espera mantendo sua prioridade.';
-    case 'reencaminhado':
-      return notice.novoDestino
-        ? `Seu atendimento foi direcionado para ${notice.novoDestino}.`
-        : 'Seu atendimento foi direcionado para outro destino.';
-    case 'nova_etapa':
-      return notice.destinoAtual
-        ? `Você avançou para ${notice.etapaAtual} em ${notice.destinoAtual}.`
-        : `Você avançou para ${notice.etapaAtual}.`;
-    case 'reinserido':
-      return 'Sua senha foi reinserida na fila de espera.';
-  }
 }
 
 export function CelularView({
@@ -78,6 +63,8 @@ export function CelularView({
   organizacaoSlug,
   unidadeNome,
   unidadeSlug,
+  unidadeLocale = null,
+  urlLangHint,
   initialExpiredMotivo = null,
   speechSpeaker: providedSpeaker,
   wakeLock: providedWakeLock,
@@ -85,6 +72,13 @@ export function CelularView({
   onPlayChime,
   onVibrate,
 }: CelularViewProps) {
+  const { t } = useTranslation('celular');
+  const { locale } = useCelularLocale({
+    ...(urlLangHint !== undefined ? { urlLangHint } : {}),
+    unidadeLocale,
+    documentTitle: t('pageTitle'),
+  });
+
   const [tracking, setTracking] = useState(() => {
     const base = createInitialCelularTrackingState();
     return initialExpiredMotivo ? applyTokenExpired(base, initialExpiredMotivo) : base;
@@ -94,13 +88,33 @@ export function CelularView({
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [resyncGeneration, setResyncGeneration] = useState(0);
 
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
 
+  const activeLocaleRef = useRef(locale);
+  activeLocaleRef.current = locale;
+
   const ownedSpeaker = useMemo(
-    () => providedSpeaker ?? createPtBrSpeechSpeaker(),
+    () =>
+      providedSpeaker ??
+      createSpeechSpeaker({
+        locale: activeLocaleRef.current,
+        onVoiceAvailabilityChange: (available) => {
+          setVoiceUnavailable(!available);
+        },
+        onError: (err) => {
+          if (
+            err.code === 'language-unavailable' ||
+            err.code === 'voice-unavailable' ||
+            err.code === 'unsupported'
+          ) {
+            setVoiceUnavailable(true);
+          }
+        },
+      }),
     [providedSpeaker],
   );
   const ownedWakeLock = useMemo(
@@ -114,6 +128,16 @@ export function CelularView({
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
+  useEffect(() => {
+    if (providedSpeaker) {
+      return;
+    }
+    ownedSpeaker.setLocale?.(locale);
+    if (audioUnlockedRef.current && ownedSpeaker.hasCompatibleVoice) {
+      setVoiceUnavailable(!ownedSpeaker.hasCompatibleVoice(locale));
+    }
+  }, [providedSpeaker, ownedSpeaker, locale]);
+
   const dispatchTurnFeedback = useCallback(
     (projection: TicketPublicProjection, allowAudioSpeech: boolean) => {
       if (mutedRef.current) {
@@ -124,13 +148,28 @@ export function CelularView({
         return;
       }
       (onPlayChime ?? playTurnAlertChime)();
-      const text = buildTurnSpeechText({
-        codigo: projection.codigo,
-        mesaAtual: projection.mesa_atual,
-        destinoAtual: projection.destino_atual,
-        etapaAtual: projection.etapa_atual,
+      const currentLocale = activeLocaleRef.current;
+      ownedSpeaker.setLocale?.(currentLocale);
+      const text = buildTurnSpeechText(
+        {
+          codigo: projection.codigo,
+          mesaAtual: projection.mesa_atual,
+          destinoAtual: projection.destino_atual,
+          etapaAtual: projection.etapa_atual,
+        },
+        currentLocale,
+      );
+      void ownedSpeaker.speak(text).then((outcome) => {
+        if (
+          outcome === 'language-unavailable' ||
+          outcome === 'voice-unavailable' ||
+          outcome === 'unsupported'
+        ) {
+          setVoiceUnavailable(true);
+        } else if (outcome === 'completed') {
+          setVoiceUnavailable(false);
+        }
       });
-      void ownedSpeaker.speak(text);
     },
     [onPlayChime, onVibrate, ownedSpeaker],
   );
@@ -283,6 +322,41 @@ export function CelularView({
   const resolvedOrgSlug = projection?.organizacao_slug ?? organizacaoSlug;
   const resolvedUnitSlug = projection?.unidade_slug ?? unidadeSlug;
 
+  const renderNoticeCopy = (notice: CelularSpecialNotice): string => {
+    switch (notice.kind) {
+      case 'devolucao_pausa':
+        return t('notices.devolucaoPausa');
+      case 'reencaminhado':
+        return notice.novoDestino
+          ? t('notices.reencaminhado', { destination: notice.novoDestino })
+          : t('notices.reencaminhadoGeneric');
+      case 'nova_etapa':
+        return notice.destinoAtual
+          ? t('notices.novaEtapa', {
+              stage: notice.etapaAtual,
+              destination: notice.destinoAtual,
+            })
+          : t('notices.novaEtapaGeneric', { stage: notice.etapaAtual });
+      case 'reinserido':
+        return t('notices.reinserido');
+    }
+  };
+
+  const renderStageSubtitle = (etapaAtual: string, destinoAtual: string): string => {
+    const etapa = etapaAtual.trim();
+    const destino = destinoAtual.trim();
+    if (etapa && destino && etapa.toLowerCase() !== destino.toLowerCase()) {
+      return t('waiting.stageWithDestination', { stage: etapa, destination: destino });
+    }
+    if (destino) {
+      return t('waiting.stageOnly', { target: destino });
+    }
+    if (etapa) {
+      return t('waiting.stageOnly', { target: etapa });
+    }
+    return t('waiting.stageFallback');
+  };
+
   return (
     <CelularShell
       isRoot={isRoot}
@@ -305,10 +379,10 @@ export function CelularView({
       ) : !projection ? (
         <section className="rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-6 sm:p-8">
           <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-            Meu acompanhamento
+            {t('waiting.title')}
           </h1>
           <p className="mt-2 max-w-[60ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-            Carregando sua posição na fila em tempo real...
+            {t('waiting.loading')}
           </p>
         </section>
       ) : isTurnAlertActive ? (
@@ -316,6 +390,7 @@ export function CelularView({
           projection={projection}
           audioUnlocked={audioUnlocked}
           muted={muted}
+          voiceUnavailable={voiceUnavailable}
           onActivateAudio={() => void handleActivateVoiceAndWakeLock()}
           onToggleMute={handleToggleMute}
         />
@@ -333,7 +408,7 @@ export function CelularView({
 
           <div className="p-6 sm:p-8">
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-              Meu acompanhamento
+              {t('waiting.title')}
             </h1>
 
             <div className="mt-5">
@@ -344,18 +419,20 @@ export function CelularView({
                 {projection.codigo}
               </div>
               <p className="mt-2 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)]">
-                {formatStageSubtitle(projection.etapa_atual, projection.destino_atual)}
+                {renderStageSubtitle(projection.etapa_atual, projection.destino_atual)}
               </p>
             </div>
 
             <div className="mt-6 border-t border-[var(--qf-border)] pt-5">
               <p className="qf-tabular-nums text-[length:var(--qf-text-body-lg)] font-semibold leading-snug text-[var(--qf-ink)]">
-                {formatPositionHeadline(projection.pessoas_a_frente)}
+                {t('waiting.position', {
+                  count: Math.max(0, projection.pessoas_a_frente),
+                })}
               </p>
 
               <div
                 role="progressbar"
-                aria-label="Progresso até o atendimento"
+                aria-label={t('waiting.progressAriaLabel')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={highWaterMark}
@@ -378,9 +455,7 @@ export function CelularView({
                     className="mt-0.5 shrink-0 text-[var(--qf-ink-muted)]"
                     aria-hidden="true"
                   />
-                  <span>
-                    A posição pode variar se chegar atendimento prioritário por lei.
-                  </span>
+                  <span>{t('waiting.priorityNotice')}</span>
                 </div>
               ) : null}
 
@@ -389,7 +464,7 @@ export function CelularView({
                   role="status"
                   className="mt-4 rounded-xl bg-[var(--qf-surface-low)] px-4 py-3 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink)]"
                 >
-                  {renderSpecialNoticeCopy(specialNotice)}
+                  {renderNoticeCopy(specialNotice)}
                 </div>
               ) : null}
             </div>
@@ -400,6 +475,7 @@ export function CelularView({
                 audioUnlocked={audioUnlocked}
                 muted={muted}
                 wakeLockActive={wakeLockActive}
+                voiceUnavailable={voiceUnavailable}
                 onActivateAudio={() => void handleActivateVoiceAndWakeLock()}
                 onToggleMute={handleToggleMute}
               />

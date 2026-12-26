@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { CelularView } from '../features/celular/CelularView.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ApiRealtimeTransport } from '../transports/api-realtime-transport.js';
@@ -11,12 +11,15 @@ interface STokenLocationState {
   organizacaoSlug?: string;
   unidadeNome?: string;
   unidadeSlug?: string;
+  unidadeLocale?: string | null;
 }
 
 export function STokenRoute() {
   const { token = '' } = useParams<{ token: string }>();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const routeState = (location.state as STokenLocationState | null) ?? null;
+  const urlLangHint = searchParams.get('lang');
 
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
@@ -32,6 +35,9 @@ export function STokenRoute() {
   );
   const [unidadeSlug, setUnidadeSlug] = useState<string | undefined>(
     routeState?.unidadeSlug,
+  );
+  const [unidadeLocale, setUnidadeLocale] = useState<string | null>(
+    routeState?.unidadeLocale ?? null,
   );
   const [initialExpiredMotivo, setInitialExpiredMotivo] = useState<
     'expirado' | null
@@ -68,6 +74,9 @@ export function STokenRoute() {
           setOrganizacaoSlug(res.organizacao_slug);
           setUnidadeNome(res.unidade_nome);
           setUnidadeSlug(res.unidade_slug);
+          if ('unidade_locale' in res && typeof res.unidade_locale === 'string') {
+            setUnidadeLocale(res.unidade_locale);
+          }
         }
       })
       .catch((err) => {
@@ -94,6 +103,8 @@ export function STokenRoute() {
       {...(organizacaoSlug ? { organizacaoSlug } : {})}
       {...(unidadeNome ? { unidadeNome } : {})}
       {...(unidadeSlug ? { unidadeSlug } : {})}
+      unidadeLocale={unidadeLocale}
+      urlLangHint={urlLangHint}
       initialExpiredMotivo={initialExpiredMotivo}
     />
   );

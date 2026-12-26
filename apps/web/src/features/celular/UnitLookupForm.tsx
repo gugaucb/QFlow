@@ -1,16 +1,22 @@
 import { useId, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
 import { TactileButton } from '../../components/ui/index.js';
+import { translateApiError } from '../../i18n/index.js';
+import { ApiTransportError } from '../../transports/transport-error.js';
 import { CelularShell } from './CelularShell.js';
 import {
   normalizeCodigoSenhaInput,
   validateCodigoVerificador,
 } from './celular-state.js';
+import { useCelularLocale } from './useCelularLocale.js';
 
 export interface UnitLookupFormProps {
   slug?: string;
   organizacaoNome?: string | null;
   unidadeNome?: string | null;
+  unidadeLocale?: string | null;
+  urlLangHint?: string | null;
   onLookup: (input: {
     codigo: string;
     codigo_verificador: string;
@@ -26,8 +32,17 @@ export function UnitLookupForm({
   slug,
   organizacaoNome,
   unidadeNome,
+  unidadeLocale = null,
+  urlLangHint,
   onLookup,
 }: UnitLookupFormProps) {
+  const { t } = useTranslation(['celular', 'errors']);
+  useCelularLocale({
+    ...(urlLangHint !== undefined ? { urlLangHint } : {}),
+    unidadeLocale,
+    documentTitle: t('celular:lookupPageTitle'),
+  });
+
   const codigoId = useId();
   const verificadorId = useId();
 
@@ -44,13 +59,17 @@ export function UnitLookupForm({
 
     const normalizedCodigo = normalizeCodigoSenhaInput(codigo);
     if (!/^[A-Z]{1,2}-\d{1,5}$/.test(normalizedCodigo)) {
-      setErrorMessage('Informe o número da senha no formato correto (ex.: P-042).');
+      setErrorMessage(t('celular:lookup.invalidTicketFormat'));
       return;
     }
 
     const verifierCheck = validateCodigoVerificador(verificador);
     if (!verifierCheck.valid) {
-      setErrorMessage(verifierCheck.error);
+      setErrorMessage(
+        verifierCheck.errorKey === 'length'
+          ? t('celular:lookup.invalidVerifierLength')
+          : t('celular:lookup.invalidVerifierChars'),
+      );
       return;
     }
 
@@ -62,11 +81,15 @@ export function UnitLookupForm({
         codigo_verificador: verifierCheck.normalized,
       });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Senha ou código verificador não encontrado.',
-      );
+      if (err instanceof ApiTransportError) {
+        setErrorMessage(translateApiError(t, err));
+      } else {
+        setErrorMessage(
+          err instanceof Error && err.message
+            ? err.message
+            : t('celular:lookup.notFoundError'),
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -82,10 +105,10 @@ export function UnitLookupForm({
     >
       <section className="rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-6 sm:p-8">
         <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-          Consultar minha senha
+          {t('celular:lookup.title')}
         </h1>
         <p className="mt-2 max-w-[60ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-          Digite o número da sua senha e o código verificador de 4 caracteres exibido no comprovante.
+          {t('celular:lookup.subtitle')}
         </p>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-6 space-y-5">
@@ -94,7 +117,7 @@ export function UnitLookupForm({
               htmlFor={codigoId}
               className="block text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
             >
-              Número da senha
+              {t('celular:lookup.ticketLabel')}
             </label>
             <input
               id={codigoId}
@@ -102,7 +125,7 @@ export function UnitLookupForm({
               inputMode="text"
               autoComplete="off"
               autoCapitalize="characters"
-              placeholder="Ex.: P-042"
+              placeholder={t('celular:lookup.ticketPlaceholder')}
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}
               className="qf-mono mt-2 w-full rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-4 py-3.5 text-[length:var(--qf-text-body-lg)] font-bold tracking-[0.06em] uppercase text-[var(--qf-ink)] placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-[var(--qf-ink-muted)]"
@@ -114,7 +137,7 @@ export function UnitLookupForm({
               htmlFor={verificadorId}
               className="block text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
             >
-              Código verificador
+              {t('celular:lookup.verifierLabel')}
             </label>
             <input
               id={verificadorId}
@@ -123,13 +146,13 @@ export function UnitLookupForm({
               autoComplete="off"
               autoCapitalize="characters"
               maxLength={4}
-              placeholder="Ex.: 7K9M"
+              placeholder={t('celular:lookup.verifierPlaceholder')}
               value={verificador}
               onChange={(e) => setVerificador(e.target.value)}
               className="qf-mono mt-2 w-full rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-4 py-3.5 text-[length:var(--qf-text-body-lg)] font-bold tracking-[0.18em] uppercase text-[var(--qf-ink)] placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-[var(--qf-ink-muted)]"
             />
             <p className="mt-1.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              4 caracteres do comprovante (não usa 0, O, 1, I nem L).
+              {t('celular:lookup.verifierHint')}
             </p>
           </div>
 
@@ -149,7 +172,7 @@ export function UnitLookupForm({
             className="w-full"
             icon={<Search size={26} strokeWidth={2.25} />}
           >
-            {submitting ? 'Consultando...' : 'Acompanhar minha senha'}
+            {submitting ? t('celular:lookup.submitting') : t('celular:lookup.submit')}
           </TactileButton>
         </form>
       </section>
