@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { i18n } from '../src/i18n/index.js';
 
 beforeAll(async () => {
-  await i18n.loadNamespaces(['totem', 'celular', 'mesa', 'tv', 'noc', 'admin']);
+  await i18n.loadNamespaces(['demo', 'totem', 'celular', 'mesa', 'tv', 'noc', 'admin']);
 });
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';

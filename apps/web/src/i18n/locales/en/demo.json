@@ -1,0 +1,54 @@
+{
+  "pageTitle": "Demo Mode — QFlow",
+  "loading": "Initializing local demo...",
+  "topbar": {
+    "viewModeAriaLabel": "View mode",
+    "tabs": {
+      "split": "Split-Screen",
+      "visao1": "Kiosk / Mobile",
+      "visao2": "Counter Panel",
+      "visao3": "TV / NOC",
+      "visao4": "Admin"
+    },
+    "templateAriaLabel": "Industry template",
+    "templates": {
+      "saude": "Clinic",
+      "varejo": "Retail",
+      "direto": "Direct"
+    },
+    "badge": "Local demo mode",
+    "emitTestTicket": "Issue test ticket",
+    "resetScenario": "Reset scenario"
+  },
+  "quadrants": {
+    "visao1Title": "Kiosk & mobile",
+    "visao2Title": "Counter panel",
+    "visao3Title": "TV & NOC",
+    "visao4Title": "Administration",
+    "expand": "Expand",
+    "expandAriaLabel": "Expand {{title}}",
+    "backToSplit": "Back to Split-Screen"
+  },
+  "controls": {
+    "visao1ModeAriaLabel": "View 1 mode",
+    "totem": "Kiosk",
+    "celular": "Mobile",
+    "trackedTicketAriaLabel": "Tracked ticket",
+    "deskSelectAriaLabel": "Demo counter",
+    "pinEntry": "PIN entry",
+    "visao3ModeAriaLabel": "View 3 mode",
+    "noc": "Operations NOC",
+    "tv": "Lobby Display",
+    "adminBanner": "Location administration in demo mode",
+    "followInCelular": "Track on mobile",
+    "emptyCelularHint": "Issue a ticket on the Kiosk to track it on mobile."
+  },
+  "mesaStatus": {
+    "aberta": "Open",
+    "pausa": "Paused",
+    "fechada": "Closed"
+  },
+  "ticketCount_zero": "No tickets",
+  "ticketCount_one": "{{count}} ticket",
+  "ticketCount_other": "{{count}} tickets"
+}

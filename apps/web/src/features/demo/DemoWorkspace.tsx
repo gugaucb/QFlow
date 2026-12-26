@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Minimize2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
   EmitirSenhaResponse,
   MesaDto,
   QueueTransport,
   UnidadeDto,
 } from '@qflow/contracts';
-import type { TemplateNichoKey } from '@qflow/domain';
+import type { QFlowLocale, TemplateNichoKey } from '@qflow/domain';
 import {
   PillButton,
   SegmentedControl,
@@ -42,18 +43,13 @@ export interface DemoWorkspaceProps {
   readonly onEmitirSenhaTeste: () => void;
   readonly onResetarCenario: () => void;
   readonly onTrocarTemplate: (template: TemplateNichoKey) => void;
+  readonly onChangeLocale?: (locale: QFlowLocale) => void;
   readonly onUnidadeUpdated: (unidade: UnidadeDto) => void;
 }
 
 function getViewportWidth(): number {
   return typeof window !== 'undefined' ? window.innerWidth : 1440;
 }
-
-const MESA_STATUS_LABELS: Record<MesaDto['status'], string> = {
-  aberta: 'Aberta',
-  pausa: 'Em pausa',
-  fechada: 'Fechada',
-};
 
 export function DemoWorkspace({
   transport,
@@ -66,8 +62,10 @@ export function DemoWorkspace({
   onEmitirSenhaTeste,
   onResetarCenario,
   onTrocarTemplate,
+  onChangeLocale,
   onUnidadeUpdated,
 }: DemoWorkspaceProps) {
+  const { t } = useTranslation('demo');
   const [viewportWidth, setViewportWidth] = useState<number>(getViewportWidth);
   const isDesktopSplit = viewportWidth >= DEMO_SPLIT_MIN_WIDTH;
 
@@ -146,17 +144,17 @@ export function DemoWorkspace({
   const visao1Controls = (
     <div className="flex flex-wrap items-center gap-2">
       <SegmentedControl
-        ariaLabel="Modo da Visão 1"
+        ariaLabel={t('controls.visao1ModeAriaLabel')}
         value={visao1Mode}
         options={[
-          { value: 'totem', label: 'Totem' },
-          { value: 'celular', label: 'Celular' },
+          { value: 'totem', label: t('controls.totem') },
+          { value: 'celular', label: t('controls.celular') },
         ]}
         onChange={setVisao1Mode}
       />
       {visao1Mode === 'celular' && senhas.length > 0 ? (
         <select
-          aria-label="Senha acompanhada"
+          aria-label={t('controls.trackedTicketAriaLabel')}
           value={selectedToken}
           onChange={(e) => setSelectedToken(e.target.value)}
           className="min-h-[34px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
@@ -173,42 +171,45 @@ export function DemoWorkspace({
 
   const visao2Controls = (
     <select
-      aria-label="Mesa em demonstração"
+      aria-label={t('controls.deskSelectAriaLabel')}
       value={selectedMesaOption}
       onChange={(e) => setSelectedMesaOption(e.target.value)}
       className="min-h-[34px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
     >
       {mesas.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.nome} ({MESA_STATUS_LABELS[m.status]})
+          {m.nome} ({t(`mesaStatus.${m.status}`)})
         </option>
       ))}
-      <option value={PIN_ENTRY_OPTION}>Entrada por PIN</option>
+      <option value={PIN_ENTRY_OPTION}>{t('controls.pinEntry')}</option>
     </select>
   );
 
   const visao3Controls = (
     <SegmentedControl
-      ariaLabel="Modo da Visão 3"
+      ariaLabel={t('controls.visao3ModeAriaLabel')}
       value={visao3Mode}
       options={[
-        { value: 'noc', label: 'NOC Gerencial' },
-        { value: 'tv', label: 'TV de Salão' },
+        { value: 'noc', label: t('controls.noc') },
+        { value: 'tv', label: t('controls.tv') },
       ]}
       onChange={setVisao3Mode}
     />
   );
 
+  const unitLocale = unidade.locale ?? null;
+
   const renderVisao1 = () =>
     visao1Mode === 'totem' ? (
       <TotemView
-        key={`totem-${unidade.template_nicho}`}
+        key={`totem-${unidade.template_nicho}-${unitLocale ?? 'default'}`}
         transport={transport}
         unidadeId={unidade.id}
+        unitLocale={unitLocale}
         isRoot={false}
         onSenhaEmitida={handleTotemIssued}
         postEmitAction={{
-          label: 'Acompanhar no celular',
+          label: t('controls.followInCelular'),
           onClick: handleFollowInCelular,
         }}
       />
@@ -220,10 +221,11 @@ export function DemoWorkspace({
         isRoot={false}
         unidadeNome={unidade.nome}
         unidadeSlug={unidade.slug}
+        unidadeLocale={unitLocale}
       />
     ) : (
       <div className="p-6 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        Emita uma senha no Totem para acompanhar pelo celular.
+        {t('controls.emptyCelularHint')}
       </div>
     );
 
@@ -233,6 +235,8 @@ export function DemoWorkspace({
         key={`mesa-pin-${unidade.template_nicho}-${defaultPinMesaId ?? 'none'}`}
         transport={transport}
         unidadeId={unidade.id}
+        unidadeLocale={unitLocale}
+        unidadeTimezone={unidade.timezone}
         entryMode="station"
         mesaPadraoId={defaultPinMesaId}
         isRoot={false}
@@ -242,6 +246,8 @@ export function DemoWorkspace({
         key={`mesa-${unidade.template_nicho}-${selectedMesaOption}`}
         transport={transport}
         unidadeId={unidade.id}
+        unidadeLocale={unitLocale}
+        unidadeTimezone={unidade.timezone}
         entryMode="station"
         initialSeatedMesaId={selectedMesaOption}
         isRoot={false}
@@ -254,6 +260,7 @@ export function DemoWorkspace({
         key={`noc-${unidade.template_nicho}`}
         transport={transport}
         unidadeId={unidade.id}
+        unidadeLocale={unitLocale}
         unidades={[unidade]}
         isRoot={false}
         compactSectionToggle={compactNoc}
@@ -263,6 +270,8 @@ export function DemoWorkspace({
         key={`tv-${unidade.template_nicho}`}
         transport={transport}
         unidadeId={unidade.id}
+        unitLocale={unitLocale}
+        unitTimezone={unidade.timezone}
         isRoot={false}
         initialMuted
       />
@@ -295,6 +304,7 @@ export function DemoWorkspace({
         busy={busy}
         onChangeTab={setActiveTab}
         onChangeTemplate={onTrocarTemplate}
+        {...(onChangeLocale ? { onChangeLocale } : {})}
         onEmitirSenhaTeste={onEmitirSenhaTeste}
         onResetarCenario={onResetarCenario}
       />
@@ -306,7 +316,7 @@ export function DemoWorkspace({
         >
           <DemoQuadrant
             testId="demo-quadrant-visao1"
-            title="Totem e celular"
+            title={t('quadrants.visao1Title')}
             headerControls={visao1Controls}
             onExpand={() => setActiveTab('visao1')}
           >
@@ -315,7 +325,7 @@ export function DemoWorkspace({
 
           <DemoQuadrant
             testId="demo-quadrant-visao2"
-            title="Painel da mesa"
+            title={t('quadrants.visao2Title')}
             headerControls={visao2Controls}
             onExpand={() => setActiveTab('visao2')}
           >
@@ -324,7 +334,7 @@ export function DemoWorkspace({
 
           <DemoQuadrant
             testId="demo-quadrant-visao3"
-            title="TV e NOC"
+            title={t('quadrants.visao3Title')}
             darkHeader
             headerControls={visao3Controls}
             onExpand={() => setActiveTab('visao3')}
@@ -334,7 +344,7 @@ export function DemoWorkspace({
 
           <DemoQuadrant
             testId="demo-quadrant-visao4"
-            title="Administração"
+            title={t('quadrants.visao4Title')}
             onExpand={() => setActiveTab('visao4')}
           >
             {renderVisao4()}
@@ -349,7 +359,7 @@ export function DemoWorkspace({
               {activeTab === 'visao3' ? visao3Controls : null}
               {activeTab === 'visao4' ? (
                 <span className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                  Administração da unidade em modo demonstração
+                  {t('controls.adminBanner')}
                 </span>
               ) : null}
             </div>
@@ -361,7 +371,7 @@ export function DemoWorkspace({
                 onClick={() => setActiveTab('split')}
                 className="!min-h-[34px] !px-3 !py-1 !text-[length:var(--qf-text-body-sm)]"
               >
-                Voltar ao Split-Screen
+                {t('quadrants.backToSplit')}
               </PillButton>
             ) : null}
           </div>

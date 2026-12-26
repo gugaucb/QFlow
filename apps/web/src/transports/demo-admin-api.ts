@@ -307,7 +307,11 @@ export function createDemoAdminApiAdapter(host: DemoAdminAdapterHost): AdminUnit
     reaplicarTemplate: async (_unidadeId, templateNicho: TemplateNichoKey) => {
       const state = host.getState();
       validarReaplicacaoTemplateNicho(state.domainState);
-      const fresh = buildDemoSeedState(templateNicho, host.nowMs());
+      const fresh = buildDemoSeedState(
+        templateNicho,
+        host.nowMs(),
+        state.unidade.locale,
+      );
       const nextUnidade: UnidadeDto = {
         ...fresh.unidade,
         recepcao_aberta: state.domainState.recepcao_aberta,
