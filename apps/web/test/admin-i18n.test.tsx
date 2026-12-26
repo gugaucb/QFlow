@@ -88,7 +88,7 @@ function makeTransport(): QueueTransport {
   };
 
   return {
-    connect(_stream, _params, handlers) {
+    connect(_stream: unknown, _params: unknown, handlers: unknown) {
       queueMicrotask(() => {
         (handlers as StreamHandlers<'noc'>).onSnapshot(snapshot);
       });
