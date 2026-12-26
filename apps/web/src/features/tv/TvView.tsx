@@ -164,11 +164,14 @@ export function TvView({
   }, [shouldSyncLocale, activeLocale, i18n]);
 
   useEffect(() => {
+    if (!isRoot) {
+      return;
+    }
     syncDocumentMeta({
       ...(shouldSyncLocale ? { locale: activeLocale } : {}),
       title: t('pageTitle'),
     });
-  }, [shouldSyncLocale, activeLocale, t]);
+  }, [isRoot, shouldSyncLocale, activeLocale, t]);
 
   const ownedSpeaker = useMemo(
     () =>

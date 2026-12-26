@@ -253,11 +253,14 @@ export function TotemView({
   }, [hasExplicitLocale, defaultLocale, tempLocale, i18n]);
 
   useEffect(() => {
+    if (!isRoot) {
+      return;
+    }
     syncDocumentMeta({
       locale: activeLocale,
       title: t('totem:connecting.title'),
     });
-  }, [activeLocale, t]);
+  }, [activeLocale, isRoot, t]);
 
   const handleTemporaryLocaleChange = useCallback(
     (next: QFlowLocale) => {

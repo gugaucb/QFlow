@@ -139,11 +139,14 @@ export function NocView({
   }, [autoResolveLocale, usuarioLocale, unidadeLocale]);
 
   useEffect(() => {
+    if (!isRoot) {
+      return;
+    }
     syncDocumentMeta({
       locale: activeLocale,
       title: t('pageTitle'),
     });
-  }, [activeLocale, t]);
+  }, [activeLocale, isRoot, t]);
   const [nocState, setNocState] = useState<NocViewState>(() =>
     createInitialNocState(),
   );

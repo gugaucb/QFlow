@@ -483,7 +483,7 @@
       "online": "En línea",
       "offline": "Sin conexión",
       "defaultMesa": " · Puesto predeterminado: {{name}}",
-      "scopeCount_zero": "",
+      "scopeCount_zero": " · Sin filtro de etapa/destino",
       "scopeCount_one": " · {{count}} filtro de etapa/destino",
       "scopeCount_other": " · {{count}} filtros de etapa/destino",
       "localeOverride": " · Idioma: {{locale}}",

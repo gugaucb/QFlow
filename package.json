@@ -9,7 +9,8 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @qflow/domain --filter @qflow/contracts build && pnpm -r typecheck && tsc -p tsconfig.e2e.json --noEmit",
-    "check:i18n": "node scripts/check-i18n.mjs && i18next-cli status",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:i18n:cli": "i18next-cli status",
     "check:i18n:lint": "i18next-cli lint",
     "test": "pnpm -r test",
     "test:e2e": "playwright test"

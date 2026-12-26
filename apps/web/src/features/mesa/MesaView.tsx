@@ -395,11 +395,14 @@ export function MesaView({
   }, [autoResolveLocale, usuarioLocale, unidadeLocale]);
 
   useEffect(() => {
+    if (!isRoot) {
+      return;
+    }
     syncDocumentMeta({
       locale: activeLocale,
       title: t('mesa:pageTitle'),
     });
-  }, [activeLocale, t]);
+  }, [activeLocale, isRoot, t]);
 
   const [streamState, setStreamState] = useState<MesaStreamState | null>(null);
   const streamStateRef = useRef<MesaStreamState | null>(null);
