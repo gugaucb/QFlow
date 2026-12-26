@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { TotemView } from '../features/totem/TotemView.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
 import { ScopedAuthErrorScreen } from './ScopeFallbackScreens.js';
@@ -10,6 +11,7 @@ import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
  * fail-closed for the exact target Organization & Unit.
  */
 export function CanonicalTotemRoute() {
+  const { t } = useTranslation('totem');
   const scope = useUnitScope();
   const { transport, isDeviceMode, authError, handleDeviceRevoked } =
     useScopedRealtimeTransport(scope);
@@ -18,10 +20,10 @@ export function CanonicalTotemRoute() {
     return (
       <ScopedAuthErrorScreen
         surface="totem"
-        title="Totem de autoatendimento"
+        title={t('authError.title')}
         message={authError}
         primaryTo={isDeviceMode ? '/parear' : '/login'}
-        primaryLabel={isDeviceMode ? 'Parear Totem' : 'Ir para o login'}
+        primaryLabel={isDeviceMode ? t('authError.pairAction') : t('authError.loginAction')}
       />
     );
   }
@@ -33,6 +35,8 @@ export function CanonicalTotemRoute() {
       organizacaoNome={scope.organizacao.nome}
       organizacaoSlug={scope.organizacao.slug}
       unidadeNome={scope.unidade.nome}
+      deviceLocale={scope.dispositivo?.locale ?? null}
+      unitLocale={scope.unidadeDto?.locale ?? null}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
     />

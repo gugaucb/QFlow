@@ -7,6 +7,7 @@ import {
   horariosFuncionamentoPorDiaSchema,
   isoDateTimeSchema,
   passagemEstadoSchema,
+  qflowLocaleSchema,
   uuidSchema,
 } from './common.js';
 import {
@@ -85,6 +86,7 @@ export const totemStreamSnapshotSchema = z.object({
     recepcao_aberta: z.boolean(),
     horario_funcionamento: z.string().max(240).optional(),
     timezone: z.string().min(1).optional(),
+    locale: qflowLocaleSchema.optional(),
     horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
     abertura_emergencial: z.boolean().optional(),
     fonte_extra_grande_padrao: z.boolean(),
@@ -106,6 +108,7 @@ export const totemStreamEventSchema = z.discriminatedUnion('type', [
       recepcao_aberta: z.boolean(),
       horario_funcionamento: z.string().max(240).optional(),
       timezone: z.string().min(1).optional(),
+      locale: qflowLocaleSchema.optional(),
       horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
       abertura_emergencial: z.boolean().optional(),
       fonte_extra_grande_padrao: z.boolean(),

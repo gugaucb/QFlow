@@ -1,0 +1,86 @@
+{
+  "authError": {
+    "title": "Self-service kiosk",
+    "pairAction": "Pair kiosk",
+    "loginAction": "Go to sign in"
+  },
+  "connecting": {
+    "title": "Self-service kiosk",
+    "message": "Connecting to this location to load available queues..."
+  },
+  "home": {
+    "title": "Tap your queue to get a ticket",
+    "subtitle": "Choose the service that matches your need.",
+    "scrollMore": "Scroll for more options",
+    "emitting": "Issuing..."
+  },
+  "errors": {
+    "emitFailed": "Could not issue your ticket. Tap again to retry."
+  },
+  "blocks": {
+    "serviceDayClosed": {
+      "title": "Service day closed",
+      "message": "Ticket issuance has ended for today."
+    },
+    "serviceDayDraining": {
+      "title": "Ticket issuance closed",
+      "message": "We are finishing the visits currently in progress."
+    },
+    "receptionClosed": {
+      "title": "Reception is currently closed",
+      "message": "Ticket issuance is temporarily paused."
+    },
+    "outsideHours": {
+      "title": "Outside operating hours",
+      "noNextPeriod": "No upcoming operating hours are configured.",
+      "returnToday": "We return today at {{time}}.",
+      "returnTomorrow": "We return tomorrow at {{time}}.",
+      "returnWeekday": "We return on {{day}} at {{time}}."
+    },
+    "operatingHoursLabel": "Operating hours:",
+    "closed": "Closed",
+    "scheduleSeparator": " and "
+  },
+  "weekdays": {
+    "dom": "Sunday",
+    "seg": "Monday",
+    "ter": "Tuesday",
+    "qua": "Wednesday",
+    "qui": "Thursday",
+    "sex": "Friday",
+    "sab": "Saturday"
+  },
+  "weekdaysShort": {
+    "dom": "Sun",
+    "seg": "Mon",
+    "ter": "Tue",
+    "qua": "Wed",
+    "qui": "Thu",
+    "sex": "Fri",
+    "sab": "Sat"
+  },
+  "confirmation": {
+    "title": "Your ticket is ready",
+    "printInstruction": "Take your printed slip (or scan the code beside it with your camera).",
+    "printFallbackInstruction": "Slip on screen: write down {{code}} or scan the code beside it.",
+    "paperlessInstruction": "Keep your number: {{code}} (or scan the code beside it with your camera).",
+    "trackHeading": "Track on your phone",
+    "orVisit": "Or visit",
+    "verifierCodeLabel": "Verifier code:",
+    "doneButton": "Done / New ticket",
+    "extendButton": "+15 seconds",
+    "returnTimer": "Returning to start in {{seconds}}s"
+  },
+  "receipt": {
+    "trackOnPhone": "Track on your phone:",
+    "verifierCodeLabel": "Verifier code:",
+    "qrAriaLabel": "QR code for ticket {{code}}"
+  },
+  "qr": {
+    "defaultAriaLabel": "QR code to track your ticket on your phone"
+  },
+  "footer": {
+    "largeText": "Extra large text",
+    "assistiveHint": "High-contrast assistive mode"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "authError": {
+    "title": "Tótem de autoservicio",
+    "pairAction": "Vincular Tótem",
+    "loginAction": "Ir al inicio de sesión"
+  },
+  "connecting": {
+    "title": "Tótem de autoservicio",
+    "message": "Conectando con la sede para cargar las colas disponibles..."
+  },
+  "home": {
+    "title": "Toque su cola para retirar el turno",
+    "subtitle": "Elija la atención que corresponda a su necesidad.",
+    "scrollMore": "Deslice para ver más opciones",
+    "emitting": "Emitiendo..."
+  },
+  "errors": {
+    "emitFailed": "No fue posible retirar el turno. Toque nuevamente para intentar."
+  },
+  "blocks": {
+    "serviceDayClosed": {
+      "title": "Jornada cerrada",
+      "message": "La emisión de turnos ha finalizado por hoy."
+    },
+    "serviceDayDraining": {
+      "title": "Emisión de turnos cerrada",
+      "message": "Estamos finalizando las atenciones en curso."
+    },
+    "receptionClosed": {
+      "title": "Recepción cerrada en este momento",
+      "message": "La emisión de turnos está pausada temporalmente."
+    },
+    "outsideHours": {
+      "title": "Fuera del horario de atención",
+      "noNextPeriod": "No hay ningún próximo horario de atención configurado.",
+      "returnToday": "Volvemos hoy a las {{time}}.",
+      "returnTomorrow": "Volvemos mañana a las {{time}}.",
+      "returnWeekday": "Volvemos {{day}} a las {{time}}."
+    },
+    "operatingHoursLabel": "Horario de atención:",
+    "closed": "Cerrado",
+    "scheduleSeparator": " y "
+  },
+  "weekdays": {
+    "dom": "el domingo",
+    "seg": "el lunes",
+    "ter": "el martes",
+    "qua": "el miércoles",
+    "qui": "el jueves",
+    "sex": "el viernes",
+    "sab": "el sábado"
+  },
+  "weekdaysShort": {
+    "dom": "Dom",
+    "seg": "Lun",
+    "ter": "Mar",
+    "qua": "Mié",
+    "qui": "Jue",
+    "sex": "Vie",
+    "sab": "Sáb"
+  },
+  "confirmation": {
+    "title": "Su turno está listo",
+    "printInstruction": "Retire su comprobante impreso (o apunte la cámara al código de al lado).",
+    "printFallbackInstruction": "Comprobante en pantalla: anote {{code}} o apunte la cámara al código de al lado.",
+    "paperlessInstruction": "Guarde su número: {{code}} (o apunte la cámara al código de al lado)",
+    "trackHeading": "Siga su turno desde el móvil",
+    "orVisit": "O acceda a",
+    "verifierCodeLabel": "Código verificador:",
+    "doneButton": "Ya lo anoté / Nuevo turno",
+    "extendButton": "+15 segundos",
+    "returnTimer": "Volviendo al inicio en {{seconds}}s"
+  },
+  "receipt": {
+    "trackOnPhone": "Siga su turno desde el móvil:",
+    "verifierCodeLabel": "Código verificador:",
+    "qrAriaLabel": "Código QR del turno {{code}}"
+  },
+  "qr": {
+    "defaultAriaLabel": "Código QR para seguir el turno en el móvil"
+  },
+  "footer": {
+    "largeText": "Texto extragrande",
+    "assistiveHint": "Modo asistivo de alto contraste"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "authError": {
+    "title": "自助取号机",
+    "pairAction": "配对取号机",
+    "loginAction": "前往登录"
+  },
+  "connecting": {
+    "title": "自助取号机",
+    "message": "正在连接门店并加载可用队列..."
+  },
+  "home": {
+    "title": "点击队列以获取号码",
+    "subtitle": "请选择符合您需求的服务。",
+    "scrollMore": "向下滑动查看更多选项",
+    "emitting": "正在取号..."
+  },
+  "errors": {
+    "emitFailed": "无法获取号码，请再次点击重试。"
+  },
+  "blocks": {
+    "serviceDayClosed": {
+      "title": "今日营业已结束",
+      "message": "今日取号服务已结束。"
+    },
+    "serviceDayDraining": {
+      "title": "已停止取号",
+      "message": "我们正在完成当前进行中的办理。"
+    },
+    "receptionClosed": {
+      "title": "接待暂停中",
+      "message": "取号服务目前暂时暂停。"
+    },
+    "outsideHours": {
+      "title": "当前非营业时间",
+      "noNextPeriod": "尚未配置下一次营业时间。",
+      "returnToday": "将于今天 {{time}} 恢复取号。",
+      "returnTomorrow": "将于明天 {{time}} 恢复取号。",
+      "returnWeekday": "将于{{day}} {{time}} 恢复取号。"
+    },
+    "operatingHoursLabel": "营业时间：",
+    "closed": "休息",
+    "scheduleSeparator": " 及 "
+  },
+  "weekdays": {
+    "dom": "周日",
+    "seg": "周一",
+    "ter": "周二",
+    "qua": "周三",
+    "qui": "周四",
+    "sex": "周五",
+    "sab": "周六"
+  },
+  "weekdaysShort": {
+    "dom": "周日",
+    "seg": "周一",
+    "ter": "周二",
+    "qua": "周三",
+    "qui": "周四",
+    "sex": "周五",
+    "sab": "周六"
+  },
+  "confirmation": {
+    "title": "您的号码已生成",
+    "printInstruction": "请取走打印凭条（或用手机扫描右侧二维码）。",
+    "printFallbackInstruction": "屏幕凭条：请记下 {{code}} 或扫描右侧二维码。",
+    "paperlessInstruction": "请记住您的号码：{{code}}（或用手机扫描右侧二维码）",
+    "trackHeading": "手机扫码查看进度",
+    "orVisit": "或访问",
+    "verifierCodeLabel": "验证码：",
+    "doneButton": "我已记下 / 继续取号",
+    "extendButton": "+15 秒",
+    "returnTimer": "{{seconds}}秒后返回首页"
+  },
+  "receipt": {
+    "trackOnPhone": "手机扫码查看进度：",
+    "verifierCodeLabel": "验证码：",
+    "qrAriaLabel": "号码 {{code}} 的二维码"
+  },
+  "qr": {
+    "defaultAriaLabel": "用于手机查看进度的二维码"
+  },
+  "footer": {
+    "largeText": "超大字体",
+    "assistiveHint": "高对比度辅助模式"
+  }
+}
