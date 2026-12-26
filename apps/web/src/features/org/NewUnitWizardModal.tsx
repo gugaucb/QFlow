@@ -1,26 +1,28 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { slugSchema, type UnidadeDto } from '@qflow/contracts';
 import {
+  DEFAULT_QFLOW_LOCALE,
   NICHE_TEMPLATES,
+  QFLOW_LOCALES,
+  QFLOW_LOCALE_LABELS,
   TEMPLATE_NICHO_KEYS,
   createDefaultHorariosFuncionamento,
   formatHorariosFuncionamentoResumo,
   validateHorariosFuncionamento,
   type HorariosFuncionamentoPorDia,
+  type QFlowLocale,
   type TemplateNichoKey,
 } from '@qflow/domain';
 import { PillButton } from '../../components/ui/index.js';
+import { translateApiError } from '../../i18n/index.js';
 import { isValidCanonicalSlug } from '../../routes/canonical-paths.js';
 import type { OrgApi } from '../../transports/org-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { ModalDialog } from '../admin/AdminPrimitives.js';
 import { OperatingHoursEditor } from '../admin/OperatingHoursEditor.js';
-import {
-  TEMPLATE_NICHO_DESCRIPTIONS,
-  TIMEZONE_OPTIONS_BR,
-  slugifyName,
-} from '../admin/admin-state.js';
+import { TIMEZONE_OPTIONS_BR, slugifyName } from '../admin/admin-state.js';
 
 export interface NewUnitWizardModalProps {
   orgApi: OrgApi;
@@ -35,10 +37,12 @@ export function NewUnitWizardModal({
   onClose,
   onCreated,
 }: NewUnitWizardModalProps) {
+  const { t } = useTranslation(['org', 'errors']);
   const [step, setStep] = useState<1 | 2>(1);
   const [nome, setNome] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
+  const [locale, setLocale] = useState<QFlowLocale>(DEFAULT_QFLOW_LOCALE);
   const [timezone, setTimezone] = useState('America/Sao_Paulo');
   const [horaVirada, setHoraVirada] = useState('00:00');
   const [horariosFuncionamento, setHorariosFuncionamento] =
@@ -60,14 +64,12 @@ export function NewUnitWizardModal({
     e.preventDefault();
     setErrorMessage(null);
     if (nome.trim().length < 2) {
-      setErrorMessage('Informe o nome da Unidade (mínimo 2 caracteres).');
+      setErrorMessage(t('org:wizard.validation.nameMin'));
       return;
     }
     const parsedSlug = slugSchema.safeParse(slug);
     if (!parsedSlug.success) {
-      setErrorMessage(
-        'O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.',
-      );
+      setErrorMessage(t('org:wizard.validation.slugInvalid'));
       return;
     }
     const cleanSlug = parsedSlug.data;
@@ -92,6 +94,7 @@ export function NewUnitWizardModal({
         nome: nome.trim(),
         slug: slug.trim().toLowerCase(),
         template_nicho: templateKey,
+        locale,
         timezone,
         hora_virada_expediente: horaVirada,
         horarios_funcionamento: horariosFuncionamento,
@@ -102,17 +105,23 @@ export function NewUnitWizardModal({
       onCreated(res.unidade);
     } catch (err) {
       setErrorMessage(
-        err instanceof ApiTransportError ? err.message : 'Falha ao criar Unidade.',
+        err instanceof ApiTransportError
+          ? translateApiError(t, err)
+          : t('org:wizard.validation.createFailed'),
       );
     } finally {
       setSubmitting(false);
     }
   }
 
+  const slugPattern = isValidCanonicalSlug(organizacaoSlug ?? undefined)
+    ? `/o/${organizacaoSlug}/u/slug`
+    : '/u/slug';
+
   return (
     <ModalDialog
-      title={step === 1 ? 'Nova unidade: dados básicos' : 'Nova unidade: Template de Nicho'}
-      description={`Passo ${step} de 2`}
+      title={step === 1 ? t('org:wizard.step1Title') : t('org:wizard.step2Title')}
+      description={t('org:wizard.stepDescription', { step })}
       onClose={onClose}
       maxWidthClass="max-w-2xl"
     >
@@ -132,7 +141,7 @@ export function NewUnitWizardModal({
               htmlFor="wizard-unit-nome"
               className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
             >
-              Nome da unidade
+              {t('org:wizard.nameLabel')}
             </label>
             <input
               id="wizard-unit-nome"
@@ -141,7 +150,7 @@ export function NewUnitWizardModal({
               value={nome}
               onChange={(e) => handleNameChange(e.target.value)}
               className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-              placeholder="Ex.: Unidade Paulista"
+              placeholder={t('org:wizard.namePlaceholder')}
             />
           </div>
 
@@ -150,11 +159,7 @@ export function NewUnitWizardModal({
               htmlFor="wizard-unit-slug"
               className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
             >
-              Slug de acesso (
-              {isValidCanonicalSlug(organizacaoSlug ?? undefined)
-                ? `/o/${organizacaoSlug}/u/slug`
-                : '/u/slug'}
-              )
+              {t('org:wizard.slugLabel', { pattern: slugPattern })}
             </label>
             <input
               id="wizard-unit-slug"
@@ -166,8 +171,33 @@ export function NewUnitWizardModal({
                 setSlug(e.target.value.toLowerCase());
               }}
               className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-              placeholder="unidade-paulista"
+              placeholder={t('org:wizard.slugPlaceholder')}
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="wizard-unit-locale"
+              className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+            >
+              {t('org:wizard.localeLabel')}
+            </label>
+            <select
+              id="wizard-unit-locale"
+              data-testid="wizard-unit-locale"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as QFlowLocale)}
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+            >
+              {QFLOW_LOCALES.map((loc) => (
+                <option key={loc} value={loc}>
+                  {QFLOW_LOCALE_LABELS[loc]}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+              {t('org:wizard.localeHint')}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -176,7 +206,7 @@ export function NewUnitWizardModal({
                 htmlFor="wizard-unit-timezone"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Fuso horário
+                {t('org:wizard.timezoneLabel')}
               </label>
               <select
                 id="wizard-unit-timezone"
@@ -196,7 +226,7 @@ export function NewUnitWizardModal({
                 htmlFor="wizard-unit-virada"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Hora de virada do expediente
+                {t('org:wizard.rolloverLabel')}
               </label>
               <input
                 id="wizard-unit-virada"
@@ -217,14 +247,14 @@ export function NewUnitWizardModal({
 
           <div className="flex justify-end gap-2 pt-2">
             <PillButton variant="secondary" onClick={onClose}>
-              Cancelar
+              {t('org:actions.cancel')}
             </PillButton>
             <PillButton
               type="submit"
               variant="primary"
               icon={<ArrowRight size={16} strokeWidth={2.25} />}
             >
-              Avançar para template
+              {t('org:wizard.nextStep')}
             </PillButton>
           </div>
         </form>
@@ -232,13 +262,15 @@ export function NewUnitWizardModal({
         <form onSubmit={handleCreateUnit} className="space-y-4">
           <div
             role="radiogroup"
-            aria-label="Escolha o Template de Nicho"
+            aria-label={t('org:wizard.chooseTemplateAriaLabel')}
             className="space-y-3"
           >
             {TEMPLATE_NICHO_KEYS.map((key) => {
               const tpl = NICHE_TEMPLATES[key];
-              const info = TEMPLATE_NICHO_DESCRIPTIONS[key];
               const selected = templateKey === key;
+              const privacy = tpl.modo_privacidade_lgpd
+                ? t('org:wizard.privacyActive')
+                : t('org:wizard.privacyStandard');
               return (
                 <button
                   key={key}
@@ -254,14 +286,17 @@ export function NewUnitWizardModal({
                 >
                   <div className="min-w-0">
                     <p className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
-                      {info.titulo}
+                      {t(`org:templates.${key}.title`)}
                     </p>
                     <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                      {info.resumo}
+                      {t(`org:templates.${key}.summary`)}
                     </p>
                     <p className="mt-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] qf-tabular-nums">
-                      {tpl.etapas.length} etapa(s) · {tpl.filas_iniciais.length} filas iniciais ·{' '}
-                      {tpl.modo_privacidade_lgpd ? 'Privacidade LGPD ativa' : 'Exibição padrão na TV'}
+                      {t('org:wizard.templateMeta', {
+                        stages: tpl.etapas.length,
+                        count: tpl.filas_iniciais.length,
+                        privacy,
+                      })}
                     </p>
                   </div>
                   {selected ? (
@@ -283,10 +318,12 @@ export function NewUnitWizardModal({
               icon={<ArrowLeft size={16} strokeWidth={2.25} />}
               onClick={() => setStep(1)}
             >
-              Voltar
+              {t('org:actions.back')}
             </PillButton>
             <PillButton type="submit" variant="primary" disabled={submitting}>
-              {submitting ? 'Criando unidade...' : 'Criar unidade'}
+              {submitting
+                ? t('org:wizard.creatingUnit')
+                : t('org:wizard.createUnit')}
             </PillButton>
           </div>
         </form>

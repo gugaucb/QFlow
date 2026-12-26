@@ -1,0 +1,152 @@
+{
+  "title": "NOC gerencial",
+  "pageTitle": "NOC gerencial — QFlow",
+  "authError": {
+    "pairDevice": "Parear dispositivo",
+    "goToLogin": "Ir para o login"
+  },
+  "session": {
+    "defaultDeviceName": "Painel NOC pareado"
+  },
+  "header": {
+    "selectUnitAriaLabel": "Selecionar unidade",
+    "filterStageAriaLabel": "Filtrar por etapa",
+    "allStages": "Todas as etapas"
+  },
+  "incidents": {
+    "ariaLabel": "Incidentes operacionais ativos",
+    "deviceOfflineTitle": "Dispositivo offline: {{name}}",
+    "deviceOfflineDetail": "Sem sinal há mais de 45s ({{type}})",
+    "pinLockedTitle": "PIN bloqueado: {{name}}",
+    "pinLockedDetail": "Bloqueio automático após 5 tentativas inválidas"
+  },
+  "kpis": {
+    "ariaLabel": "Indicadores principais do expediente",
+    "queueNow": {
+      "label": "Fila agora",
+      "overSla_zero": "0 acima do SLA",
+      "overSla_one": "{{count}} acima do SLA",
+      "overSla_other": "{{count}} acima do SLA"
+    },
+    "inService": {
+      "label": "Em atendimento",
+      "openFraction": "{{active}} / {{open}} abertas",
+      "pausedAndClosed": "{{paused}} em pausa · {{closed}} fechadas"
+    },
+    "tma": {
+      "label": "TMA",
+      "aboveTarget": "Acima da meta ({{minutes}} min)",
+      "stageTarget": "Meta da etapa: {{minutes}} min",
+      "defaultHint": "Tempo médio por passagem"
+    },
+    "completionRate": {
+      "label": "Taxa de conclusão",
+      "breakdown": "{{completed}} concluídas · {{skipped}} puladas"
+    }
+  },
+  "compact": {
+    "ariaLabel": "Seção do NOC",
+    "flow": "Fluxo",
+    "charts": "Gráficos"
+  },
+  "flow": {
+    "ariaLabel": "Fluxo operacional em tempo real",
+    "title": "Fluxo operacional em tempo real",
+    "svgAriaLabel": "Diagrama de fluxo operacional com {{count}} colunas",
+    "legend": {
+      "calling": "Chamando (5s)",
+      "inService": "Em atendimento",
+      "alert": "Alerta SLA ou meta TMA"
+    },
+    "columns": {
+      "entry": "Entrada",
+      "forwarded": "Encaminhadas",
+      "queues": "Filas",
+      "destinations": "Destinos",
+      "counters": "Mesas",
+      "countersStage1": "Mesas (Etapa 1)",
+      "stage2Plus": "Etapa 2+",
+      "outcome": "Desfecho"
+    },
+    "nodes": {
+      "entryTitle": "Recepção / Totem",
+      "forwardedTitle": "Encaminhadas",
+      "inServiceDay": "{{count}} no expediente",
+      "waitingTotal": "{{count}} em espera",
+      "waitingShort": "{{count}} aguardando",
+      "slaExceeded": "SLA excedido ({{count}})",
+      "slaMinutes": "SLA {{minutes}} min",
+      "noSla": "Sem SLA",
+      "tmaAboveTarget": "TMA acima da meta",
+      "available": "Disponível",
+      "completedTitle": "Concluídas",
+      "completedSubtitle": "Finalizadas no expediente",
+      "skippedTitle": "Puladas",
+      "skippedSubtitle": "Ausentes na chamada",
+      "visits_zero": "0 passagens",
+      "visits_one": "{{count}} passagem",
+      "visits_other": "{{count}} passagens"
+    },
+    "mesaState": {
+      "aberta_livre": "Aberta / livre",
+      "ocupada": "Ocupada",
+      "chamando": "Chamando",
+      "pausa": "Pausa",
+      "fechada": "Fechada"
+    },
+    "details": {
+      "ariaLabel": "Detalhes de {{title}}",
+      "subtitle": "Inspeção somente leitura",
+      "close": "Fechar",
+      "closeAriaLabel": "Fechar inspeção",
+      "visitsInScope": "Passagens no escopo",
+      "waitingNow": "Em espera agora",
+      "inServiceNow": "Em atendimento agora",
+      "destination": "Destino",
+      "waiting": "Aguardando",
+      "configuredSla": "SLA configurado",
+      "overSla": "Acima do SLA",
+      "queue": "Fila",
+      "counter": "Mesa",
+      "state": "Estado",
+      "attendant": "Atendente",
+      "noAttendant": "Sem atendente",
+      "activeTicket": "Senha em atendimento",
+      "none": "Nenhuma",
+      "counterTma": "TMA da mesa",
+      "stageTmaTarget": "Meta TMA da etapa",
+      "noTarget": "Sem meta",
+      "outcome": "Desfecho",
+      "totalInScope": "Total no escopo"
+    }
+  },
+  "charts": {
+    "ariaLabel": "Indicadores analíticos",
+    "hourly": {
+      "title": "Entradas vs. concluídos por hora",
+      "entries": "Entradas",
+      "completed": "Concluídos",
+      "empty": "Sem movimentações registradas neste escopo."
+    },
+    "queues": {
+      "title": "Distribuição por filas",
+      "subtitle": "Proporção de senhas atendidas e em espera",
+      "empty": "Nenhuma senha emitida neste escopo."
+    },
+    "tma": {
+      "title": "TMA por mesa",
+      "stageAverage": "Média da etapa: {{duration}}",
+      "targetLabel": "Meta TMA: {{minutes}} min",
+      "targetShort": "Meta TMA",
+      "averageShort": "Média",
+      "minutesShort": "{{value}} min",
+      "seriesName": "TMA",
+      "empty": "Sem atendimentos concluídos para cálculo de TMA."
+    }
+  },
+  "duration": {
+    "seconds": "{{s}}s",
+    "minutes": "{{m}}m",
+    "minutesSeconds": "{{m}}m {{s}}s"
+  }
+}

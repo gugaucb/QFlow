@@ -9,7 +9,10 @@ import type {
   UnidadeDto,
   UsuarioDto,
 } from '@qflow/contracts';
-import type { PareamentoStatus } from '@qflow/domain';
+import type { PareamentoStatus, QFlowLocale } from '@qflow/domain';
+import { useAuthStore } from '../stores/auth-store.js';
+import { ensureFreshHumanAccessToken } from './human-session-manager.js';
+import { callAuthedJson, type AuthedApiOptions } from './http-client.js';
 import { buildApiTransportError } from './transport-error.js';
 
 export interface IniciarPareamentoResult {
@@ -172,5 +175,27 @@ export function buscarMe(
       headers: { Authorization: `Bearer ${accessToken}` },
     },
     options,
+  );
+}
+
+export function updateUsuarioLocale(
+  locale: QFlowLocale | null,
+  options: AuthedApiOptions = {},
+): Promise<{ usuario: UsuarioDto }> {
+  return callAuthedJson(
+    '/api/v1/auth/me/locale',
+    {
+      method: 'PATCH',
+      bodyJson: { locale },
+    },
+    {
+      getAccessToken: () => useAuthStore.getState().accessToken,
+      onUnauthorized: (failedToken) =>
+        ensureFreshHumanAccessToken(
+          failedToken,
+          options.onClockSync ? { onClockSync: options.onClockSync } : {},
+        ),
+      ...options,
+    },
   );
 }

@@ -1,0 +1,105 @@
+{
+  "title": "组织",
+  "pageTitle": "组织 — QFlow",
+  "subtitle": "查看门店汇总运行状态并管理组织成员权限。",
+  "unavailable": {
+    "title": "组织不可用或无访问权限",
+    "message": "当前会话无法打开所请求的地址，请检查链接或前往已授权的页面。"
+  },
+  "header": {
+    "selectUnitAriaLabel": "在顶部选择门店",
+    "goToUnit": "前往门店...",
+    "lightMode": "浅色模式",
+    "darkMode": "深色模式",
+    "signOut": "退出登录"
+  },
+  "actions": {
+    "newUnit": "新建门店",
+    "openPanel": "打开面板",
+    "dismiss": "关闭提示",
+    "cancel": "取消",
+    "back": "返回",
+    "edit": "编辑"
+  },
+  "units": {
+    "heading": "门店（{{count}}）",
+    "empty": "暂未创建任何门店，请点击上方按钮添加第一家门店。",
+    "receptionOpen": "接待开放",
+    "receptionClosed": "接待关闭",
+    "summary": "{{reception}} · {{waiting}} 等待中 · {{inService}} 办理中 · {{openCounters}} 窗口开启 · {{offline}} 离线",
+    "createdFeedback": "已成功创建门店 {{name}}。"
+  },
+  "templates": {
+    "saude": {
+      "title": "医疗诊所与检验中心",
+      "summary": "两环节流程（前台与诊疗），默认开启隐私保护模式，称谓为患者。"
+    },
+    "varejo": {
+      "title": "零售、汽配与分销中心",
+      "summary": "三环节流程（销售、收款与提货），窗口为柜台、收银台与发货处，称谓为客户。"
+    },
+    "direto": {
+      "title": "直接办理",
+      "summary": "单一环节流程（窗口直办），无需强制转接，称谓为访客 / 客户。"
+    }
+  },
+  "wizard": {
+    "step1Title": "新建门店：基本信息",
+    "step2Title": "新建门店：行业模板",
+    "stepDescription": "第 {{step}} 步，共 2 步",
+    "nameLabel": "门店名称",
+    "namePlaceholder": "例如：中心门店",
+    "slugLabel": "访问标识（{{pattern}}）",
+    "slugPlaceholder": "downtown-branch",
+    "localeLabel": "门店默认语言",
+    "localeHint": "用于取号机、叫号大屏、行业模板初始数据及未设置个人偏好的用户。",
+    "timezoneLabel": "时区",
+    "rolloverLabel": "营业日切换时间",
+    "nextStep": "下一步：选择模板",
+    "chooseTemplateAriaLabel": "选择行业模板",
+    "templateMeta_zero": "{{stages}} 个环节 · 0 个初始队列 · {{privacy}}",
+    "templateMeta_other": "{{stages}} 个环节 · {{count}} 个初始队列 · {{privacy}}",
+    "privacyActive": "隐私保护模式已开启",
+    "privacyStandard": "标准大屏显示",
+    "createUnit": "创建门店",
+    "creatingUnit": "正在创建门店...",
+    "validation": {
+      "nameMin": "请输入门店名称（至少 2 个字符）。",
+      "slugInvalid": "访问标识须为 2 至 63 位小写字母、数字或单个连字符。",
+      "createFailed": "创建门店失败。"
+    }
+  },
+  "users": {
+    "heading": "组织用户",
+    "subtitle": "管理使用独立账号的管理员、门店负责人与工作人员。",
+    "newUser": "新建用户",
+    "empty": "暂无用户记录。",
+    "active": "启用",
+    "inactive": "停用",
+    "linkedUnits": "所属门店：{{units}}",
+    "roles": {
+      "super_admin": "平台管理员",
+      "org_admin": "组织管理员",
+      "unit_admin": "门店负责人",
+      "attendant": "工作人员"
+    },
+    "modal": {
+      "newTitle": "新建用户",
+      "editTitle": "编辑用户：{{name}}",
+      "fullNameLabel": "姓名",
+      "emailLabel": "电子邮箱",
+      "passwordLabel": "初始密码（至少 10 位）",
+      "roleLabel": "访问角色",
+      "unitsLabel": "关联门店",
+      "activeSwitch": "启用该用户",
+      "save": "保存用户",
+      "createdFeedback": "已在组织中创建用户。",
+      "updatedFeedback": "用户已更新。",
+      "validation": {
+        "nameMin": "请输入姓名。",
+        "passwordMin": "初始密码至少需要 10 个字符。",
+        "saveFailed": "保存用户失败。"
+      }
+    }
+  }
+}

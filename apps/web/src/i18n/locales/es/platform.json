@@ -1,0 +1,68 @@
+{
+  "title": "Plataforma QFlow",
+  "pageTitle": "Plataforma QFlow",
+  "loadingMessage": "Cargando aprovisionamiento de la plataforma...",
+  "subtitle": "Aprovisionamiento de Organizaciones, invitaciones de 24h y gobernanza de las Organizaciones.",
+  "header": {
+    "lightMode": "Modo claro",
+    "darkMode": "Modo oscuro",
+    "signOut": "Salir"
+  },
+  "actions": {
+    "newOrg": "Nueva organización",
+    "sendInvite": "Enviar invitación",
+    "resendInvite": "Reenviar invitación",
+    "reactivate": "Reactivar",
+    "suspend": "Suspender",
+    "dismiss": "Descartar",
+    "cancel": "Cancelar",
+    "copyLink": "Copiar enlace",
+    "done": "Finalizar"
+  },
+  "table": {
+    "heading": "Organizaciones ({{count}})",
+    "colOrg": "Organización",
+    "colSlug": "Slug",
+    "colStatus": "Estado",
+    "colCreatedAt": "Creada el",
+    "colActions": "Acciones",
+    "empty": "Ninguna Organización aprovisionada aún.",
+    "statusActive": "Activa",
+    "statusSuspended": "Suspendida"
+  },
+  "feedback": {
+    "orgCreated": "Organización {{name}} creada.",
+    "inviteGenerated": "Invitación válida por 24h generada para {{email}}.",
+    "orgSuspended": "Organización {{name}} suspendida.",
+    "orgReactivated": "Organización {{name}} reactivada.",
+    "inviteCopied": "Enlace de invitación copiado.",
+    "statusUpdateFailed": "Error al actualizar el estado."
+  },
+  "createOrgModal": {
+    "title": "Nueva organización",
+    "nameLabel": "Nombre de la organización",
+    "namePlaceholder": "Ej.: Red Salud Central",
+    "slugLabel": "Slug identificador",
+    "slugPlaceholder": "red-salud-central",
+    "submit": "Crear organización",
+    "validation": {
+      "nameRequired": "Indica el nombre de la Organización.",
+      "slugInvalid": "El slug debe tener entre 2 y 63 caracteres usando minúsculas, números y guiones simples.",
+      "createFailed": "Error al crear la Organización."
+    }
+  },
+  "inviteModal": {
+    "title": "Invitar al primer administrador: {{name}}",
+    "description": "Genera una invitación de un solo uso para el primer administrador de la Organización, válida por 24 horas.",
+    "linkLabel": "Enlace de invitación (caduca en 24 horas)",
+    "emailLabel": "Correo del administrador de la Organización",
+    "emailPlaceholder": "admin@organizacion.com",
+    "submit": "Generar invitación de 24h",
+    "generateFailed": "Error al generar la invitación."
+  },
+  "suspendModal": {
+    "title": "Suspender organización: {{name}}",
+    "description": "Los usuarios y dispositivos de esta Organización quedarán bloqueados hasta su reactivación.",
+    "confirm": "Confirmar suspensión"
+  }
+}

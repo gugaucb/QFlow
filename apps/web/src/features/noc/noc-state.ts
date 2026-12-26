@@ -6,6 +6,7 @@ import {
   type CorSwatchKey,
   type ExpedienteStatus,
   type Passagem,
+  type QFlowLocale,
 } from '@qflow/domain';
 import type {
   AlertaOperacionalDto,
@@ -22,6 +23,13 @@ import type {
   StreamOrganizacaoMeta,
   StreamUnidadeMeta,
 } from '@qflow/contracts';
+import { getActiveQFlowLocale, i18n } from '../../i18n/index.js';
+
+export type NocTranslateFn = (key: string, options?: Record<string, unknown>) => string;
+
+function getDefaultNocT(): NocTranslateFn {
+  return (key, options) => String(i18n.t(`noc:${key}` as never, options as never));
+}
 
 export const NOC_CHAMANDO_WINDOW_MS = 5_000;
 export const NOC_DEVICE_OFFLINE_THRESHOLD_MS = 45_000;
@@ -113,6 +121,12 @@ export interface NocTmaByMesaResult {
 
 export type NocFlowNodeKind = 'entrada' | 'fila' | 'destino' | 'mesa' | 'desfecho';
 
+export interface NocFlowNodeDetail {
+  label: string;
+  value: string;
+  isMono?: boolean;
+}
+
 export interface NocFlowNode {
   id: string;
   entityId: string;
@@ -131,7 +145,7 @@ export interface NocFlowNode {
   tmaAlert: boolean;
   mesaVisualState?: NocMesaVisualState;
   activeSenhaCodigo?: string | null;
-  details: readonly { label: string; value: string }[];
+  details: readonly NocFlowNodeDetail[];
 }
 
 export interface NocFlowEdge {
@@ -427,6 +441,7 @@ export function selectNocMesaVisualState(
 export function selectNocHeaderIncidents(
   state: NocViewState,
   nowMs: number,
+  t: NocTranslateFn = getDefaultNocT(),
 ): NocIncidentAlert[] {
   const byKey = new Map<string, NocIncidentAlert>();
 
@@ -438,8 +453,8 @@ export function selectNocHeaderIncidents(
       byKey.set(`dispositivo_offline:${d.dispositivo_id}`, {
         id: `dispositivo_offline:${d.dispositivo_id}`,
         tipo: 'dispositivo_offline',
-        titulo: `Dispositivo offline: ${d.apelido}`,
-        detalhe: `Sem sinal há mais de 45s (${d.tipo})`,
+        titulo: t('incidents.deviceOfflineTitle', { name: d.apelido }),
+        detalhe: t('incidents.deviceOfflineDetail', { type: d.tipo }),
         recurso_id: d.dispositivo_id,
       });
     }
@@ -454,8 +469,8 @@ export function selectNocHeaderIncidents(
       byKey.set(`mesa_pin_travada:${m.id}`, {
         id: `mesa_pin_travada:${m.id}`,
         tipo: 'mesa_pin_travada',
-        titulo: `PIN bloqueado: ${m.nome}`,
-        detalhe: 'Bloqueio automático após 5 tentativas inválidas',
+        titulo: t('incidents.pinLockedTitle', { name: m.nome }),
+        detalhe: t('incidents.pinLockedDetail'),
         recurso_id: m.id,
       });
     }
@@ -808,19 +823,11 @@ function buildCubicBezierPath(from: NocFlowNode, to: NocFlowNode): string {
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 }
 
-function mesaStateLabel(visualState: NocMesaVisualState): string {
-  switch (visualState) {
-    case 'aberta_livre':
-      return 'Aberta / livre';
-    case 'ocupada':
-      return 'Ocupada';
-    case 'chamando':
-      return 'Chamando';
-    case 'pausa':
-      return 'Pausa';
-    case 'fechada':
-      return 'Fechada';
-  }
+function mesaStateLabel(
+  visualState: NocMesaVisualState,
+  t: NocTranslateFn,
+): string {
+  return t(`flow.mesaState.${visualState}`);
 }
 
 function mesaStateStroke(
@@ -854,6 +861,7 @@ function buildDestinoFlowNode(params: {
   filasById: Map<string, FilaDto>;
   destinosById: Map<string, DestinoDto>;
   nowMs: number;
+  t: NocTranslateFn;
 }): NocFlowNode {
   const {
     destino,
@@ -865,6 +873,7 @@ function buildDestinoFlowNode(params: {
     filasById,
     destinosById,
     nowMs,
+    t,
   } = params;
   const waiting = allPassagens.filter(
     (p) => p.destino_id === destino.id && p.estado === 'esperando',
@@ -884,24 +893,26 @@ function buildDestinoFlowNode(params: {
     height: 70,
     title: destino.nome,
     subtitle: slaAlert
-      ? `SLA excedido (${blown.length})`
+      ? t('flow.nodes.slaExceeded', { count: blown.length })
       : destino.sla_minutos !== null
-        ? `SLA ${destino.sla_minutos} min`
-        : 'Sem SLA',
-    countLabel: `${waiting.length} aguardando`,
+        ? t('flow.nodes.slaMinutes', { minutes: destino.sla_minutos })
+        : t('flow.nodes.noSla'),
+    countLabel: t('flow.nodes.waitingShort', { count: waiting.length }),
     waitingCount: waiting.length,
     accentColor: slaAlert ? '#f59e0b' : '#2dd4bf',
     slaAlert,
     tmaAlert: false,
     details: [
-      { label: 'Destino', value: destino.nome },
-      { label: 'Aguardando', value: String(waiting.length) },
+      { label: t('flow.details.destination'), value: destino.nome },
+      { label: t('flow.details.waiting'), value: String(waiting.length) },
       {
-        label: 'SLA configurado',
+        label: t('flow.details.configuredSla'),
         value:
-          destino.sla_minutos !== null ? `${destino.sla_minutos} min` : 'Sem SLA',
+          destino.sla_minutos !== null
+            ? t('charts.tma.minutesShort', { value: destino.sla_minutos })
+            : t('flow.nodes.noSla'),
       },
-      { label: 'Acima do SLA', value: String(blown.length) },
+      { label: t('flow.details.overSla'), value: String(blown.length) },
     ],
   };
 }
@@ -916,6 +927,7 @@ function buildMesaFlowNode(params: {
   etapasById: Map<string, EtapaDto>;
   callingMesaUntilMs: Record<string, number>;
   nowMs: number;
+  t: NocTranslateFn;
 }): NocFlowNode {
   const {
     mesa,
@@ -927,6 +939,7 @@ function buildMesaFlowNode(params: {
     etapasById,
     callingMesaUntilMs,
     nowMs,
+    t,
   } = params;
   const activeP = activeByMesa.get(mesa.id);
   const visualState = selectNocMesaVisualState(
@@ -955,34 +968,37 @@ function buildMesaFlowNode(params: {
     width,
     height: 70,
     title: mesa.nome,
-    subtitle: tmaAlert ? 'TMA acima da meta' : mesaStateLabel(visualState),
+    subtitle: tmaAlert
+      ? t('flow.nodes.tmaAboveTarget')
+      : mesaStateLabel(visualState, t),
     countLabel: activeP
       ? activeP.codigo
-      : (mesa.atendente_atual_nome ?? 'Disponível'),
+      : (mesa.atendente_atual_nome ?? t('flow.nodes.available')),
     accentColor: mesaStateStroke(visualState, tmaAlert),
     slaAlert: false,
     tmaAlert,
     mesaVisualState: visualState,
     activeSenhaCodigo: activeP?.codigo ?? null,
     details: [
-      { label: 'Mesa', value: mesa.nome },
-      { label: 'Estado', value: mesaStateLabel(visualState) },
+      { label: t('flow.details.counter'), value: mesa.nome },
+      { label: t('flow.details.state'), value: mesaStateLabel(visualState, t) },
       {
-        label: 'Atendente',
-        value: mesa.atendente_atual_nome ?? 'Sem atendente',
+        label: t('flow.details.attendant'),
+        value: mesa.atendente_atual_nome ?? t('flow.details.noAttendant'),
       },
       {
-        label: 'Senha em atendimento',
-        value: activeP ? activeP.codigo : 'Nenhuma',
+        label: t('flow.details.activeTicket'),
+        value: activeP ? activeP.codigo : t('flow.details.none'),
+        isMono: true,
       },
-      { label: 'TMA da mesa', value: formatDurationPtBr(tmaSegundos) },
+      { label: t('flow.details.counterTma'), value: formatNocDuration(tmaSegundos, t) },
       {
-        label: 'Meta TMA da etapa',
+        label: t('flow.details.stageTmaTarget'),
         value:
           mesaEtapa?.meta_tma_minutos !== null &&
           mesaEtapa?.meta_tma_minutos !== undefined
-            ? `${mesaEtapa.meta_tma_minutos} min`
-            : 'Sem meta',
+            ? t('charts.tma.minutesShort', { value: mesaEtapa.meta_tma_minutos })
+            : t('flow.details.noTarget'),
       },
     ],
   };
@@ -992,6 +1008,7 @@ export function buildNocFlowGraph(
   state: NocViewState,
   selectedEtapaId: NocEtapaScope,
   nowMs: number,
+  t: NocTranslateFn = getDefaultNocT(),
 ): NocFlowGraph {
   const activeEtapas = [...state.etapas]
     .filter((e) => e.ativo)
@@ -1019,10 +1036,26 @@ export function buildNocFlowGraph(
   const colX = (idx: number) => Math.round(16 + idx * (colWidth + colGap));
 
   const headerLabels: string[] = isMultiAll
-    ? ['Entrada', 'Filas', 'Mesas (Etapa 1)', 'Etapa 2+', 'Desfecho']
+    ? [
+        t('flow.columns.entry'),
+        t('flow.columns.queues'),
+        t('flow.columns.countersStage1'),
+        t('flow.columns.stage2Plus'),
+        t('flow.columns.outcome'),
+      ]
     : isEtapa2PlusOnly
-      ? ['Encaminhadas', 'Destinos', 'Mesas', 'Desfecho']
-      : ['Entrada', 'Filas', 'Mesas', 'Desfecho'];
+      ? [
+          t('flow.columns.forwarded'),
+          t('flow.columns.destinations'),
+          t('flow.columns.counters'),
+          t('flow.columns.outcome'),
+        ]
+      : [
+          t('flow.columns.entry'),
+          t('flow.columns.queues'),
+          t('flow.columns.counters'),
+          t('flow.columns.outcome'),
+        ];
 
   const columns: NocFlowColumnHeader[] = headerLabels.map((label, index) => ({
     index,
@@ -1062,17 +1095,19 @@ export function buildNocFlowGraph(
     y: 0,
     width: colWidth,
     height: 74,
-    title: isEtapa2PlusOnly ? 'Encaminhadas' : 'Recepção / Totem',
-    subtitle: `${totalEntered} no expediente`,
-    countLabel: `${totalWaiting} em espera`,
+    title: isEtapa2PlusOnly
+      ? t('flow.nodes.forwardedTitle')
+      : t('flow.nodes.entryTitle'),
+    subtitle: t('flow.nodes.inServiceDay', { count: totalEntered }),
+    countLabel: t('flow.nodes.waitingTotal', { count: totalWaiting }),
     waitingCount: totalWaiting,
     accentColor: '#93c5fd',
     slaAlert: false,
     tmaAlert: false,
     details: [
-      { label: 'Passagens no escopo', value: String(totalEntered) },
-      { label: 'Em espera agora', value: String(totalWaiting) },
-      { label: 'Em atendimento agora', value: String(totalActive) },
+      { label: t('flow.details.visitsInScope'), value: String(totalEntered) },
+      { label: t('flow.details.waitingNow'), value: String(totalWaiting) },
+      { label: t('flow.details.inServiceNow'), value: String(totalActive) },
     ],
   });
 
@@ -1094,6 +1129,7 @@ export function buildNocFlowGraph(
           filasById,
           destinosById,
           nowMs,
+          t,
         }),
       );
     }
@@ -1127,23 +1163,26 @@ export function buildNocFlowGraph(
         height: 70,
         title: `${fila.prefixo} · ${fila.nome}`,
         subtitle: slaAlert
-          ? `SLA excedido (${blown.length})`
+          ? t('flow.nodes.slaExceeded', { count: blown.length })
           : fila.sla_minutos !== null
-            ? `SLA ${fila.sla_minutos} min`
-            : 'Sem SLA',
-        countLabel: `${waiting.length} aguardando`,
+            ? t('flow.nodes.slaMinutes', { minutes: fila.sla_minutos })
+            : t('flow.nodes.noSla'),
+        countLabel: t('flow.nodes.waitingShort', { count: waiting.length }),
         waitingCount: waiting.length,
         accentColor: slaAlert ? '#f59e0b' : swatch.dark_accent,
         slaAlert,
         tmaAlert: false,
         details: [
-          { label: 'Fila', value: `${fila.prefixo} - ${fila.nome}` },
-          { label: 'Aguardando', value: String(waiting.length) },
+          { label: t('flow.details.queue'), value: `${fila.prefixo} - ${fila.nome}` },
+          { label: t('flow.details.waiting'), value: String(waiting.length) },
           {
-            label: 'SLA configurado',
-            value: fila.sla_minutos !== null ? `${fila.sla_minutos} min` : 'Sem SLA',
+            label: t('flow.details.configuredSla'),
+            value:
+              fila.sla_minutos !== null
+                ? t('charts.tma.minutesShort', { value: fila.sla_minutos })
+                : t('flow.nodes.noSla'),
           },
-          { label: 'Acima do SLA', value: String(blown.length) },
+          { label: t('flow.details.overSla'), value: String(blown.length) },
         ],
       });
     }
@@ -1166,6 +1205,7 @@ export function buildNocFlowGraph(
         etapasById,
         callingMesaUntilMs: state.callingMesaUntilMs,
         nowMs,
+        t,
       }),
     );
   }
@@ -1190,6 +1230,7 @@ export function buildNocFlowGraph(
           filasById,
           destinosById,
           nowMs,
+          t,
         }),
       );
     }
@@ -1209,6 +1250,7 @@ export function buildNocFlowGraph(
           etapasById,
           callingMesaUntilMs: state.callingMesaUntilMs,
           nowMs,
+          t,
         }),
       );
     }
@@ -1233,15 +1275,15 @@ export function buildNocFlowGraph(
       y: 0,
       width: colWidth,
       height: 70,
-      title: 'Concluídas',
-      subtitle: 'Finalizadas no expediente',
-      countLabel: `${concluidasCount} passagens`,
+      title: t('flow.nodes.completedTitle'),
+      subtitle: t('flow.nodes.completedSubtitle'),
+      countLabel: t('flow.nodes.visits', { count: concluidasCount }),
       accentColor: '#34d399',
       slaAlert: false,
       tmaAlert: false,
       details: [
-        { label: 'Desfecho', value: 'Concluídas' },
-        { label: 'Total no escopo', value: String(concluidasCount) },
+        { label: t('flow.details.outcome'), value: t('flow.nodes.completedTitle') },
+        { label: t('flow.details.totalInScope'), value: String(concluidasCount) },
       ],
     },
     {
@@ -1253,15 +1295,15 @@ export function buildNocFlowGraph(
       y: 0,
       width: colWidth,
       height: 70,
-      title: 'Puladas',
-      subtitle: 'Ausentes na chamada',
-      countLabel: `${puladasCount} passagens`,
+      title: t('flow.nodes.skippedTitle'),
+      subtitle: t('flow.nodes.skippedSubtitle'),
+      countLabel: t('flow.nodes.visits', { count: puladasCount }),
       accentColor: '#a1a7b3',
       slaAlert: false,
       tmaAlert: false,
       details: [
-        { label: 'Desfecho', value: 'Puladas' },
-        { label: 'Total no escopo', value: String(puladasCount) },
+        { label: t('flow.details.outcome'), value: t('flow.nodes.skippedTitle') },
+        { label: t('flow.details.totalInScope'), value: String(puladasCount) },
       ],
     },
   );
@@ -1425,6 +1467,41 @@ export function buildNocFlowGraph(
     nodes,
     edges,
   };
+}
+
+export function formatNocDuration(
+  seconds: number | null,
+  t: NocTranslateFn = getDefaultNocT(),
+): string {
+  if (seconds === null || Number.isNaN(seconds)) {
+    return '--';
+  }
+  const safe = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  if (mins === 0) {
+    return t('duration.seconds', { s: secs });
+  }
+  if (secs === 0) {
+    return t('duration.minutes', { m: mins });
+  }
+  return t('duration.minutesSeconds', {
+    m: mins,
+    s: String(secs).padStart(2, '0'),
+  });
+}
+
+export function formatNocPercent(
+  ratio: number | null,
+  locale: QFlowLocale = getActiveQFlowLocale(),
+): string {
+  if (ratio === null || Number.isNaN(ratio)) {
+    return '--';
+  }
+  return new Intl.NumberFormat(locale, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  }).format(ratio);
 }
 
 export function formatDurationPtBr(seconds: number | null): string {

@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Lock, WifiOff } from 'lucide-react';
+import { resolveQFlowLocale, type QFlowLocale } from '@qflow/domain';
 import type { QueueTransport, UnidadeDto } from '@qflow/contracts';
 import {
   ConnectionBanner,
@@ -11,6 +13,16 @@ import {
   type SegmentedOption,
   type SurfaceSessionMode,
 } from '../../components/ui/index.js';
+import {
+  formatNumber,
+  getActiveQFlowLocale,
+  readNavigatorLocales,
+  readStoredLocale,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+  syncDocumentMeta,
+} from '../../i18n/index.js';
+import { UserLanguageSelector } from '../../i18n/UserLanguageSelector.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { NocCharts } from './charts.js';
 import { NocFlowSvg } from './flow-svg.js';
@@ -19,8 +31,8 @@ import {
   applyNocSnapshot,
   buildNocFlowGraph,
   createInitialNocState,
-  formatDurationPtBr,
-  formatPercentPtBr,
+  formatNocDuration,
+  formatNocPercent,
   selectNocFilaDistribution,
   selectNocHeaderIncidents,
   selectNocHourlySeries,
@@ -37,6 +49,9 @@ export interface NocViewProps {
   unidadeId: string;
   organizacaoNome?: string | undefined;
   unidadeNome?: string | undefined;
+  usuarioLocale?: string | null;
+  unidadeLocale?: string | null;
+  autoResolveLocale?: boolean;
   sessionMode?: SurfaceSessionMode | undefined;
   unidades?: readonly UnidadeDto[];
   onSelectUnidade?: (unidadeId: string) => void;
@@ -46,20 +61,24 @@ export interface NocViewProps {
   onDeviceRevoked?: (dispositivoId?: string) => void;
 }
 
-function formatClockHhMm(nowMs: number, timeZone?: string): string {
+function formatClockHhMm(
+  nowMs: number,
+  locale: QFlowLocale,
+  timeZone?: string,
+): string {
   const date = new Date(nowMs);
   if (Number.isNaN(date.getTime())) {
     return '--:--';
   }
   try {
-    return new Intl.DateTimeFormat('pt-BR', {
+    return new Intl.DateTimeFormat(locale, {
       timeZone,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).format(date);
   } catch {
-    return new Intl.DateTimeFormat('pt-BR', {
+    return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
@@ -78,6 +97,9 @@ export function NocView({
   unidadeId,
   organizacaoNome,
   unidadeNome,
+  usuarioLocale = null,
+  unidadeLocale = null,
+  autoResolveLocale = false,
   sessionMode,
   unidades,
   onSelectUnidade,
@@ -86,6 +108,42 @@ export function NocView({
   compactSectionToggle = false,
   onDeviceRevoked,
 }: NocViewProps) {
+  const { t, i18n } = useTranslation('noc');
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
+  const nocT = useCallback(
+    (key: string, options?: Record<string, unknown>) =>
+      String(t(key as never, options as never)),
+    [t],
+  );
+
+  useEffect(() => {
+    const shouldResolve = Boolean(
+      autoResolveLocale || usuarioLocale || unidadeLocale,
+    );
+    if (!shouldResolve) {
+      return;
+    }
+    const targetLocale = resolveLocalePrecedence({
+      surface: 'workspace',
+      usuarioLocale,
+      storedLocale: readStoredLocale(),
+      unidadeLocale,
+      browserLocales: readNavigatorLocales(),
+    });
+    if (targetLocale !== getActiveQFlowLocale()) {
+      void setQFlowLocale(targetLocale, {
+        persist: false,
+        namespaces: ['noc'],
+      });
+    }
+  }, [autoResolveLocale, usuarioLocale, unidadeLocale]);
+
+  useEffect(() => {
+    syncDocumentMeta({
+      locale: activeLocale,
+      title: t('pageTitle'),
+    });
+  }, [activeLocale, t]);
   const [nocState, setNocState] = useState<NocViewState>(() =>
     createInitialNocState(),
   );
@@ -154,18 +212,18 @@ export function NocView({
 
   const etapaOptions: readonly SegmentedOption<NocEtapaScope>[] = useMemo(
     () => [
-      { value: 'all', label: 'Todas as etapas' },
+      { value: 'all', label: t('header.allStages') },
       ...activeEtapas.map((e) => ({
         value: e.id,
         label: e.nome,
       })),
     ],
-    [activeEtapas],
+    [activeEtapas, t],
   );
 
   const incidents = useMemo(
-    () => selectNocHeaderIncidents(nocState, nowMs),
-    [nocState, nowMs],
+    () => selectNocHeaderIncidents(nocState, nowMs, nocT),
+    [nocState, nowMs, nocT],
   );
 
   const kpis = useMemo(
@@ -174,8 +232,8 @@ export function NocView({
   );
 
   const flowGraph = useMemo(
-    () => buildNocFlowGraph(nocState, selectedEtapaId, nowMs),
-    [nocState, selectedEtapaId, nowMs],
+    () => buildNocFlowGraph(nocState, selectedEtapaId, nowMs, nocT),
+    [nocState, selectedEtapaId, nowMs, nocT],
   );
 
   /**
@@ -232,7 +290,7 @@ export function NocView({
 
   const showUnitSelector =
     !isReadOnlyDevice && Boolean(unidades && unidades.length > 1);
-  const clockLabel = formatClockHhMm(nowMs, currentUnidade?.timezone);
+  const clockLabel = formatClockHhMm(nowMs, activeLocale, currentUnidade?.timezone);
   const displayOrgNome = nocState.organizacao?.nome ?? organizacaoNome ?? null;
   const displayUnitNome =
     nocState.unidade?.nome ?? unidadeNome ?? currentUnidade?.nome ?? null;
@@ -253,7 +311,7 @@ export function NocView({
               aria-hidden="true"
             />
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-none tracking-[-0.02em] text-[var(--qf-ink)]">
-              NOC gerencial
+              {t('title')}
             </h1>
             <SurfaceContextLockup
               testId="noc-context-lockup"
@@ -267,7 +325,7 @@ export function NocView({
             />
             {showUnitSelector && unidades ? (
               <select
-                aria-label="Selecionar unidade"
+                aria-label={t('header.selectUnitAriaLabel')}
                 value={unidadeId}
                 onChange={(e) => onSelectUnidade?.(e.target.value)}
                 className="min-h-[38px] rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface-recessed)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
@@ -284,12 +342,13 @@ export function NocView({
           <div className="flex max-w-full flex-wrap items-center gap-3">
             <div className="max-w-full overflow-x-auto">
               <SegmentedControl
-                ariaLabel="Filtrar por etapa"
+                ariaLabel={t('header.filterStageAriaLabel')}
                 value={selectedEtapaId}
                 options={etapaOptions}
                 onChange={setSelectedEtapaId}
               />
             </div>
+            {!isReadOnlyDevice ? <UserLanguageSelector /> : null}
             <span className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
               {clockLabel}
             </span>
@@ -304,7 +363,7 @@ export function NocView({
           <section
             data-testid="noc-incidents-bar"
             role="status"
-            aria-label="Incidentes operacionais ativos"
+            aria-label={t('incidents.ariaLabel')}
             className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#f59e0b]/45 bg-[var(--qf-surface)] px-4 py-3"
           >
             {incidents.map((incident) => (
@@ -338,7 +397,7 @@ export function NocView({
 
         {/* 4 KPIs in Plus Jakarta Sans tabular-nums */}
         <section
-          aria-label="Indicadores principais do expediente"
+          aria-label={t('kpis.ariaLabel')}
           className="grid grid-cols-1 gap-4 @md:grid-cols-2 @4xl:grid-cols-4"
         >
           <article
@@ -346,17 +405,17 @@ export function NocView({
             className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
           >
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              Fila agora
+              {t('kpis.queueNow.label')}
             </h2>
             <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-              {kpis.filaAgora}
+              {formatNumber(kpis.filaAgora, activeLocale)}
             </p>
             <p
               className={`qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium ${
                 kpis.acimaSla > 0 ? 'text-[#f59e0b]' : 'text-[var(--qf-ink-muted)]'
               }`}
             >
-              {kpis.acimaSla} acima do SLA
+              {t('kpis.queueNow.overSla', { count: kpis.acimaSla })}
             </p>
           </article>
 
@@ -365,13 +424,19 @@ export function NocView({
             className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
           >
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              Em atendimento
+              {t('kpis.inService.label')}
             </h2>
             <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-              {kpis.emAtendimento} / {kpis.mesasAbertas} abertas
+              {t('kpis.inService.openFraction', {
+                active: kpis.emAtendimento,
+                open: kpis.mesasAbertas,
+              })}
             </p>
             <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-              {kpis.mesasPausa} em pausa · {kpis.mesasFechadas} fechadas
+              {t('kpis.inService.pausedAndClosed', {
+                paused: kpis.mesasPausa,
+                closed: kpis.mesasFechadas,
+              })}
             </p>
           </article>
 
@@ -380,10 +445,10 @@ export function NocView({
             className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
           >
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              TMA
+              {t('kpis.tma.label')}
             </h2>
             <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-              {formatDurationPtBr(kpis.tmaSegundos)}
+              {formatNocDuration(kpis.tmaSegundos, nocT)}
             </p>
             <p
               className={`qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium ${
@@ -392,9 +457,9 @@ export function NocView({
             >
               {kpis.metaTmaMinutos !== null
                 ? kpis.tmaAcimaMeta
-                  ? `Acima da meta (${kpis.metaTmaMinutos} min)`
-                  : `Meta da etapa: ${kpis.metaTmaMinutos} min`
-                : 'Tempo médio por passagem'}
+                  ? t('kpis.tma.aboveTarget', { minutes: kpis.metaTmaMinutos })
+                  : t('kpis.tma.stageTarget', { minutes: kpis.metaTmaMinutos })
+                : t('kpis.tma.defaultHint')}
             </p>
           </article>
 
@@ -403,13 +468,16 @@ export function NocView({
             className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5"
           >
             <h2 className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              Taxa de conclusão
+              {t('kpis.completionRate.label')}
             </h2>
             <p className="qf-tabular-nums mt-2 text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-ink)]">
-              {formatPercentPtBr(kpis.taxaConclusao)}
+              {formatNocPercent(kpis.taxaConclusao, activeLocale)}
             </p>
             <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-              {kpis.concluidas} concluídas · {kpis.puladas} puladas
+              {t('kpis.completionRate.breakdown', {
+                completed: kpis.concluidas,
+                skipped: kpis.puladas,
+              })}
             </p>
           </article>
         </section>
@@ -417,11 +485,11 @@ export function NocView({
         {compactSectionToggle ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <SegmentedControl
-              ariaLabel="Seção do NOC"
+              ariaLabel={t('compact.ariaLabel')}
               value={compactSection}
               options={[
-                { value: 'fluxo', label: 'Fluxo' },
-                { value: 'graficos', label: 'Gráficos' },
+                { value: 'fluxo', label: t('compact.flow') },
+                { value: 'graficos', label: t('compact.charts') },
               ]}
               onChange={setCompactSection}
             />

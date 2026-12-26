@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Ban,
   Copy,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   Sun,
 } from 'lucide-react';
+import { resolveQFlowLocale } from '@qflow/domain';
 import { slugSchema, type OrganizacaoDto } from '@qflow/contracts';
 import {
   ConnectionBanner,
@@ -16,12 +18,23 @@ import {
   QFlowLogo,
   SurfaceFrame,
 } from '../../components/ui/index.js';
+import {
+  formatDateTime,
+  getActiveQFlowLocale,
+  readNavigatorLocales,
+  readStoredLocale,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+  syncDocumentMeta,
+  translateApiError,
+} from '../../i18n/index.js';
+import { UserLanguageSelector } from '../../i18n/UserLanguageSelector.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import { withAppBase } from '../../lib/app-base.js';
 import type { PlatformApi } from '../../transports/platform-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { ModalDialog } from '../admin/AdminPrimitives.js';
-import { formatIsoDateTimePtBr, slugifyName } from '../admin/admin-state.js';
+import { slugifyName } from '../admin/admin-state.js';
 
 const INVITED_ORGS_STORAGE_KEY = 'qflow-platform-invited-orgs-v1';
 
@@ -49,17 +62,49 @@ function writeInvitedOrgs(map: Record<string, boolean>): void {
 
 export interface PlatformViewProps {
   platformApi: PlatformApi;
+  usuarioLocale?: string | null;
+  autoResolveLocale?: boolean;
   onLogout?: () => void;
   isRoot?: boolean;
 }
 
 export function PlatformView({
   platformApi,
+  usuarioLocale = null,
+  autoResolveLocale = false,
   onLogout,
   isRoot = false,
 }: PlatformViewProps) {
+  const { t, i18n } = useTranslation(['platform', 'errors']);
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
   const adminTheme = useUiStore((s) => s.adminThemePreference);
   const setAdminTheme = useUiStore((s) => s.setAdminThemePreference);
+
+  useEffect(() => {
+    const shouldResolve = Boolean(autoResolveLocale || usuarioLocale);
+    if (!shouldResolve) {
+      return;
+    }
+    const targetLocale = resolveLocalePrecedence({
+      surface: 'workspace',
+      usuarioLocale,
+      storedLocale: readStoredLocale(),
+      browserLocales: readNavigatorLocales(),
+    });
+    if (targetLocale !== getActiveQFlowLocale()) {
+      void setQFlowLocale(targetLocale, {
+        persist: false,
+        namespaces: ['platform'],
+      });
+    }
+  }, [autoResolveLocale, usuarioLocale]);
+
+  useEffect(() => {
+    syncDocumentMeta({
+      locale: activeLocale,
+      title: t('platform:pageTitle'),
+    });
+  }, [activeLocale, t]);
 
   const [organizacoes, setOrganizacoes] = useState<OrganizacaoDto[]>([]);
   const [busy, setBusy] = useState(false);
@@ -103,14 +148,12 @@ export function PlatformView({
     e.preventDefault();
     setOrgFormError(null);
     if (orgNome.trim().length < 2) {
-      setOrgFormError('Informe o nome da Organização.');
+      setOrgFormError(t('platform:createOrgModal.validation.nameRequired'));
       return;
     }
     const parsedSlug = slugSchema.safeParse(orgSlug);
     if (!parsedSlug.success) {
-      setOrgFormError(
-        'O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.',
-      );
+      setOrgFormError(t('platform:createOrgModal.validation.slugInvalid'));
       return;
     }
     const cleanSlug = parsedSlug.data;
@@ -124,11 +167,16 @@ export function PlatformView({
       setOrgNome('');
       setOrgSlug('');
       setOrgSlugTouched(false);
-      setFeedback({ message: `Organização ${orgNome.trim()} criada.`, isError: false });
+      setFeedback({
+        message: t('platform:feedback.orgCreated', { name: orgNome.trim() }),
+        isError: false,
+      });
       await loadData();
     } catch (err) {
       const msg =
-        err instanceof ApiTransportError ? err.message : 'Falha ao criar Organização.';
+        err instanceof ApiTransportError
+          ? translateApiError(t, err)
+          : t('platform:createOrgModal.validation.createFailed');
       setOrgFormError(msg);
     } finally {
       setBusy(false);
@@ -157,13 +205,17 @@ export function PlatformView({
       setInvitedOrgIds(nextInvited);
       writeInvitedOrgs(nextInvited);
       setFeedback({
-        message: `Convite válido por 24h gerado para ${res.convite.email}.`,
+        message: t('platform:feedback.inviteGenerated', {
+          email: res.convite.email,
+        }),
         isError: false,
       });
       await loadData();
     } catch (err) {
       const msg =
-        err instanceof ApiTransportError ? err.message : 'Falha ao gerar convite.';
+        err instanceof ApiTransportError
+          ? translateApiError(t, err)
+          : t('platform:inviteModal.generateFailed');
       setInviteError(msg);
     } finally {
       setBusy(false);
@@ -178,15 +230,17 @@ export function PlatformView({
       setFeedback({
         message:
           status === 'suspensa'
-            ? `Organização ${org.nome} suspensa.`
-            : `Organização ${org.nome} reativada.`,
+            ? t('platform:feedback.orgSuspended', { name: org.nome })
+            : t('platform:feedback.orgReactivated', { name: org.nome }),
         isError: false,
       });
       await loadData();
     } catch (err) {
       setFeedback({
         message:
-          err instanceof ApiTransportError ? err.message : 'Falha ao atualizar status.',
+          err instanceof ApiTransportError
+            ? translateApiError(t, err)
+            : t('platform:feedback.statusUpdateFailed'),
         isError: true,
       });
     } finally {
@@ -199,7 +253,7 @@ export function PlatformView({
       return;
     }
     void navigator.clipboard?.writeText(generatedInviteUrl).catch(() => {});
-    setFeedback({ message: 'Link de convite copiado.', isError: false });
+    setFeedback({ message: t('platform:feedback.inviteCopied'), isError: false });
   }
 
   return (
@@ -208,9 +262,14 @@ export function PlatformView({
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2.5 px-4 py-3 sm:px-6 sm:py-3.5 lg:flex-nowrap lg:gap-x-3">
           <QFlowLogo size="md" />
           <div className="flex shrink-0 items-center gap-2">
+            <UserLanguageSelector />
             <PillButton
               variant="secondary"
-              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              title={
+                adminTheme === 'dark'
+                  ? t('platform:header.lightMode')
+                  : t('platform:header.darkMode')
+              }
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
@@ -224,7 +283,9 @@ export function PlatformView({
               }
             >
               <span className="sr-only sm:not-sr-only">
-                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+                {adminTheme === 'dark'
+                  ? t('platform:header.lightMode')
+                  : t('platform:header.darkMode')}
               </span>
             </PillButton>
             {onLogout ? (
@@ -234,7 +295,7 @@ export function PlatformView({
                 className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
-                Sair
+                {t('platform:header.signOut')}
               </PillButton>
             ) : null}
           </div>
@@ -247,10 +308,10 @@ export function PlatformView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-              Plataforma QFlow
+              {t('platform:title')}
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Provisionamento de Organizações, convites de 24h e governança das Organizações.
+              {t('platform:subtitle')}
             </p>
           </div>
           <PillButton
@@ -261,7 +322,7 @@ export function PlatformView({
               setCreateOrgOpen(true);
             }}
           >
-            Nova organização
+            {t('platform:actions.newOrg')}
           </PillButton>
         </div>
 
@@ -280,33 +341,33 @@ export function PlatformView({
               onClick={() => setFeedback(null)}
               className="cursor-pointer underline"
             >
-              Dispensar
+              {t('platform:actions.dismiss')}
             </button>
           </div>
         ) : null}
 
-        {/* Organizações */}
+        {/* Organizations */}
         <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6">
           <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
-            Organizações ({organizacoes.length})
+            {t('platform:table.heading', { count: organizacoes.length })}
           </h2>
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-[length:var(--qf-text-table-compact)]">
               <thead>
                 <tr className="border-b border-[var(--qf-border-strong)] text-[var(--qf-ink-muted)]">
-                  <th className="py-2.5 pr-4 font-semibold">Organização</th>
-                  <th className="py-2.5 pr-4 font-semibold">Slug</th>
-                  <th className="py-2.5 pr-4 font-semibold">Status</th>
-                  <th className="py-2.5 pr-4 font-semibold">Criada em</th>
-                  <th className="py-2.5 text-right font-semibold">Ações</th>
+                  <th className="py-2.5 pr-4 font-semibold">{t('platform:table.colOrg')}</th>
+                  <th className="py-2.5 pr-4 font-semibold">{t('platform:table.colSlug')}</th>
+                  <th className="py-2.5 pr-4 font-semibold">{t('platform:table.colStatus')}</th>
+                  <th className="py-2.5 pr-4 font-semibold">{t('platform:table.colCreatedAt')}</th>
+                  <th className="py-2.5 text-right font-semibold">{t('platform:table.colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--qf-border)]">
                 {organizacoes.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-4 text-[var(--qf-ink-muted)]">
-                      Nenhuma Organização provisionada ainda.
+                      {t('platform:table.empty')}
                     </td>
                   </tr>
                 ) : (
@@ -328,11 +389,13 @@ export function PlatformView({
                                 : 'text-[var(--qf-status-ok-ink)]'
                             }`}
                           >
-                            {suspensa ? 'Suspensa' : 'Ativa'}
+                            {suspensa
+                              ? t('platform:table.statusSuspended')
+                              : t('platform:table.statusActive')}
                           </span>
                         </td>
                         <td className="py-3 pr-4 qf-tabular-nums text-[var(--qf-ink-muted)]">
-                          {formatIsoDateTimePtBr(org.criado_em)}
+                          {formatDateTime(org.criado_em, activeLocale)}
                         </td>
                         <td className="py-3 text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
@@ -347,7 +410,9 @@ export function PlatformView({
                                 setGeneratedInviteUrl(null);
                               }}
                             >
-                              {invitedOrgIds[org.id] ? 'Reenviar convite' : 'Enviar convite'}
+                              {invitedOrgIds[org.id]
+                                ? t('platform:actions.resendInvite')
+                                : t('platform:actions.sendInvite')}
                             </PillButton>
                             {suspensa ? (
                               <PillButton
@@ -356,7 +421,7 @@ export function PlatformView({
                                 onClick={() => void handleToggleStatus(org, 'ativa')}
                                 disabled={busy}
                               >
-                                Reativar
+                                {t('platform:actions.reactivate')}
                               </PillButton>
                             ) : (
                               <PillButton
@@ -365,7 +430,7 @@ export function PlatformView({
                                 onClick={() => setSuspendTarget(org)}
                                 disabled={busy}
                               >
-                                Suspender
+                                {t('platform:actions.suspend')}
                               </PillButton>
                             )}
                           </div>
@@ -380,10 +445,10 @@ export function PlatformView({
         </section>
       </main>
 
-      {/* Modal Criar Organização */}
+      {/* Create Organization Modal */}
       {createOrgOpen ? (
         <ModalDialog
-          title="Nova organização"
+          title={t('platform:createOrgModal.title')}
           onClose={() => setCreateOrgOpen(false)}
         >
           <form onSubmit={handleCreateOrg} className="space-y-4">
@@ -401,7 +466,7 @@ export function PlatformView({
                 htmlFor="platform-org-nome"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome da organização
+                {t('platform:createOrgModal.nameLabel')}
               </label>
               <input
                 id="platform-org-nome"
@@ -416,7 +481,7 @@ export function PlatformView({
                   }
                 }}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="Ex.: Rede Saúde Paulista"
+                placeholder={t('platform:createOrgModal.namePlaceholder')}
               />
             </div>
 
@@ -425,7 +490,7 @@ export function PlatformView({
                 htmlFor="platform-org-slug"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Slug identificador
+                {t('platform:createOrgModal.slugLabel')}
               </label>
               <input
                 id="platform-org-slug"
@@ -437,34 +502,34 @@ export function PlatformView({
                   setOrgSlug(e.target.value.toLowerCase());
                 }}
                 className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="rede-saude-paulista"
+                placeholder={t('platform:createOrgModal.slugPlaceholder')}
               />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setCreateOrgOpen(false)}>
-                Cancelar
+                {t('platform:actions.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                Criar organização
+                {t('platform:createOrgModal.submit')}
               </PillButton>
             </div>
           </form>
         </ModalDialog>
       ) : null}
 
-      {/* Modal Enviar / Reenviar Convite 24h */}
+      {/* Send / Resend 24h Invite Modal */}
       {inviteTargetOrg ? (
         <ModalDialog
-          title={`Convidar primeiro administrador: ${inviteTargetOrg.nome}`}
-          description="Gera um convite de uso único para o primeiro administrador da Organização, válido por 24 horas."
+          title={t('platform:inviteModal.title', { name: inviteTargetOrg.nome })}
+          description={t('platform:inviteModal.description')}
           onClose={() => setInviteTargetOrg(null)}
         >
           {generatedInviteUrl ? (
             <div className="space-y-4">
               <div className="rounded-2xl bg-[var(--qf-surface-recessed)] p-4">
                 <p className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                  Link do convite (expira em 24 horas)
+                  {t('platform:inviteModal.linkLabel')}
                 </p>
                 <p
                   data-testid="generated-invite-url"
@@ -479,13 +544,13 @@ export function PlatformView({
                   icon={<Copy size={15} strokeWidth={2.25} />}
                   onClick={handleCopyInvite}
                 >
-                  Copiar link
+                  {t('platform:actions.copyLink')}
                 </PillButton>
                 <PillButton
                   variant="primary"
                   onClick={() => setInviteTargetOrg(null)}
                 >
-                  Concluir
+                  {t('platform:actions.done')}
                 </PillButton>
               </div>
             </div>
@@ -505,7 +570,7 @@ export function PlatformView({
                   htmlFor="platform-invite-email"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  E-mail do administrador da Organização
+                  {t('platform:inviteModal.emailLabel')}
                 </label>
                 <input
                   id="platform-invite-email"
@@ -514,7 +579,7 @@ export function PlatformView({
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                  placeholder="gestor@organizacao.com.br"
+                  placeholder={t('platform:inviteModal.emailPlaceholder')}
                 />
               </div>
 
@@ -523,10 +588,10 @@ export function PlatformView({
                   variant="secondary"
                   onClick={() => setInviteTargetOrg(null)}
                 >
-                  Cancelar
+                  {t('platform:actions.cancel')}
                 </PillButton>
                 <PillButton type="submit" variant="primary" disabled={busy}>
-                  Gerar convite de 24h
+                  {t('platform:inviteModal.submit')}
                 </PillButton>
               </div>
             </form>
@@ -534,23 +599,23 @@ export function PlatformView({
         </ModalDialog>
       ) : null}
 
-      {/* Modal Confirmar Suspensão */}
+      {/* Confirm Suspension Modal */}
       {suspendTarget ? (
         <ModalDialog
-          title={`Suspender organização: ${suspendTarget.nome}`}
-          description="Usuários e dispositivos desta Organização ficarão bloqueados até a reativação."
+          title={t('platform:suspendModal.title', { name: suspendTarget.nome })}
+          description={t('platform:suspendModal.description')}
           onClose={() => setSuspendTarget(null)}
         >
           <div className="flex justify-end gap-2 pt-2">
             <PillButton variant="secondary" onClick={() => setSuspendTarget(null)}>
-              Cancelar
+              {t('platform:actions.cancel')}
             </PillButton>
             <PillButton
               variant="danger"
               onClick={() => void handleToggleStatus(suspendTarget, 'suspensa')}
               disabled={busy}
             >
-              Confirmar suspensão
+              {t('platform:suspendModal.confirm')}
             </PillButton>
           </div>
         </ModalDialog>

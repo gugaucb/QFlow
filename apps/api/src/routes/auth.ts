@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import {
   aceitarConviteInputSchema,
+  atualizarMeuLocaleInputSchema,
   loginInputSchema,
   type OrganizacaoResumoDto,
 } from '@qflow/contracts';
@@ -585,4 +586,42 @@ export async function registerAuthRoutes(
         ),
       );
   });
+
+  app.patch(
+    '/api/v1/auth/me/locale',
+    { bodyLimit: authBodyLimit },
+    async (request, reply) => {
+      const human = await authenticateHuman(request, context);
+      const input = atualizarMeuLocaleInputSchema.parse(request.body);
+
+      const runInTx = async (tx: postgres.Sql) => {
+        const updatedRows = await tx<UsuarioDbRow[]>`
+          UPDATE usuarios
+          SET locale = ${input.locale}, atualizado_em = NOW()
+          WHERE id = ${human.usuarioId}
+          RETURNING id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
+        `;
+        const userRow = updatedRows[0];
+        if (!userRow) {
+          throw new ApiHttpError(401, 'UNAUTHORIZED', 'User not found');
+        }
+        const serverNow = await fetchServerNow(tx);
+        return {
+          usuario: mapUsuarioRow(userRow, human.unidadeIds),
+          serverNow,
+        };
+      };
+
+      const result =
+        human.papel === 'super_admin'
+          ? await dbRuntime.withPlatformAdminTransaction(runInTx)
+          : await dbRuntime.withTenantTransaction(human.organizacaoId!, runInTx);
+
+      return reply
+        .code(200)
+        .send(
+          createSuccessEnvelope({ usuario: result.usuario }, result.serverNow),
+        );
+    },
+  );
 }

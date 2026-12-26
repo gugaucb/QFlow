@@ -1,0 +1,106 @@
+{
+  "title": "Organización",
+  "pageTitle": "Organización — QFlow",
+  "subtitle": "Vista consolidada de las Sedes y gestión de accesos de la Organización.",
+  "unavailable": {
+    "title": "Organización no disponible o sin permisos",
+    "message": "No fue posible abrir la dirección solicitada con tu sesión actual. Revisa la dirección o accede a un destino autorizado."
+  },
+  "header": {
+    "selectUnitAriaLabel": "Seleccionar sede en el encabezado",
+    "goToUnit": "Ir a Sede...",
+    "lightMode": "Modo claro",
+    "darkMode": "Modo oscuro",
+    "signOut": "Salir"
+  },
+  "actions": {
+    "newUnit": "Nueva sede",
+    "openPanel": "Abrir panel",
+    "dismiss": "Descartar",
+    "cancel": "Cancelar",
+    "back": "Volver",
+    "edit": "Editar"
+  },
+  "units": {
+    "heading": "Sedes ({{count}})",
+    "empty": "Ninguna Sede registrada aún. Crea la primera Sede con el botón superior.",
+    "receptionOpen": "Recepción abierta",
+    "receptionClosed": "Recepción cerrada",
+    "summary": "{{reception}} · {{waiting}} esperando · {{inService}} en atención · {{openCounters}} puestos abiertos · {{offline}} sin conexión",
+    "createdFeedback": "Sede {{name}} creada con éxito."
+  },
+  "templates": {
+    "saude": {
+      "title": "Clínica médica y laboratorio",
+      "summary": "Flujo en dos etapas (Recepción y Atención Clínica), Modo de Privacidad activo y etiqueta Paciente."
+    },
+    "varejo": {
+      "title": "Comercio, repuestos y distribuidoras",
+      "summary": "Flujo en tres etapas (Ventas, Pago y Entrega), etiquetas Mostrador, Caja y Despacho, y etiqueta Cliente."
+    },
+    "direto": {
+      "title": "Atención directa",
+      "summary": "Etapa única directa (Puesto o Ventanilla), sin derivaciones obligatorias y etiqueta Ciudadano / Cliente."
+    }
+  },
+  "wizard": {
+    "step1Title": "Nueva sede: datos básicos",
+    "step2Title": "Nueva sede: Plantilla de sector",
+    "stepDescription": "Paso {{step}} de 2",
+    "nameLabel": "Nombre de la sede",
+    "namePlaceholder": "Ej.: Sede Centro",
+    "slugLabel": "Slug de acceso ({{pattern}})",
+    "slugPlaceholder": "sede-centro",
+    "localeLabel": "Idioma predeterminado de la sede",
+    "localeHint": "Utilizado por Tótem, Pantalla de sala, plantilla de sector y usuarios sin preferencia personal.",
+    "timezoneLabel": "Zona horaria",
+    "rolloverLabel": "Hora de corte de la jornada",
+    "nextStep": "Avanzar a plantilla",
+    "chooseTemplateAriaLabel": "Elige la Plantilla de sector",
+    "templateMeta_zero": "{{stages}} etapa(s) · 0 colas iniciales · {{privacy}}",
+    "templateMeta_one": "{{stages}} etapa(s) · {{count}} cola inicial · {{privacy}}",
+    "templateMeta_other": "{{stages}} etapa(s) · {{count}} colas iniciales · {{privacy}}",
+    "privacyActive": "Modo de Privacidad activo",
+    "privacyStandard": "Visualización estándar en pantalla",
+    "createUnit": "Crear sede",
+    "creatingUnit": "Creando sede...",
+    "validation": {
+      "nameMin": "Indica el nombre de la Sede (mínimo 2 caracteres).",
+      "slugInvalid": "El slug debe tener entre 2 y 63 caracteres usando minúsculas, números y guiones simples.",
+      "createFailed": "Error al crear la Sede."
+    }
+  },
+  "users": {
+    "heading": "Usuarios de la organización",
+    "subtitle": "Controla los administradores, gestores de Sede y atendedores con cuenta individual.",
+    "newUser": "Nuevo usuario",
+    "empty": "Ningún usuario listado.",
+    "active": "Activo",
+    "inactive": "Inactivo",
+    "linkedUnits": "Sedes: {{units}}",
+    "roles": {
+      "super_admin": "Administrador de la plataforma",
+      "org_admin": "Administrador de la Organización",
+      "unit_admin": "Gestor de Sede",
+      "attendant": "Atendedor"
+    },
+    "modal": {
+      "newTitle": "Nuevo usuario",
+      "editTitle": "Editar usuario: {{name}}",
+      "fullNameLabel": "Nombre completo",
+      "emailLabel": "Correo electrónico",
+      "passwordLabel": "Contraseña inicial (mínimo 10 caracteres)",
+      "roleLabel": "Rol de acceso",
+      "unitsLabel": "Sedes vinculadas",
+      "activeSwitch": "Usuario activo",
+      "save": "Guardar usuario",
+      "createdFeedback": "Usuario registrado en la Organización.",
+      "updatedFeedback": "Usuario actualizado.",
+      "validation": {
+        "nameMin": "Indica el nombre completo.",
+        "passwordMin": "La contraseña inicial debe tener al menos 10 caracteres.",
+        "saveFailed": "Error al guardar el usuario."
+      }
+    }
+  }
+}

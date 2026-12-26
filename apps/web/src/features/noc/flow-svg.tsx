@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { useUiStore } from '../../stores/ui-store.js';
 import type { NocFlowGraph, NocFlowNode } from './noc-state.js';
@@ -46,6 +47,7 @@ function truncateSvgText(text: string, maxChars: number): string {
  * Respects `prefers-reduced-motion` and keeps all motion <= 3Hz.
  */
 export function NocFlowSvg({ graph }: NocFlowSvgProps) {
+  const { t } = useTranslation('noc');
   const reducedMotion = usePrefersReducedMotion();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -69,12 +71,12 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
 
   return (
     <section
-      aria-label="Fluxo operacional em tempo real"
+      aria-label={t('flow.ariaLabel')}
       className="relative rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5 md:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-semibold tracking-[-0.01em] text-[var(--qf-ink)]">
-          Fluxo operacional em tempo real
+          {t('flow.title')}
         </h2>
         <div className="flex flex-wrap items-center gap-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
           <span className="inline-flex items-center gap-2">
@@ -82,21 +84,21 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
               className="inline-block h-2.5 w-2.5 rounded-full bg-[#34d399]"
               aria-hidden="true"
             />
-            Chamando (5s)
+            {t('flow.legend.calling')}
           </span>
           <span className="inline-flex items-center gap-2">
             <span
               className="inline-block h-2.5 w-2.5 rounded-full bg-[#93c5fd]"
               aria-hidden="true"
             />
-            Em atendimento
+            {t('flow.legend.inService')}
           </span>
           <span className="inline-flex items-center gap-2">
             <span
               className="inline-block h-2.5 w-2.5 rounded-full bg-[#f59e0b]"
               aria-hidden="true"
             />
-            Alerta SLA ou meta TMA
+            {t('flow.legend.alert')}
           </span>
         </div>
       </div>
@@ -107,7 +109,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
           data-flow-columns={graph.columnCount}
           viewBox={`0 0 ${graph.width} ${graph.height}`}
           role="group"
-          aria-label={`Diagrama de fluxo operacional com ${graph.columnCount} colunas`}
+          aria-label={t('flow.svgAriaLabel', { count: graph.columnCount })}
           className="h-auto w-full min-w-[540px] @2xl:min-w-[680px] select-none"
         >
           {/* Column headers */}
@@ -279,7 +281,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
       {selectedNode ? (
         <div
           role="dialog"
-          aria-label={`Detalhes de ${selectedNode.title}`}
+          aria-label={t('flow.details.ariaLabel', { title: selectedNode.title })}
           data-testid="noc-node-popover"
           className="qf-transition-enter -mx-5 -mb-5 mt-5 rounded-b-[24px] border-t border-[var(--qf-border)] bg-[var(--qf-surface-recessed)]/60 px-5 py-4 md:-mx-6 md:-mb-6 md:px-6"
         >
@@ -289,17 +291,17 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                 {selectedNode.title}
               </h3>
               <p className="text-[length:var(--qf-text-body-sm)] text-[#a1a7b3]">
-                Inspeção somente leitura
+                {t('flow.details.subtitle')}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setSelectedNodeId(null)}
-              aria-label="Fechar inspeção"
+              aria-label={t('flow.details.closeAriaLabel')}
               className="qf-transition-colors inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#3f3f46] bg-[#18181b] px-3 text-[length:var(--qf-text-body-sm)] font-medium text-[#f5f6f8] hover:bg-[#27272a]"
             >
               <X size={15} strokeWidth={2.25} aria-hidden="true" />
-              <span>Fechar</span>
+              <span>{t('flow.details.close')}</span>
             </button>
           </div>
           <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 md:grid-cols-3">
@@ -313,9 +315,7 @@ export function NocFlowSvg({ graph }: NocFlowSvgProps) {
                 </dt>
                 <dd
                   className={`text-[length:var(--qf-text-body-sm)] font-semibold text-[#f5f6f8] ${
-                    row.label === 'Senha em atendimento'
-                      ? 'qf-mono'
-                      : 'qf-tabular-nums'
+                    row.isMono ? 'qf-mono' : 'qf-tabular-nums'
                   }`}
                 >
                   {row.value}

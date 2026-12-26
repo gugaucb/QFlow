@@ -1,0 +1,106 @@
+{
+  "title": "Organization",
+  "pageTitle": "Organization — QFlow",
+  "subtitle": "Consolidated overview of locations and access management for this organization.",
+  "unavailable": {
+    "title": "Organization unavailable or unauthorized",
+    "message": "Could not open the requested address with your current session. Check the URL or go to an authorized destination."
+  },
+  "header": {
+    "selectUnitAriaLabel": "Select location in header",
+    "goToUnit": "Go to location...",
+    "lightMode": "Light mode",
+    "darkMode": "Dark mode",
+    "signOut": "Sign out"
+  },
+  "actions": {
+    "newUnit": "New location",
+    "openPanel": "Open panel",
+    "dismiss": "Dismiss",
+    "cancel": "Cancel",
+    "back": "Back",
+    "edit": "Edit"
+  },
+  "units": {
+    "heading": "Locations ({{count}})",
+    "empty": "No locations registered yet. Create the first location using the button above.",
+    "receptionOpen": "Reception open",
+    "receptionClosed": "Reception closed",
+    "summary": "{{reception}} · {{waiting}} waiting · {{inService}} in service · {{openCounters}} open counters · {{offline}} offline",
+    "createdFeedback": "Location {{name}} created successfully."
+  },
+  "templates": {
+    "saude": {
+      "title": "Medical Clinic & Laboratory",
+      "summary": "Two-stage flow (Reception and Clinical Care), Privacy Mode enabled, and Patient label."
+    },
+    "varejo": {
+      "title": "Retail, Auto Parts & Distributors",
+      "summary": "Three-stage flow (Sales, Payment, and Pickup), Counter, Cashier, and Dispatch labels, and Customer label."
+    },
+    "direto": {
+      "title": "Direct Service",
+      "summary": "Single direct stage (Counter or Desk), no mandatory forwarding, and Visitor / Customer label."
+    }
+  },
+  "wizard": {
+    "step1Title": "New location: basic details",
+    "step2Title": "New location: Industry Template",
+    "stepDescription": "Step {{step}} of 2",
+    "nameLabel": "Location name",
+    "namePlaceholder": "e.g., Downtown Clinic",
+    "slugLabel": "Access slug ({{pattern}})",
+    "slugPlaceholder": "downtown-clinic",
+    "localeLabel": "Default location language",
+    "localeHint": "Used by Kiosk, Lobby Display, Industry Template seed, and users without a personal override.",
+    "timezoneLabel": "Time zone",
+    "rolloverLabel": "Service day rollover time",
+    "nextStep": "Continue to template",
+    "chooseTemplateAriaLabel": "Choose the Industry Template",
+    "templateMeta_zero": "{{stages}} stage · 0 initial queues · {{privacy}}",
+    "templateMeta_one": "{{stages}} stage · {{count}} initial queue · {{privacy}}",
+    "templateMeta_other": "{{stages}} stage(s) · {{count}} initial queues · {{privacy}}",
+    "privacyActive": "Privacy Mode active",
+    "privacyStandard": "Standard Lobby Display",
+    "createUnit": "Create location",
+    "creatingUnit": "Creating location...",
+    "validation": {
+      "nameMin": "Enter the location name (minimum 2 characters).",
+      "slugInvalid": "Slug must be 2 to 63 characters using lowercase letters, numbers, and single hyphens.",
+      "createFailed": "Failed to create location."
+    }
+  },
+  "users": {
+    "heading": "Organization users",
+    "subtitle": "Manage administrators, location managers, and attendants with individual accounts.",
+    "newUser": "New user",
+    "empty": "No users listed.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "linkedUnits": "Locations: {{units}}",
+    "roles": {
+      "super_admin": "Platform administrator",
+      "org_admin": "Organization administrator",
+      "unit_admin": "Location manager",
+      "attendant": "Attendant"
+    },
+    "modal": {
+      "newTitle": "New user",
+      "editTitle": "Edit user: {{name}}",
+      "fullNameLabel": "Full name",
+      "emailLabel": "Email",
+      "passwordLabel": "Initial password (minimum 10 characters)",
+      "roleLabel": "Access role",
+      "unitsLabel": "Linked locations",
+      "activeSwitch": "Active user",
+      "save": "Save user",
+      "createdFeedback": "User registered in the organization.",
+      "updatedFeedback": "User updated.",
+      "validation": {
+        "nameMin": "Enter the full name.",
+        "passwordMin": "Initial password must be at least 10 characters.",
+        "saveFailed": "Failed to save user."
+      }
+    }
+  }
+}

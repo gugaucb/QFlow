@@ -77,6 +77,20 @@ export const meResponseSchema = z.object({
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 
+export const atualizarMeuLocaleInputSchema = z.object({
+  locale: qflowLocaleSchema.nullable(),
+});
+export type AtualizarMeuLocaleInput = z.infer<
+  typeof atualizarMeuLocaleInputSchema
+>;
+
+export const atualizarMeuLocaleResponseSchema = z.object({
+  usuario: usuarioSchema,
+});
+export type AtualizarMeuLocaleResponse = z.infer<
+  typeof atualizarMeuLocaleResponseSchema
+>;
+
 // --- Pareamento & Dispositivos ---
 export const iniciarPareamentoResponseSchema = z.object({
   codigo: codigoPareamentoSchema,
