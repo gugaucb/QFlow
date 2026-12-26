@@ -5,13 +5,18 @@ import { useUiStore, type AssistiveSurfaceId } from '../../stores/ui-store.js';
 export interface TextScaleToggleProps {
   surface: SurfaceId;
   className?: string;
+  label?: string;
 }
 
 /**
  * Local `Fonte Extra Grande` toggle restricted strictly to assistive surfaces
  * (Totem, Celular, Painel da Mesa). Renders nothing on TV, NOC, Admin, or Auth.
  */
-export function TextScaleToggle({ surface, className = '' }: TextScaleToggleProps) {
+export function TextScaleToggle({
+  surface,
+  className = '',
+  label = 'Fonte extra grande',
+}: TextScaleToggleProps) {
   const textScaleXl = useUiStore((s) => s.textScaleXl);
   const toggleSurfaceTextScaleXl = useUiStore((s) => s.toggleSurfaceTextScaleXl);
 
@@ -34,7 +39,7 @@ export function TextScaleToggle({ surface, className = '' }: TextScaleToggleProp
       } ${className}`}
     >
       <Type size={18} strokeWidth={2.25} aria-hidden="true" />
-      <span>Fonte extra grande</span>
+      <span>{label}</span>
     </button>
   );
 }

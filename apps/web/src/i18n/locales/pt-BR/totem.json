@@ -1,0 +1,86 @@
+{
+  "authError": {
+    "title": "Totem de autoatendimento",
+    "pairAction": "Parear Totem",
+    "loginAction": "Ir para o login"
+  },
+  "connecting": {
+    "title": "Totem de autoatendimento",
+    "message": "Conectando à Unidade para carregar as filas disponíveis..."
+  },
+  "home": {
+    "title": "Toque na sua fila para retirar a senha",
+    "subtitle": "Escolha o atendimento correspondente à sua necessidade.",
+    "scrollMore": "Role para ver mais opções",
+    "emitting": "Emitindo..."
+  },
+  "errors": {
+    "emitFailed": "Não foi possível retirar a senha. Toque novamente para tentar."
+  },
+  "blocks": {
+    "serviceDayClosed": {
+      "title": "Expediente encerrado",
+      "message": "A emissão de senhas foi encerrada por hoje."
+    },
+    "serviceDayDraining": {
+      "title": "Emissão de senhas encerrada",
+      "message": "Estamos finalizando os atendimentos em andamento."
+    },
+    "receptionClosed": {
+      "title": "Recepção fechada no momento",
+      "message": "A emissão de senhas está temporariamente pausada."
+    },
+    "outsideHours": {
+      "title": "Fora do horário de atendimento",
+      "noNextPeriod": "Nenhum próximo horário de atendimento configurado.",
+      "returnToday": "Retornamos hoje às {{time}}.",
+      "returnTomorrow": "Retornamos amanhã às {{time}}.",
+      "returnWeekday": "Retornamos {{day}} às {{time}}."
+    },
+    "operatingHoursLabel": "Horário de funcionamento:",
+    "closed": "Fechado",
+    "scheduleSeparator": " e "
+  },
+  "weekdays": {
+    "dom": "no domingo",
+    "seg": "na segunda-feira",
+    "ter": "na terça-feira",
+    "qua": "na quarta-feira",
+    "qui": "na quinta-feira",
+    "sex": "na sexta-feira",
+    "sab": "no sábado"
+  },
+  "weekdaysShort": {
+    "dom": "Dom",
+    "seg": "Seg",
+    "ter": "Ter",
+    "qua": "Qua",
+    "qui": "Qui",
+    "sex": "Sex",
+    "sab": "Sáb"
+  },
+  "confirmation": {
+    "title": "Sua senha está pronta",
+    "printInstruction": "Retire seu comprovante impresso (ou aponte a câmera para o código ao lado).",
+    "printFallbackInstruction": "Comprovante na tela: anote {{code}} ou aponte a câmera para o código ao lado.",
+    "paperlessInstruction": "Guarde seu número: {{code}} (ou aponte a câmera para o código ao lado)",
+    "trackHeading": "Acompanhe pelo celular",
+    "orVisit": "Ou acesse",
+    "verifierCodeLabel": "Código verificador:",
+    "doneButton": "Já anotei / Nova senha",
+    "extendButton": "+15 segundos",
+    "returnTimer": "Voltando ao início em {{seconds}}s"
+  },
+  "receipt": {
+    "trackOnPhone": "Acompanhe pelo celular:",
+    "verifierCodeLabel": "Código verificador:",
+    "qrAriaLabel": "QR Code da senha {{code}}"
+  },
+  "qr": {
+    "defaultAriaLabel": "QR Code para acompanhamento da senha no celular"
+  },
+  "footer": {
+    "largeText": "Fonte extra grande",
+    "assistiveHint": "Modo assistivo de alto contraste"
+  }
+}

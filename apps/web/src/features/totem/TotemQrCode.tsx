@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { encodeQrMatrix, renderQrSvgPaths } from '../../lib/qr-code.js';
 
 export interface TotemQrCodeProps {
@@ -7,11 +8,9 @@ export interface TotemQrCodeProps {
   ariaLabel?: string;
 }
 
-export function TotemQrCode({
-  value,
-  size = 180,
-  ariaLabel = 'QR Code para acompanhamento da senha no celular',
-}: TotemQrCodeProps) {
+export function TotemQrCode({ value, size = 180, ariaLabel }: TotemQrCodeProps) {
+  const { t } = useTranslation('totem');
+  const resolvedAriaLabel = ariaLabel ?? t('qr.defaultAriaLabel');
   const { size: viewSize, pathData } = useMemo(() => {
     const matrix = encodeQrMatrix(value);
     return renderQrSvgPaths(matrix, 4);
@@ -20,7 +19,7 @@ export function TotemQrCode({
   return (
     <svg
       role="img"
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       data-qr-value={value}
       width={size}
       height={size}
