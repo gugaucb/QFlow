@@ -1,0 +1,183 @@
+{
+  "pageTitle": "Panel del puesto",
+  "loading": {
+    "title": "Panel del puesto",
+    "connecting": "Conectando al flujo de la Sede..."
+  },
+  "authError": {
+    "signInWithAccount": "Ingresar con cuenta",
+    "pairStation": "Vincular estación"
+  },
+  "session": {
+    "defaultStationName": "Estación vinculada"
+  },
+  "header": {
+    "pause": "Tomar pausa",
+    "leave": "Salir del puesto"
+  },
+  "keypad": {
+    "clear": "Borrar",
+    "backspaceAria": "Borrar dígito"
+  },
+  "entry": {
+    "switchDesk": "Cambiar de {{rotuloMesa}}",
+    "enterDesk": "Entrar al puesto",
+    "enteringDesk": "Entrando...",
+    "takeOverDesk": "Asumir este puesto",
+    "takingOverDesk": "Asumiendo...",
+    "pinPrompt": "Ingresa tu PIN de 4 dígitos",
+    "pinAriaLabel": "PIN de 4 dígitos",
+    "pinInvalid": "PIN incorrecto.",
+    "pinInvalidRemaining_zero": "PIN incorrecto. 0 intentos restantes.",
+    "pinInvalidRemaining_one": "PIN incorrecto. 1 intento restante.",
+    "pinInvalidRemaining_other": "PIN incorrecto. {{count}} intentos restantes.",
+    "pinLockedTitle": "Puesto bloqueado tras 5 intentos inválidos de PIN.",
+    "pinLockedCountdown": "Desbloqueo automático en {{time}} o por el encargado.",
+    "pinFallbackNotice": "Esta cuenta no tiene vínculo de Cuenta Individual. Ingresa el PIN de 4 dígitos de un atendedor para operar este puesto.",
+    "occupiedConfirmTitle": "Confirmar cambio en {{mesaNome}}",
+    "occupiedConfirmBodyNamed": "Este puesto está ocupado por {{ocupanteNome}}. Si lo asumes ahora, la atención actual quedará bajo tu responsabilidad.",
+    "occupiedConfirmBodyUnnamed": "Este puesto está ocupado por otro atendedor. ¿Deseas asumirlo ahora?",
+    "occupiedCurrently": "Ocupado actualmente por {{nome}}.",
+    "selectDeskTitle": "Seleccionar puesto de atención",
+    "selectDeskSubtitleIndividual": "Elige tu puesto para iniciar la atención directamente con tu cuenta.",
+    "selectDeskSubtitleStation": "Elige el puesto que atenderás en esta jornada.",
+    "noActiveDesks": "No hay puestos activos configurados en esta Sede.",
+    "backToDefaultDesk": "Volver al puesto predeterminado",
+    "deskStatusLocked": "PIN bloqueado ({{time}})",
+    "deskStatusAvailable": "Disponible",
+    "deskStatusPaused": "En pausa · {{name}}",
+    "deskStatusOperating": "En operación · {{name}}",
+    "defaultAttendantName": "Atendedor",
+    "defaultStageName": "Atención",
+    "defaultDeskLabel": "Puesto",
+    "individualUnavailable": "El acceso con cuenta individual no está disponible en este transporte."
+  },
+  "active": {
+    "currentServiceFallback": "Atención actual",
+    "slaPriorityBadge": "Prioridad SLA",
+    "slaPriorityInline": " · Prioridad SLA",
+    "inServiceShort": "En atención",
+    "inServiceTime": "Tiempo en atención",
+    "calledAt": "Llamado {{time}}",
+    "waitingNextTitle": "Esperando próximo llamado",
+    "waitingPeople_zero": "No hay personas esperando ahora.",
+    "waitingPeople_one": "1 persona esperando en la cola.",
+    "waitingPeople_other": "{{count}} personas esperando en la cola.",
+    "waitingInDestino_zero": "No hay personas esperando en este destino.",
+    "waitingInDestino_one": "1 persona esperando en {{destino}}.",
+    "waitingInDestino_other": "{{count}} personas esperando en {{destino}}."
+  },
+  "actions": {
+    "callNextPerson": "Llamar al siguiente",
+    "callNextShort": "Llamar siguiente",
+    "completeAndForward": "Completar y derivar",
+    "completeService": "Finalizar atención",
+    "completeAndCallNext": "Completar y llamar",
+    "recall": "Volver a llamar",
+    "recallCooldown": "Volver a llamar ({{seconds}}s)",
+    "skipTicket": "Omitir turno",
+    "skipShort": "Omitir",
+    "callSpecific": "Llamar turno específico",
+    "callSpecificOrSkipped": "Llamar turno específico / omitido",
+    "completeWithoutForward": "Completar sin derivar",
+    "completeWithoutNext": "Completar sin llamar",
+    "forwardOtherDestination": "Derivar a otro destino",
+    "dismiss": "Descartar",
+    "back": "Volver",
+    "cancel": "Cancelar",
+    "closeDialogAria": "Cerrar ventana"
+  },
+  "banners": {
+    "recallReminder_zero": "Este turno aún no ha sido llamado. Si la persona no está presente, puedes omitirlo.",
+    "recallReminder_one": "Este turno ya fue llamado 1 vez. Si la persona no se presentó, puedes omitirlo.",
+    "recallReminder_other": "Este turno ya fue llamado {{count}} veces. Si la persona no se presentó, puedes omitirlo.",
+    "forcedPauseGeneric": "Pausa aplicada por la gestión de la Sede.",
+    "forcedPauseReturned": "Pausa aplicada por gestión: el turno {{codigo}} volvió al inicio de la cola.",
+    "forcedPauseForwarded": "Pausa aplicada por gestión: el turno {{codigo}} fue completado y derivado a {{destinoNome}}.",
+    "forcedPauseConcluded": "Pausa aplicada por gestión: la atención del turno {{codigo}} fue finalizada.",
+    "otherDestinationFallback": "otro destino",
+    "attendantSwappedActive": "Atendedor cambiado por gestión a {{nome}}. La atención del turno {{codigo}} sigue activa.",
+    "attendantSwappedIdle": "Atendedor cambiado por gestión a {{nome}}.",
+    "otherAttendantFallback": "otro atendedor",
+    "queueEmpty": "No hay personas esperando en esta cola en este momento.",
+    "offlineReconnecting": "Sin conexión. Reconectando...",
+    "deskNotSelected": "Puesto no seleccionado."
+  },
+  "paused": {
+    "title": "Atención en pausa",
+    "body": "{{mesaNome}}{{atendenteSuffix}} no recibe nuevos llamados mientras esté en pausa.",
+    "resume": "Reanudar atención",
+    "resuming": "Reanudando...",
+    "leave": "Salir del puesto"
+  },
+  "sidebar": {
+    "ariaLabel": "Vista lateral de la cola",
+    "tabUpcoming": "Siguientes",
+    "tabForwarded_zero": "Derivados (0)",
+    "tabForwarded_one": "Derivados (1)",
+    "tabForwarded_other": "Derivados ({{count}})",
+    "waitingCount_zero": "0 esperando",
+    "waitingCount_one": "1 esperando",
+    "waitingCount_other": "{{count}} esperando",
+    "waitingTickets_zero": "No hay turnos esperando",
+    "waitingTickets_one": "1 turno esperando",
+    "waitingTickets_other": "{{count}} turnos esperando",
+    "emptyUpcoming": "No hay personas esperando en este alcance.",
+    "emptyForwarded": "No hay derivaciones pendientes por ahora.",
+    "destinationLabel": "Destino: {{nome}}",
+    "destinationFallback": "Destino",
+    "queueFallback": "Cola",
+    "reforward": "Rederivar"
+  },
+  "drawer": {
+    "title": "Cola del destino · {{destinoNome}}",
+    "empty": "No hay personas esperando en este destino."
+  },
+  "modals": {
+    "forward": {
+      "title": "Derivar atención",
+      "reforwardTitle": "Rederivar destino: {{codigo}}",
+      "subtitle": "Elige el destino en 1 toque para finalizar esta etapa y derivar a la persona.",
+      "pauseSubtitle": "Elige el destino para derivar el turno actual y entrar en pausa.",
+      "reforwardSubtitle": "Elige el nuevo destino en 1 toque conservando la hora original de llegada.",
+      "empty": "No hay otros destinos disponibles para derivación.",
+      "destinationMeta": "{{etapa}} · {{waiting}}"
+    },
+    "skip": {
+      "title": "¿Omitir turno {{codigo}}?",
+      "subtitle": "El turno quedará registrado como omitido y podrá llamarse desde turno específico si la persona regresa.",
+      "noteLabel": "Nota (opcional)",
+      "notePlaceholder": "Ej.: no respondió tras 3 llamados",
+      "confirm": "Confirmar omisión",
+      "confirming": "Omitiendo..."
+    },
+    "pause": {
+      "title": "¿Pausar atención con turno activo?",
+      "subtitleBefore": "El turno ",
+      "subtitleAfter": " está en atención ahora. Elige el resultado antes de pausar.",
+      "concludeAndPause": "Sí, finalizar y pausar",
+      "forwardAndPause": "Derivar y pausar"
+    },
+    "specific": {
+      "title": "Llamar turno específico",
+      "subtitle": "Elige el prefijo e ingresa los dígitos del turno, o llama desde la lista de omitidos.",
+      "prefixLabel": "Prefijo de la cola",
+      "loading": "Consultando turno...",
+      "notFound": "Turno no encontrado.",
+      "readyPrefix": "Turno ",
+      "readySuffix": " listo ({{estado}}).",
+      "outOfFilterWarning": "Atención: este turno está fuera del filtro predeterminado de este puesto (llamado de excepción).",
+      "blockedFallback": "Paso no disponible para llamado.",
+      "callThis": "Llamar este turno",
+      "calling": "Llamando...",
+      "skippedTitle": "Omitidos recientemente",
+      "skippedSubtitle": "Turnos omitidos en este puesto listos para retomar en 1 clic.",
+      "skippedEmpty": "No hay turnos omitidos en este puesto.",
+      "callsCount_zero": "0 llamados",
+      "callsCount_one": "1 llamado",
+      "callsCount_other": "{{count}} llamados",
+      "callShort": "Llamar",
+      "callCodeAria": "Llamar {{codigo}}"
+    }
+  }
+}

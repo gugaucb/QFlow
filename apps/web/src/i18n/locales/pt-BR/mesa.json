@@ -1,0 +1,183 @@
+{
+  "pageTitle": "Painel da mesa",
+  "loading": {
+    "title": "Painel da mesa",
+    "connecting": "Conectando ao fluxo da Unidade..."
+  },
+  "authError": {
+    "signInWithAccount": "Entrar com conta",
+    "pairStation": "Parear estação"
+  },
+  "session": {
+    "defaultStationName": "Estação pareada"
+  },
+  "header": {
+    "pause": "Fazer pausa",
+    "leave": "Sair da mesa"
+  },
+  "keypad": {
+    "clear": "Limpar",
+    "backspaceAria": "Apagar dígito"
+  },
+  "entry": {
+    "switchDesk": "Trocar de {{rotuloMesa}}",
+    "enterDesk": "Entrar na mesa",
+    "enteringDesk": "Entrando...",
+    "takeOverDesk": "Assumir este posto",
+    "takingOverDesk": "Assumindo...",
+    "pinPrompt": "Digite seu PIN de 4 dígitos",
+    "pinAriaLabel": "PIN de 4 dígitos",
+    "pinInvalid": "PIN incorreto.",
+    "pinInvalidRemaining_zero": "PIN incorreto. 0 tentativas restantes.",
+    "pinInvalidRemaining_one": "PIN incorreto. 1 tentativa restante.",
+    "pinInvalidRemaining_other": "PIN incorreto. {{count}} tentativas restantes.",
+    "pinLockedTitle": "Mesa bloqueada após 5 tentativas inválidas de PIN.",
+    "pinLockedCountdown": "Liberação automática em {{time}} ou via destrave do gestor.",
+    "pinFallbackNotice": "Esta conta não possui vínculo de Conta Individual. Informe o PIN de 4 dígitos de um atendente para operar esta mesa.",
+    "occupiedConfirmTitle": "Confirmar troca na {{mesaNome}}",
+    "occupiedConfirmBodyNamed": "Esta mesa está ocupada por {{ocupanteNome}}. Se você assumir agora, o atendimento em curso será mantido sob sua responsabilidade.",
+    "occupiedConfirmBodyUnnamed": "Esta mesa está ocupada por outro atendente. Deseja assumir o posto agora?",
+    "occupiedCurrently": "Ocupada atualmente por {{nome}}.",
+    "selectDeskTitle": "Selecionar posto de atendimento",
+    "selectDeskSubtitleIndividual": "Escolha sua mesa para iniciar o atendimento diretamente com sua conta.",
+    "selectDeskSubtitleStation": "Escolha a mesa em que você vai atender neste turno.",
+    "noActiveDesks": "Nenhuma mesa ativa configurada nesta Unidade.",
+    "backToDefaultDesk": "Voltar para a mesa padrão",
+    "deskStatusLocked": "PIN bloqueado ({{time}})",
+    "deskStatusAvailable": "Disponível",
+    "deskStatusPaused": "Em pausa · {{name}}",
+    "deskStatusOperating": "Em operação · {{name}}",
+    "defaultAttendantName": "Atendente",
+    "defaultStageName": "Atendimento",
+    "defaultDeskLabel": "Mesa",
+    "individualUnavailable": "Entrada por conta individual indisponível neste transporte."
+  },
+  "active": {
+    "currentServiceFallback": "Atendimento atual",
+    "slaPriorityBadge": "Prioridade SLA",
+    "slaPriorityInline": " · Prioridade SLA",
+    "inServiceShort": "Em atendimento",
+    "inServiceTime": "Tempo em atendimento",
+    "calledAt": "Chamada {{time}}",
+    "waitingNextTitle": "Aguardando próxima chamada",
+    "waitingPeople_zero": "Nenhuma pessoa aguardando neste momento.",
+    "waitingPeople_one": "1 pessoa aguardando na fila.",
+    "waitingPeople_other": "{{count}} pessoas aguardando na fila.",
+    "waitingInDestino_zero": "Nenhuma pessoa aguardando neste destino.",
+    "waitingInDestino_one": "1 pessoa aguardando em {{destino}}.",
+    "waitingInDestino_other": "{{count}} pessoas aguardando em {{destino}}."
+  },
+  "actions": {
+    "callNextPerson": "Chamar próxima pessoa",
+    "callNextShort": "Chamar próximo",
+    "completeAndForward": "Concluir e encaminhar",
+    "completeService": "Concluir atendimento",
+    "completeAndCallNext": "Concluir e chamar próximo",
+    "recall": "Chamar de novo",
+    "recallCooldown": "Chamar de novo ({{seconds}}s)",
+    "skipTicket": "Pular esta senha",
+    "skipShort": "Pular",
+    "callSpecific": "Chamar senha específica",
+    "callSpecificOrSkipped": "Chamar senha específica / pulada",
+    "completeWithoutForward": "Concluir sem encaminhar",
+    "completeWithoutNext": "Concluir sem chamar próxima",
+    "forwardOtherDestination": "Encaminhar para outro destino",
+    "dismiss": "Dispensar",
+    "back": "Voltar",
+    "cancel": "Cancelar",
+    "closeDialogAria": "Fechar janela"
+  },
+  "banners": {
+    "recallReminder_zero": "Esta senha ainda não foi chamada. Se a pessoa não compareceu, você pode pular esta senha.",
+    "recallReminder_one": "Esta senha já foi chamada 1 vez. Se a pessoa não compareceu, você pode pular esta senha.",
+    "recallReminder_other": "Esta senha já foi chamada {{count}} vezes. Se a pessoa não compareceu, você pode pular esta senha.",
+    "forcedPauseGeneric": "Pausa aplicada pela gestão da Unidade.",
+    "forcedPauseReturned": "Pausa aplicada pela gestão: a senha {{codigo}} foi devolvida ao topo da fila.",
+    "forcedPauseForwarded": "Pausa aplicada pela gestão: a senha {{codigo}} foi concluída e encaminhada para {{destinoNome}}.",
+    "forcedPauseConcluded": "Pausa aplicada pela gestão: o atendimento da senha {{codigo}} foi concluído.",
+    "otherDestinationFallback": "outro destino",
+    "attendantSwappedActive": "Atendente alterado pela gestão para {{nome}}. O atendimento da senha {{codigo}} continua ativo.",
+    "attendantSwappedIdle": "Atendente alterado pela gestão para {{nome}}.",
+    "otherAttendantFallback": "outro atendente",
+    "queueEmpty": "Nenhuma pessoa aguardando nesta fila no momento.",
+    "offlineReconnecting": "Sem conexão. Reconectando...",
+    "deskNotSelected": "Mesa não selecionada."
+  },
+  "paused": {
+    "title": "Atendimento em pausa",
+    "body": "{{mesaNome}}{{atendenteSuffix}} não está recebendo novas chamadas enquanto permanecer em pausa.",
+    "resume": "Retomar atendimento",
+    "resuming": "Retomando...",
+    "leave": "Sair da mesa"
+  },
+  "sidebar": {
+    "ariaLabel": "Visualização lateral da fila",
+    "tabUpcoming": "Próximos na fila",
+    "tabForwarded_zero": "Encaminhados (0)",
+    "tabForwarded_one": "Encaminhados (1)",
+    "tabForwarded_other": "Encaminhados ({{count}})",
+    "waitingCount_zero": "0 aguardando",
+    "waitingCount_one": "1 aguardando",
+    "waitingCount_other": "{{count}} aguardando",
+    "waitingTickets_zero": "Nenhuma senha aguardando",
+    "waitingTickets_one": "1 senha aguardando",
+    "waitingTickets_other": "{{count}} senhas aguardando",
+    "emptyUpcoming": "Nenhuma pessoa aguardando neste escopo.",
+    "emptyForwarded": "Nenhum encaminhamento pendente no momento.",
+    "destinationLabel": "Destino: {{nome}}",
+    "destinationFallback": "Destino",
+    "queueFallback": "Fila",
+    "reforward": "Reencaminhar"
+  },
+  "drawer": {
+    "title": "Fila do destino · {{destinoNome}}",
+    "empty": "Nenhuma pessoa aguardando neste destino."
+  },
+  "modals": {
+    "forward": {
+      "title": "Encaminhar atendimento",
+      "reforwardTitle": "Reencaminhar destino: {{codigo}}",
+      "subtitle": "Escolha o destino em 1 toque para concluir esta etapa e encaminhar a pessoa.",
+      "pauseSubtitle": "Escolha o destino para encaminhar a senha atual e entrar em pausa.",
+      "reforwardSubtitle": "Escolha o novo destino em 1 toque preservando o horário de entrada original.",
+      "empty": "Nenhum outro destino disponível para encaminhamento.",
+      "destinationMeta": "{{etapa}} · {{waiting}}"
+    },
+    "skip": {
+      "title": "Pular senha {{codigo}}?",
+      "subtitle": "A senha ficará registrada como pulada e poderá ser chamada novamente pelo botão de senha específica se a pessoa retornar.",
+      "noteLabel": "Observação (opcional)",
+      "notePlaceholder": "Ex.: não respondeu após 3 chamadas",
+      "confirm": "Confirmar pulo",
+      "confirming": "Pulando..."
+    },
+    "pause": {
+      "title": "Pausar atendimento com senha ativa?",
+      "subtitleBefore": "A senha ",
+      "subtitleAfter": " está em atendimento agora. Escolha o desfecho antes de pausar.",
+      "concludeAndPause": "Sim, concluir e pausar",
+      "forwardAndPause": "Encaminhar e pausar"
+    },
+    "specific": {
+      "title": "Chamar senha específica",
+      "subtitle": "Escolha o prefixo e informe os dígitos da senha, ou chame diretamente da lista de puladas.",
+      "prefixLabel": "Prefixo da fila",
+      "loading": "Consultando senha...",
+      "notFound": "Senha não encontrada.",
+      "readyPrefix": "Senha ",
+      "readySuffix": " pronta ({{estado}}).",
+      "outOfFilterWarning": "Atenção: esta senha está fora do filtro padrão desta mesa (chamada de exceção).",
+      "blockedFallback": "Passagem indisponível para chamada.",
+      "callThis": "Chamar esta senha",
+      "calling": "Chamando...",
+      "skippedTitle": "Puladas recentemente",
+      "skippedSubtitle": "Senhas puladas neste posto disponíveis para retomada em 1 clique.",
+      "skippedEmpty": "Nenhuma senha pulada neste posto.",
+      "callsCount_zero": "0 chamadas",
+      "callsCount_one": "1 chamada",
+      "callsCount_other": "{{count}} chamadas",
+      "callShort": "Chamar",
+      "callCodeAria": "Chamar {{codigo}}"
+    }
+  }
+}

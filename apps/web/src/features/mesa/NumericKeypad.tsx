@@ -1,4 +1,5 @@
 import { Delete } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -19,6 +20,8 @@ export function NumericKeypad({
   onClear,
   onBackspace,
 }: NumericKeypadProps) {
+  const { t } = useTranslation('mesa');
+
   return (
     <div className="grid grid-cols-3 gap-2">
       {KEYPAD_DIGITS.map((digit) => (
@@ -36,9 +39,9 @@ export function NumericKeypad({
         type="button"
         disabled={disabled || disableClear}
         onClick={onClear}
-        className={`qf-transition-transform flex ${buttonMinHeightClass} items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface-low)] text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50`}
+        className={`qf-transition-transform flex ${buttonMinHeightClass} items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface-low)] px-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50`}
       >
-        Limpar
+        <span className="truncate">{t('keypad.clear')}</span>
       </button>
       <button
         type="button"
@@ -52,7 +55,7 @@ export function NumericKeypad({
         type="button"
         disabled={disabled || disableClear}
         onClick={onBackspace}
-        aria-label="Apagar dígito"
+        aria-label={t('keypad.backspaceAria')}
         className={`qf-transition-transform flex ${buttonMinHeightClass} items-center justify-center rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface-low)] text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50`}
       >
         <Delete size={20} strokeWidth={2} aria-hidden="true" />

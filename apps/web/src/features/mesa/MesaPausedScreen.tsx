@@ -1,4 +1,5 @@
 import { Coffee, Info, LogOut, Play } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { TactileButton } from '../../components/ui/index.js';
 import type { RemoteAdminNotice } from './mesa-state.js';
 
@@ -19,6 +20,9 @@ export function MesaPausedScreen({
   onResume,
   onLeave,
 }: MesaPausedScreenProps) {
+  const { t } = useTranslation('mesa');
+  const atendenteSuffix = atendenteNome ? ` · ${atendenteNome}` : '';
+
   return (
     <section className="mx-auto my-auto w-full max-w-xl rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-8 text-center">
       <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--qf-surface-recessed)] text-[var(--qf-ink)]">
@@ -26,11 +30,10 @@ export function MesaPausedScreen({
       </div>
 
       <h1 className="mt-5 text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-        Atendimento em pausa
+        {t('paused.title')}
       </h1>
       <p className="mt-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        {mesaNome}
-        {atendenteNome ? ` · ${atendenteNome}` : ''} não está recebendo novas chamadas enquanto permanecer em pausa.
+        {t('paused.body', { mesaNome, atendenteSuffix })}
       </p>
 
       {remoteNotice ? (
@@ -56,7 +59,7 @@ export function MesaPausedScreen({
           className="w-full"
           icon={<Play size={32} strokeWidth={2} />}
         >
-          {busy ? 'Retomando...' : 'Retomar atendimento'}
+          {busy ? t('paused.resuming') : t('paused.resume')}
         </TactileButton>
 
         <button
@@ -66,7 +69,7 @@ export function MesaPausedScreen({
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
         >
           <LogOut size={16} strokeWidth={2} aria-hidden="true" />
-          <span>Sair da mesa</span>
+          <span>{t('paused.leave')}</span>
         </button>
       </div>
     </section>

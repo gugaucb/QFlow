@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { MesaView, type MesaEntryMode } from '../features/mesa/index.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
@@ -14,6 +15,7 @@ import {
  * fail-closed for the exact target Organization & Unit.
  */
 export function CanonicalMesaRoute() {
+  const { t } = useTranslation('mesa');
   const scope = useUnitScope();
   const [searchParams] = useSearchParams();
   const { transport, isDeviceMode, authError, handleDeviceRevoked } =
@@ -21,18 +23,21 @@ export function CanonicalMesaRoute() {
 
   const requestedMesaId = searchParams.get('mesa');
   const entryMode: MesaEntryMode = isDeviceMode ? 'station' : 'individual';
-  const sessionMode = resolveScopeSessionMode(scope, 'Estação pareada');
+  const sessionMode = resolveScopeSessionMode(
+    scope,
+    t('session.defaultStationName'),
+  );
 
   if (authError) {
     return (
       <ScopedAuthErrorScreen
         surface="mesa"
-        title="Painel da mesa"
+        title={t('pageTitle')}
         message={authError}
         primaryTo="/login"
-        primaryLabel="Entrar com conta"
+        primaryLabel={t('authError.signInWithAccount')}
         secondaryTo="/parear"
-        secondaryLabel="Parear estação"
+        secondaryLabel={t('authError.pairStation')}
       />
     );
   }
@@ -44,6 +49,10 @@ export function CanonicalMesaRoute() {
       entryMode={entryMode}
       organizacaoNome={scope.organizacao.nome}
       unidadeNome={scope.unidade.nome}
+      usuarioLocale={scope.usuario?.locale ?? null}
+      unidadeLocale={scope.unidadeDto?.locale ?? scope.dispositivo?.locale ?? null}
+      unidadeTimezone={scope.unidadeDto?.timezone ?? null}
+      autoResolveLocale
       sessionMode={sessionMode}
       mesaPadraoId={isDeviceMode ? (scope.dispositivo?.mesa_padrao_id ?? null) : null}
       initialTargetMesaId={requestedMesaId}

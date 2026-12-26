@@ -8,8 +8,11 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { FilaDto, PassagemDto, PreviewSenhaResponse } from '@qflow/contracts';
 import { SegmentedControl } from '../../components/ui/index.js';
+import { translateApiError } from '../../i18n/index.js';
+import { ApiTransportError } from '../../transports/transport-error.js';
 import { NumericKeypad } from './NumericKeypad.js';
 import type { AvailableDestinoOption } from './mesa-state.js';
 
@@ -34,6 +37,8 @@ function MesaModalFrame({
   onClose,
   children,
 }: MesaModalFrameProps) {
+  const { t } = useTranslation('mesa');
+
   useEffect(() => {
     if (!open) {
       return;
@@ -61,9 +66,9 @@ function MesaModalFrame({
         className={`qf-transition-enter max-h-[92vh] w-full overflow-y-auto rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-6 sm:p-7 ${maxWidthClass}`}
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 items-start gap-3">
             {icon}
-            <div>
+            <div className="min-w-0">
               <h2
                 id={titleId}
                 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]"
@@ -80,7 +85,7 @@ function MesaModalFrame({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar janela"
+            aria-label={t('actions.closeDialogAria')}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
           >
             <X size={20} strokeWidth={2.25} aria-hidden="true" />
@@ -114,6 +119,7 @@ export function ForwardDestinoModal({
   onSelectDestino,
   onClose,
 }: ForwardDestinoModalProps) {
+  const { t } = useTranslation('mesa');
   const visibleDestinos = excludedDestinoId
     ? destinos.filter((d) => d.destino.id !== excludedDestinoId)
     : destinos;
@@ -130,7 +136,7 @@ export function ForwardDestinoModal({
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {visibleDestinos.length === 0 ? (
           <p className="col-span-full py-4 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-            Nenhum outro destino disponível para encaminhamento.
+            {t('modals.forward.empty')}
           </p>
         ) : (
           visibleDestinos.map(({ destino, etapa, waitingCount }) => (
@@ -145,8 +151,11 @@ export function ForwardDestinoModal({
                 <p className="truncate text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-ink)]">
                   {destino.nome}
                 </p>
-                <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-                  {etapa.nome} · {waitingCount} aguardando
+                <p className="mt-0.5 truncate text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
+                  {t('modals.forward.destinationMeta', {
+                    etapa: etapa.nome,
+                    waiting: t('sidebar.waitingCount', { count: waitingCount }),
+                  })}
                 </p>
               </div>
               <ArrowRight
@@ -178,6 +187,7 @@ export function SkipConfirmModal({
   onConfirm,
   onClose,
 }: SkipConfirmModalProps) {
+  const { t } = useTranslation('mesa');
   const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
@@ -190,8 +200,8 @@ export function SkipConfirmModal({
     <MesaModalFrame
       open={open}
       titleId="skip-confirm-title"
-      title={`Pular senha ${senhaCodigo}?`}
-      subtitle="A senha ficará registrada como pulada e poderá ser chamada novamente pelo botão de senha específica se a pessoa retornar."
+      title={t('modals.skip.title', { codigo: senhaCodigo })}
+      subtitle={t('modals.skip.subtitle')}
       maxWidthClass="max-w-lg"
       onClose={onClose}
     >
@@ -200,7 +210,7 @@ export function SkipConfirmModal({
           htmlFor="skip-motivo-input"
           className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
         >
-          Observação (opcional)
+          {t('modals.skip.noteLabel')}
         </label>
         <input
           id="skip-motivo-input"
@@ -208,7 +218,7 @@ export function SkipConfirmModal({
           maxLength={200}
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
-          placeholder="Ex.: não respondeu após 3 chamadas"
+          placeholder={t('modals.skip.notePlaceholder')}
           className="mt-1.5 min-h-[46px] w-full rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3.5 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
         />
       </div>
@@ -224,7 +234,7 @@ export function SkipConfirmModal({
           className="qf-transition-transform inline-flex min-h-[60px] flex-1 items-center justify-center gap-2.5 rounded-2xl border-b-4 border-[var(--qf-action-skip-lip)] bg-[var(--qf-action-skip)] px-5 py-3 text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-action-skip-ink)] cursor-pointer active:translate-y-[2px] disabled:opacity-50"
         >
           <SkipForward size={24} strokeWidth={2} aria-hidden="true" />
-          <span>{submitting ? 'Pulando...' : 'Confirmar pulo'}</span>
+          <span>{submitting ? t('modals.skip.confirming') : t('modals.skip.confirm')}</span>
         </button>
 
         <button
@@ -233,7 +243,7 @@ export function SkipConfirmModal({
           onClick={onClose}
           className="qf-transition-transform inline-flex min-h-[60px] items-center justify-center rounded-2xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-5 py-3 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
         >
-          Cancelar
+          {t('actions.cancel')}
         </button>
       </div>
     </MesaModalFrame>
@@ -259,14 +269,18 @@ export function PauseConfirmModal({
   onForwardAndPause,
   onClose,
 }: PauseConfirmModalProps) {
+  const { t } = useTranslation('mesa');
+
   return (
     <MesaModalFrame
       open={open}
       titleId="pause-confirm-title"
-      title="Pausar atendimento com senha ativa?"
+      title={t('modals.pause.title')}
       subtitle={
         <>
-          A senha <span className="qf-mono font-bold text-[var(--qf-ink)]">{senhaCodigo}</span> está em atendimento agora. Escolha o desfecho antes de pausar.
+          {t('modals.pause.subtitleBefore')}
+          <span className="qf-mono font-bold text-[var(--qf-ink)]">{senhaCodigo}</span>
+          {t('modals.pause.subtitleAfter')}
         </>
       }
       maxWidthClass="max-w-xl"
@@ -287,7 +301,7 @@ export function PauseConfirmModal({
           onClick={onConcludeAndPause}
           className="qf-transition-transform flex min-h-[68px] w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-[var(--qf-action-next-lip)] bg-[var(--qf-action-next)] px-5 py-3 text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-on-action-next)] cursor-pointer active:translate-y-[2px] disabled:opacity-50"
         >
-          <span>Sim, concluir e pausar</span>
+          <span>{t('modals.pause.concludeAndPause')}</span>
         </button>
 
         {canForward ? (
@@ -298,7 +312,7 @@ export function PauseConfirmModal({
             className="qf-transition-transform flex min-h-[68px] w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-[var(--qf-action-forward-lip)] bg-[var(--qf-action-forward)] px-5 py-3 text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-on-action-forward)] cursor-pointer active:translate-y-[2px] disabled:opacity-50"
           >
             <ArrowRight size={22} strokeWidth={2} aria-hidden="true" />
-            <span>Encaminhar e pausar</span>
+            <span>{t('modals.pause.forwardAndPause')}</span>
           </button>
         ) : null}
 
@@ -308,7 +322,7 @@ export function PauseConfirmModal({
           onClick={onClose}
           className="qf-transition-transform flex min-h-[56px] w-full items-center justify-center rounded-2xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-5 py-3 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
         >
-          Voltar
+          {t('actions.back')}
         </button>
       </div>
     </MesaModalFrame>
@@ -334,6 +348,7 @@ export function CallSpecificModal({
   onCallSpecific,
   onClose,
 }: CallSpecificModalProps) {
+  const { t } = useTranslation(['mesa', 'errors']);
   const activeFilas = useMemo(() => filas.filter((f) => f.ativo), [filas]);
   const [selectedPrefixo, setSelectedPrefixo] = useState<string>('');
   const [digits, setDigits] = useState<string>('');
@@ -396,9 +411,13 @@ export function CallSpecificModal({
         .catch((err: unknown) => {
           if (reqId === requestCounterRef.current) {
             setPreviewResult(null);
-            setPreviewError(
-              err instanceof Error ? err.message : 'Senha não encontrada.',
-            );
+            if (err instanceof ApiTransportError) {
+              setPreviewError(translateApiError(t, err));
+            } else {
+              setPreviewError(
+                err instanceof Error ? err.message : t('mesa:modals.specific.notFound'),
+              );
+            }
           }
         })
         .finally(() => {
@@ -414,7 +433,7 @@ export function CallSpecificModal({
     }
     const timer = setTimeout(runPreview, delayMs);
     return () => clearTimeout(timer);
-  }, [open, formattedCode, digits.length, previewSenha]);
+  }, [open, formattedCode, digits.length, previewSenha, t]);
 
   // Physical keyboard restricted strictly to when this modal is open
   useEffect(() => {
@@ -485,20 +504,20 @@ export function CallSpecificModal({
     <MesaModalFrame
       open={open}
       titleId="call-specific-title"
-      title="Chamar senha específica"
-      subtitle="Escolha o prefixo e informe os dígitos da senha, ou chame diretamente da lista de puladas."
+      title={t('mesa:modals.specific.title')}
+      subtitle={t('mesa:modals.specific.subtitle')}
       maxWidthClass="max-w-3xl"
       onClose={onClose}
     >
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div>
             <p className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-              Prefixo da fila
+              {t('mesa:modals.specific.prefixLabel')}
             </p>
             <div className="mt-2 max-w-full overflow-x-auto">
               <SegmentedControl
-                ariaLabel="Prefixo da fila"
+                ariaLabel={t('mesa:modals.specific.prefixLabel')}
                 value={effectivePrefixo}
                 onChange={setSelectedPrefixo}
                 options={activeFilas.map((fila) => ({
@@ -527,7 +546,7 @@ export function CallSpecificModal({
           <div className="min-h-[76px]">
             {previewLoading ? (
               <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-                Consultando senha...
+                {t('mesa:modals.specific.loading')}
               </p>
             ) : null}
 
@@ -547,19 +566,21 @@ export function CallSpecificModal({
                     <CheckCircle2
                       size={18}
                       strokeWidth={2.25}
-                      className="text-[var(--qf-action-next)]"
+                      className="shrink-0 text-[var(--qf-action-next)]"
                       aria-hidden="true"
                     />
                     <span>
-                      Senha <span className="qf-mono">{previewResult.passagem.codigo}</span> pronta ({previewResult.passagem.estado}).
+                      {t('mesa:modals.specific.readyPrefix')}
+                      <span className="qf-mono">{previewResult.passagem.codigo}</span>
+                      {t('mesa:modals.specific.readySuffix', {
+                        estado: previewResult.passagem.estado,
+                      })}
                     </span>
                   </div>
                   {previewResult.fora_do_filtro_mesa ? (
                     <p className="flex items-start gap-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-action-skip-text)]">
                       <AlertTriangle size={16} strokeWidth={2.25} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      <span>
-                        Atenção: esta senha está fora do filtro padrão desta mesa (chamada de exceção).
-                      </span>
+                      <span>{t('mesa:modals.specific.outOfFilterWarning')}</span>
                     </p>
                   ) : null}
                 </div>
@@ -570,7 +591,8 @@ export function CallSpecificModal({
                 >
                   <AlertTriangle size={18} strokeWidth={2.25} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {previewResult.motivo_bloqueio ?? 'Passagem indisponível para chamada.'}
+                    {previewResult.motivo_bloqueio ??
+                      t('mesa:modals.specific.blockedFallback')}
                   </span>
                 </div>
               )
@@ -588,16 +610,20 @@ export function CallSpecificModal({
             className="qf-transition-transform flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl border-b-4 border-[var(--qf-action-specific-lip)] bg-[var(--qf-action-specific)] px-5 py-3 text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-on-action-specific)] cursor-pointer active:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Megaphone size={22} strokeWidth={2} aria-hidden="true" />
-            <span>{submitting ? 'Chamando...' : 'Chamar esta senha'}</span>
+            <span>
+              {submitting
+                ? t('mesa:modals.specific.calling')
+                : t('mesa:modals.specific.callThis')}
+            </span>
           </button>
         </div>
 
-        <div className="border-t border-[var(--qf-border)] pt-5 md:border-t-0 md:border-l md:pl-6 md:pt-0">
+        <div className="min-w-0 border-t border-[var(--qf-border)] pt-5 md:border-t-0 md:border-l md:pl-6 md:pt-0">
           <h3 className="text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-ink)]">
-            Puladas recentemente
+            {t('mesa:modals.specific.skippedTitle')}
           </h3>
           <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Senhas puladas neste posto disponíveis para retomada em 1 clique.
+            {t('mesa:modals.specific.skippedSubtitle')}
           </p>
 
           <div
@@ -606,7 +632,7 @@ export function CallSpecificModal({
           >
             {puladasEscopo.length === 0 ? (
               <p className="py-6 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-                Nenhuma senha pulada neste posto.
+                {t('mesa:modals.specific.skippedEmpty')}
               </p>
             ) : (
               puladasEscopo.map((passagem) => (
@@ -614,23 +640,26 @@ export function CallSpecificModal({
                   key={passagem.id}
                   className="flex items-center justify-between gap-3 py-3"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <span className="qf-mono text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
                       {passagem.codigo}
                     </span>
                     <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                      {passagem.total_chamadas}{' '}
-                      {passagem.total_chamadas === 1 ? 'chamada' : 'chamadas'}
+                      {t('mesa:modals.specific.callsCount', {
+                        count: passagem.total_chamadas,
+                      })}
                     </p>
                   </div>
                   <button
                     type="button"
-                    aria-label={`Chamar ${passagem.codigo}`}
+                    aria-label={t('mesa:modals.specific.callCodeAria', {
+                      codigo: passagem.codigo,
+                    })}
                     disabled={submitting}
                     onClick={() => onCallSpecific(passagem.id)}
-                    className="qf-transition-transform inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-b-4 border-[var(--qf-action-specific-lip)] bg-[var(--qf-action-specific)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-on-action-specific)] cursor-pointer active:translate-y-[1px] disabled:opacity-50"
+                    className="qf-transition-transform inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border-b-4 border-[var(--qf-action-specific-lip)] bg-[var(--qf-action-specific)] px-4 py-2 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-on-action-specific)] cursor-pointer active:translate-y-[1px] disabled:opacity-50"
                   >
-                    Chamar
+                    {t('mesa:modals.specific.callShort')}
                   </button>
                 </div>
               ))

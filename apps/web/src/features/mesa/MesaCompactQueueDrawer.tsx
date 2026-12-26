@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { MesaQueueList } from './MesaQueueList.js';
 import type { ProximoFilaViewItem } from './mesa-state.js';
 
@@ -8,6 +9,7 @@ export interface MesaCompactQueueDrawerProps {
   readonly totalWaitingCount: number;
   readonly proximos: readonly ProximoFilaViewItem[];
   readonly nowMs: number;
+  readonly unidadeTimezone?: string | null;
 }
 
 export function MesaCompactQueueDrawer({
@@ -15,7 +17,9 @@ export function MesaCompactQueueDrawer({
   totalWaitingCount,
   proximos,
   nowMs,
+  unidadeTimezone,
 }: MesaCompactQueueDrawerProps) {
+  const { t } = useTranslation('mesa');
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -28,10 +32,10 @@ export function MesaCompactQueueDrawer({
       >
         <div className="min-w-0">
           <span className="block truncate text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]">
-            Fila do destino · {destinoNome}
+            {t('drawer.title', { destinoNome })}
           </span>
           <span className="block text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-            {totalWaitingCount} aguardando
+            {t('sidebar.waitingCount', { count: totalWaitingCount })}
           </span>
         </div>
         {expanded ? (
@@ -46,7 +50,8 @@ export function MesaCompactQueueDrawer({
           <MesaQueueList
             items={proximos}
             nowMs={nowMs}
-            emptyMessage="Nenhuma pessoa aguardando neste destino."
+            unidadeTimezone={unidadeTimezone ?? null}
+            emptyMessage={t('drawer.empty')}
             testId="compact-drawer-list"
             compact
           />
