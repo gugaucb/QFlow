@@ -1,4 +1,5 @@
 import { Moon, Sun, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '../../components/ui/index.js';
 import type { ThemePolarity } from '../../styles/polarity.js';
 import type { TvStageMode } from './tv-state.js';
@@ -9,6 +10,7 @@ export interface TvControlBarProps {
   canUseMedia: boolean;
   theme: ThemePolarity;
   muted: boolean;
+  voiceUnavailable?: boolean;
   onChangeStageMode: (mode: TvStageMode) => void;
   onToggleTheme: () => void;
   onTestAudio: () => void;
@@ -27,15 +29,21 @@ export function TvControlBar({
   canUseMedia,
   theme,
   muted,
+  voiceUnavailable = false,
   onChangeStageMode,
   onToggleTheme,
   onTestAudio,
   onToggleMute,
   onInteract,
 }: TvControlBarProps) {
+  const { t } = useTranslation('tv');
   const stageOptions = [
-    { value: 'media' as const, label: 'Modo mídia', disabled: !canUseMedia },
-    { value: 'fullscreen' as const, label: 'Tela cheia' },
+    {
+      value: 'media' as const,
+      label: t('controls.mediaMode'),
+      disabled: !canUseMedia,
+    },
+    { value: 'fullscreen' as const, label: t('controls.fullscreenMode') },
   ];
 
   const mutedClasses = muted
@@ -56,8 +64,20 @@ export function TvControlBar({
           : '-translate-y-1 opacity-0 pointer-events-none focus-within:translate-y-0 focus-within:opacity-100 focus-within:pointer-events-auto'
       }`}
     >
+      {voiceUnavailable ? (
+        <span
+          data-testid="tv-voice-unavailable"
+          role="status"
+          title={t('controls.voiceUnavailable')}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--qf-surface-recessed)] px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]"
+        >
+          <VolumeX size={15} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
+          <span>{t('controls.voiceUnavailableShort')}</span>
+        </span>
+      ) : null}
+
       <SegmentedControl
-        ariaLabel="Modo de exibição da TV"
+        ariaLabel={t('controls.stageModeAriaLabel')}
         value={stageMode}
         options={stageOptions}
         onChange={(next) => {
@@ -68,7 +88,7 @@ export function TvControlBar({
 
       <div
         role="group"
-        aria-label="Preferências locais da TV"
+        aria-label={t('controls.preferencesAriaLabel')}
         className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[var(--qf-surface-recessed)] p-1"
       >
         <button
@@ -82,12 +102,12 @@ export function TvControlBar({
           {theme === 'dark' ? (
             <>
               <Sun size={16} strokeWidth={2.25} aria-hidden="true" />
-              <span>Modo claro</span>
+              <span>{t('controls.lightMode')}</span>
             </>
           ) : (
             <>
               <Moon size={16} strokeWidth={2.25} aria-hidden="true" />
-              <span>Modo escuro</span>
+              <span>{t('controls.darkMode')}</span>
             </>
           )}
         </button>
@@ -101,7 +121,7 @@ export function TvControlBar({
           className="qf-transition-colors inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface)]"
         >
           <Volume2 size={16} strokeWidth={2.25} aria-hidden="true" />
-          <span>Testar áudio</span>
+          <span>{t('controls.testAudio')}</span>
         </button>
 
         <button
@@ -116,12 +136,12 @@ export function TvControlBar({
           {muted ? (
             <>
               <VolumeX size={16} strokeWidth={2.25} aria-hidden="true" />
-              <span>Ativar som</span>
+              <span>{t('controls.unmute')}</span>
             </>
           ) : (
             <>
               <Volume1 size={16} strokeWidth={2.25} aria-hidden="true" />
-              <span>Silenciar</span>
+              <span>{t('controls.mute')}</span>
             </>
           )}
         </button>

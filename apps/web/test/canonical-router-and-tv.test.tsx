@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { i18n } from '../src/i18n/index.js';
 import type {
   DispositivoPareadoDto,
   OrganizacaoResumoDto,
@@ -120,6 +121,10 @@ function resetStores() {
 }
 
 describe('Seam 1: Roteador Canônico /o/:orgSlug/u/:unitSlug/* Fail-Closed e TV de Salão', () => {
+  beforeAll(async () => {
+    await i18n.loadNamespaces(['tv']);
+  });
+
   beforeEach(() => {
     resetStores();
   });

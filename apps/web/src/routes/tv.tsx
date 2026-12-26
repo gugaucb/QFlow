@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { TvView } from '../features/tv/index.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
 import { ScopedAuthErrorScreen } from './ScopeFallbackScreens.js';
@@ -10,6 +11,7 @@ import { useScopedRealtimeTransport } from './use-scoped-realtime-transport.js';
  * fail-closed for the exact target Organization & Unit.
  */
 export function CanonicalTvRoute() {
+  const { t } = useTranslation('tv');
   const scope = useUnitScope();
   const { transport, isDeviceMode, authError, handleDeviceRevoked } =
     useScopedRealtimeTransport(scope);
@@ -18,10 +20,12 @@ export function CanonicalTvRoute() {
     return (
       <ScopedAuthErrorScreen
         surface="tv"
-        title="TV de salão"
+        title={t('authError.title')}
         message={authError}
         primaryTo={isDeviceMode ? '/parear' : '/login'}
-        primaryLabel={isDeviceMode ? 'Parear TV' : 'Ir para o login'}
+        primaryLabel={
+          isDeviceMode ? t('authError.pairAction') : t('authError.loginAction')
+        }
       />
     );
   }
@@ -33,6 +37,9 @@ export function CanonicalTvRoute() {
       dispositivoId={isDeviceMode ? scope.dispositivo?.id : undefined}
       organizacaoNome={scope.organizacao.nome}
       unidadeNome={scope.unidade.nome}
+      deviceLocale={scope.dispositivo?.locale ?? null}
+      unitLocale={scope.unidadeDto?.locale ?? null}
+      unitTimezone={scope.unidadeDto?.timezone ?? null}
       isRoot
       onDeviceRevoked={handleDeviceRevoked}
     />

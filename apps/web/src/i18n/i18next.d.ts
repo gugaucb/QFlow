@@ -5,6 +5,7 @@ import type common from './locales/en/common.json';
 import type errors from './locales/en/errors.json';
 import type mesa from './locales/en/mesa.json';
 import type totem from './locales/en/totem.json';
+import type tv from './locales/en/tv.json';
 
 declare module 'i18next' {
   interface ResourceNamespaceMap {
@@ -14,6 +15,7 @@ declare module 'i18next' {
     errors: typeof errors;
     mesa: typeof mesa;
     totem: typeof totem;
+    tv: typeof tv;
   }
 
   interface CustomTypeOptions {

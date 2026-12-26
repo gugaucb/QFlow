@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   TvMediaDuckingController,
   TvMediaSource,
@@ -37,6 +38,7 @@ export function TvMediaStage({
   duckingController,
   onMediaError,
 }: TvMediaStageProps) {
+  const { t } = useTranslation('tv');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const iframeId = useId();
@@ -113,7 +115,7 @@ export function TvMediaStage({
           ref={iframeRef}
           id={iframeId}
           src={source.embedUrl}
-          title="Mídia institucional"
+          title={t('media.institutionalTitle')}
           referrerPolicy="strict-origin-when-cross-origin"
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen

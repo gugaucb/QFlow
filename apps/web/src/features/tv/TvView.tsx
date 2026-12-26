@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Filter, Volume2 } from 'lucide-react';
+import { Filter, ShieldCheck, Volume2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { resolveQFlowLocale, type QFlowLocale } from '@qflow/domain';
 import type {
   QueueTransport,
   TvChamadaItem,
@@ -13,9 +15,15 @@ import {
   SurfaceFrame,
 } from '../../components/ui/index.js';
 import {
-  createPtBrSpeechSpeaker,
-  type PtBrSpeechSpeaker,
-} from '../../lib/speech-ptbr.js';
+  isBrowserDetectionEnabled,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+  syncDocumentMeta,
+} from '../../i18n/index.js';
+import {
+  createSpeechSpeaker,
+  type SpeechSpeaker,
+} from '../../lib/speech.js';
 import {
   TV_MIN_ANNOUNCEMENT_MS,
   TV_STAGE_EXPANSION_MS,
@@ -54,10 +62,13 @@ export interface TvViewProps {
   dispositivoId?: string | undefined;
   organizacaoNome?: string | undefined;
   unidadeNome?: string | undefined;
+  deviceLocale?: QFlowLocale | null | undefined;
+  unitLocale?: QFlowLocale | null | undefined;
+  unitTimezone?: string | null | undefined;
   isRoot?: boolean;
   initialMuted?: boolean;
   onDeviceRevoked?: () => void;
-  speechSpeaker?: PtBrSpeechSpeaker;
+  speechSpeaker?: SpeechSpeaker;
   duckingController?: TvMediaDuckingController;
   minAnnouncementMs?: number;
   expansionMs?: number;
@@ -67,9 +78,10 @@ export interface TvViewProps {
 
 /**
  * Isolated public TV de Salão waiting-room display (`Visão 3`).
- * Connects strictly to `/stream/tv` via `QueueTransport`, enforces LGPD privacy
- * across DOM and `pt-BR` speech, manages FIFO announcement pacing with audio
- * ducking, and contains zero links or buttons to `/noc`.
+ * Resolves locale exclusively from `dispositivos.locale ?? unidades.locale ?? 'en'`
+ * (never renders a public language selector), enforces strict privacy redaction across
+ * DOM and multi-locale speech, manages FIFO announcement pacing with audio ducking,
+ * and contains zero links or buttons to `/noc`.
  */
 export function TvView({
   transport,
@@ -77,6 +89,9 @@ export function TvView({
   dispositivoId,
   organizacaoNome,
   unidadeNome,
+  deviceLocale,
+  unitLocale,
+  unitTimezone,
   isRoot = true,
   initialMuted = false,
   onDeviceRevoked,
@@ -87,6 +102,7 @@ export function TvView({
   controlBarHideMs = TV_CONTROL_BAR_HIDE_MS,
   nowFn,
 }: TvViewProps) {
+  const { t, i18n } = useTranslation('tv');
   const tvTheme = useUiStore((s) => s.tvThemePreference);
   const setTvTheme = useUiStore((s) => s.setTvThemePreference);
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
@@ -97,18 +113,91 @@ export function TvView({
   const [muted, setMuted] = useState(initialMuted);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
 
   const clock = useMemo(() => new ServerClockOffset(nowFn), [nowFn]);
   const [clockNowMs, setClockNowMs] = useState(() => clock.nowMs());
 
+  const baseFallbackLocaleRef = useRef<QFlowLocale>(
+    resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language),
+  );
+  const snapshotUnitLocale = state.config.locale ?? state.unidade?.locale ?? null;
+  const hasExplicitLocale =
+    deviceLocale != null ||
+    unitLocale != null ||
+    snapshotUnitLocale != null;
+  const shouldSyncLocale = hasExplicitLocale || isBrowserDetectionEnabled();
+
+  const activeLocale: QFlowLocale = shouldSyncLocale
+    ? resolveLocalePrecedence({
+        surface: 'tv',
+        dispositivoLocale: deviceLocale ?? null,
+        unidadeLocale: snapshotUnitLocale ?? unitLocale ?? null,
+      })
+    : baseFallbackLocaleRef.current;
+
+  const activeTimezone =
+    state.config.timezone ?? state.unidade?.timezone ?? unitTimezone ?? null;
+
+  const activeLocaleRef = useRef<QFlowLocale>(activeLocale);
+  activeLocaleRef.current = activeLocale;
+  const lastSyncedLocaleRef = useRef<QFlowLocale | null>(null);
+
+  useEffect(() => {
+    if (!shouldSyncLocale) {
+      return;
+    }
+    const currentResolved = resolveQFlowLocale(
+      i18n.resolvedLanguage ?? i18n.language,
+    );
+    if (
+      lastSyncedLocaleRef.current === activeLocale &&
+      currentResolved === activeLocale
+    ) {
+      return;
+    }
+    lastSyncedLocaleRef.current = activeLocale;
+    void setQFlowLocale(activeLocale, {
+      persist: false,
+      namespaces: ['tv'],
+    });
+  }, [shouldSyncLocale, activeLocale, i18n]);
+
+  useEffect(() => {
+    syncDocumentMeta({
+      ...(shouldSyncLocale ? { locale: activeLocale } : {}),
+      title: t('pageTitle'),
+    });
+  }, [shouldSyncLocale, activeLocale, t]);
+
   const ownedSpeaker = useMemo(
-    () => providedSpeaker ?? createPtBrSpeechSpeaker(),
+    () =>
+      providedSpeaker ??
+      createSpeechSpeaker({
+        locale: activeLocaleRef.current,
+        onVoiceAvailabilityChange: (available) => {
+          setVoiceUnavailable(!available);
+        },
+      }),
     [providedSpeaker],
   );
   const ownedDucking = useMemo(
     () => providedDucking ?? createTvMediaDuckingController(),
     [providedDucking],
   );
+
+  // Sync speaker locale and diagnose compatible voice availability without forcing wrong-language speech
+  useEffect(() => {
+    ownedSpeaker.setLocale?.(activeLocale);
+    if (!state.config.voz_sintetizada) {
+      setVoiceUnavailable(false);
+      return;
+    }
+    if (typeof ownedSpeaker.hasCompatibleVoice === 'function') {
+      ownedSpeaker.warmup(activeLocale);
+      setVoiceUnavailable(!ownedSpeaker.hasCompatibleVoice(activeLocale));
+    }
+  }, [ownedSpeaker, activeLocale, state.config.voz_sintetizada]);
 
   const configRef = useRef(state.config);
   configRef.current = state.config;
@@ -171,7 +260,17 @@ export function TvView({
       try {
         await ownedDucking.playTwoToneChime();
         if (!mutedRef.current && speakText) {
-          await ownedSpeaker.speak(speakText);
+          const outcome = await ownedSpeaker.speak(speakText, {
+            locale: activeLocaleRef.current,
+          });
+          if (
+            outcome === 'language-unavailable' ||
+            outcome === 'voice-unavailable'
+          ) {
+            setVoiceUnavailable(true);
+          } else if (outcome === 'completed') {
+            setVoiceUnavailable(false);
+          }
         }
       } finally {
         await ownedDucking.restore(TV_FULL_VOLUME, TV_DUCK_UP_MS);
@@ -186,7 +285,11 @@ export function TvView({
         return;
       }
       const speechText = configRef.current.voz_sintetizada
-        ? buildTvSpeechText(item, configRef.current.modo_privacidade_lgpd)
+        ? buildTvSpeechText(
+            item,
+            configRef.current.modo_privacidade_lgpd,
+            activeLocaleRef.current,
+          )
         : null;
       await runDuckedSpeechSequence(speechText);
     },
@@ -307,7 +410,7 @@ export function TvView({
   ]);
 
   const handleUnlockAutoplay = useCallback(async () => {
-    ownedSpeaker.warmup();
+    ownedSpeaker.warmup(activeLocaleRef.current);
     await ownedDucking.unlockAudio();
     setAutoplayBlocked(false);
     if (mutedRef.current) {
@@ -321,12 +424,12 @@ export function TvView({
       setMuted(false);
       ownedDucking.setMuted(false);
     }
-    ownedSpeaker.warmup();
+    ownedSpeaker.warmup(activeLocaleRef.current);
     await ownedDucking.unlockAudio();
     setAutoplayBlocked(false);
 
-    await runDuckedSpeechSequence('Teste de áudio da TV de salão.');
-  }, [ownedDucking, ownedSpeaker, runDuckedSpeechSequence]);
+    await runDuckedSpeechSequence(t('speech.testAnnouncement'));
+  }, [ownedDucking, ownedSpeaker, runDuckedSpeechSequence, t]);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -357,13 +460,23 @@ export function TvView({
   }, []);
 
   const { mode, mediaSource, canUseMedia } = resolveEffectiveStageMode(state);
-  const { clock: clockText, dateLabel } = formatTvServerTime(clockNowMs);
+  const { clock: clockText, dateLabel } = formatTvServerTime(
+    clockNowMs,
+    activeLocale,
+    activeTimezone,
+  );
   const displayOrgNome = state.organizacao?.nome ?? organizacaoNome ?? null;
   const displayUnitNome = state.unidade?.nome ?? unidadeNome ?? null;
   const scopeLabel = formatTvScopeLabel(
     state.escopoAtivo,
     state.config.modo_privacidade_lgpd,
+    {
+      filteredGeneric: t('scope.filteredGeneric'),
+      filteredLabels: (labels) => t('scope.filteredLabels', { labels }),
+    },
   );
+  const showVoiceUnavailable =
+    state.config.voz_sintetizada && voiceUnavailable;
 
   return (
     <SurfaceFrame
@@ -414,6 +527,20 @@ export function TvView({
                 </div>
               </>
             ) : null}
+            {state.config.modo_privacidade_lgpd ? (
+              <span
+                data-testid="tv-privacy-badge"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--qf-surface-recessed)] px-3 py-1 text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]"
+              >
+                <ShieldCheck
+                  size={14}
+                  strokeWidth={2.25}
+                  aria-hidden="true"
+                  className="shrink-0"
+                />
+                <span>{t('privacy.badgeLabel')}</span>
+              </span>
+            ) : null}
             {scopeLabel ? (
               <div
                 data-testid="tv-scope-indicator"
@@ -454,6 +581,7 @@ export function TvView({
               canUseMedia={canUseMedia}
               theme={tvTheme}
               muted={muted}
+              voiceUnavailable={showVoiceUnavailable}
               onChangeStageMode={handleChangeStageMode}
               onToggleTheme={handleToggleTheme}
               onTestAudio={() => void handleTestAudio()}
@@ -474,6 +602,8 @@ export function TvView({
           modoPrivacidadeLgpd={state.config.modo_privacidade_lgpd}
           recepcaoAberta={state.config.recepcao_aberta}
           clockText={clockText}
+          locale={activeLocale}
+          timeZone={activeTimezone}
           duckingController={ownedDucking}
           onMediaError={handleMediaError}
         />
@@ -494,11 +624,10 @@ export function TvView({
                 id="tv-autoplay-title"
                 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]"
               >
-                Ativar aviso sonoro da TV
+                {t('autoplay.title')}
               </h2>
               <p className="mt-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-                O navegador bloqueou a reprodução automática de áudio. Toque uma
-                vez para liberar a campainha e a chamada por voz.
+                {t('autoplay.body')}
               </p>
               <div className="mt-6 flex justify-center">
                 <PillButton
@@ -506,7 +635,7 @@ export function TvView({
                   icon={<Volume2 size={18} strokeWidth={2.25} />}
                   onClick={() => void handleUnlockAutoplay()}
                 >
-                  Ativar som da TV
+                  {t('autoplay.activateButton')}
                 </PillButton>
               </div>
             </div>
