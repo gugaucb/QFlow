@@ -1,0 +1,30 @@
+{
+  "generic": "Something went wrong. Please try again.",
+  "network": "Unable to connect to the server. Please try again.",
+  "codes": {
+    "QUEUE_EMPTY": "There are no tickets waiting in this queue.",
+    "RECEPTION_CLOSED": "Reception is currently closed.",
+    "DESK_PIN_LOCKED": "This counter PIN is temporarily locked. Try again later.",
+    "PIN_INVALID": "Invalid PIN. Please check and try again.",
+    "PIN_TRIVIAL": "This PIN is too easy to guess. Choose another PIN.",
+    "PIN_DUPLICATE": "This PIN is already in use by another attendant.",
+    "RECALL_COOLDOWN": "Please wait a few seconds before recalling again.",
+    "PASSAGEM_INVALID_STATE": "This action is not allowed for the current visit state.",
+    "MESA_OCCUPIED_CONFIRM_REQUIRED": "This counter is currently occupied. Confirmation is required to take over.",
+    "PREFIX_IMMUTABLE": "The queue prefix cannot be changed after creation.",
+    "QUEUE_MANDATORY_PROTECTED": "This mandatory queue cannot be disabled or removed.",
+    "TEMPLATE_REAPPLY_BLOCKED": "The industry template cannot be reapplied while tickets are active.",
+    "IDEMPOTENCY_CONFLICT": "A conflicting request with the same key was already processed.",
+    "IDEMPOTENCY_IN_PROGRESS": "This request is already being processed.",
+    "DEVICE_REVOKED": "This paired device has been revoked.",
+    "ORG_SUSPENDED": "This organization is suspended. Contact platform support.",
+    "TOKEN_EXPIRED": "This link or code has expired.",
+    "EXPORT_RANGE_EXCEEDED": "The export range exceeds the maximum allowed window.",
+    "VALIDATION_ERROR": "Please check the entered data and try again.",
+    "UNAUTHORIZED": "Invalid credentials or session expired.",
+    "FORBIDDEN": "You do not have permission to perform this action.",
+    "NOT_FOUND": "The requested resource was not found.",
+    "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+    "INTERNAL_ERROR": "An unexpected server error occurred. Please try again."
+  }
+}
