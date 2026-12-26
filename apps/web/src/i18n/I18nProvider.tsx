@@ -14,13 +14,44 @@ export function I18nProvider({
   initialLocale,
   namespaces,
 }: I18nProviderProps) {
-  const [ready, setReady] = useState(i18n.isInitialized);
+  const nsKey = namespaces ? namespaces.join(',') : '';
+  const isReadyNow = () => {
+    if (!i18n.isInitialized) {
+      return false;
+    }
+    if (!namespaces || namespaces.length === 0) {
+      return true;
+    }
+    return namespaces.every((ns) => i18n.hasLoadedNamespace(ns));
+  };
+  const [ready, setReady] = useState(isReadyNow);
 
   useEffect(() => {
     let active = true;
+    const requestedNamespaces = nsKey ? nsKey.split(',') : undefined;
+
+    if (i18n.isInitialized && !initialLocale) {
+      if (!requestedNamespaces || requestedNamespaces.length === 0) {
+        if (active) {
+          setReady(true);
+        }
+        return () => {
+          active = false;
+        };
+      }
+      void i18n.loadNamespaces(requestedNamespaces).then(() => {
+        if (active) {
+          setReady(true);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     void initQFlowI18n({
       ...(initialLocale ? { lng: initialLocale } : {}),
-      ...(namespaces ? { namespaces } : {}),
+      ...(requestedNamespaces ? { namespaces: requestedNamespaces } : {}),
     }).then(() => {
       if (active) {
         setReady(true);
@@ -29,7 +60,7 @@ export function I18nProvider({
     return () => {
       active = false;
     };
-  }, [initialLocale, namespaces]);
+  }, [initialLocale, nsKey]);
 
   if (!ready) {
     return null;
