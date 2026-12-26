@@ -5,6 +5,7 @@ import type {
   UnidadeDto,
   UsuarioDto,
 } from '@qflow/contracts';
+import type { QFlowLocale } from '@qflow/domain';
 
 export const DEVICE_META_STORAGE_KEY = 'qflow-device-meta-v1';
 
@@ -67,6 +68,7 @@ export interface AuthStoreState {
   }) => void;
   setAccessToken: (accessToken: string | null) => void;
   setSelectedUnidadeId: (unidadeId: string | null) => void;
+  setUsuarioLocale: (locale: QFlowLocale | null) => void;
   clearHumanSession: () => void;
   setPairedDevice: (dispositivo: DispositivoPareadoDto | null) => void;
   clearPairedDevice: () => void;
@@ -94,6 +96,10 @@ export const useAuthStore = create<AuthStoreState>((set) => ({
     }),
   setAccessToken: (accessToken) => set({ accessToken }),
   setSelectedUnidadeId: (selectedUnidadeId) => set({ selectedUnidadeId }),
+  setUsuarioLocale: (locale) =>
+    set((state) =>
+      state.usuario ? { usuario: { ...state.usuario, locale } } : state,
+    ),
   clearHumanSession: () =>
     set({
       accessToken: null,

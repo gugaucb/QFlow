@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { NocView } from '../features/noc/index.js';
+import { isBrowserDetectionEnabled } from '../i18n/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
 import { ScopedAuthErrorScreen } from './ScopeFallbackScreens.js';
@@ -16,6 +18,7 @@ import {
  * Accessible strictly to `org_admin` / `unit_admin` or paired read-only `noc` devices.
  */
 export function CanonicalNocRoute() {
+  const { t } = useTranslation('noc');
   const navigate = useNavigate();
   const scope = useUnitScope();
   const unidades = useAuthStore((s) => s.unidades);
@@ -37,16 +40,21 @@ export function CanonicalNocRoute() {
     [unidades, setSelectedUnidadeId, navigate, scope.organizacao.slug],
   );
 
-  const sessionMode = resolveScopeSessionMode(scope, 'Painel NOC pareado');
+  const sessionMode = resolveScopeSessionMode(
+    scope,
+    t('session.defaultDeviceName'),
+  );
 
   if (authError) {
     return (
       <ScopedAuthErrorScreen
         surface="noc"
-        title="NOC gerencial"
+        title={t('title')}
         message={authError}
         primaryTo={isDeviceMode ? '/parear' : '/login'}
-        primaryLabel={isDeviceMode ? 'Parear dispositivo' : 'Ir para o login'}
+        primaryLabel={
+          isDeviceMode ? t('authError.pairDevice') : t('authError.goToLogin')
+        }
       />
     );
   }
@@ -57,6 +65,14 @@ export function CanonicalNocRoute() {
       unidadeId={scope.unidade.id}
       organizacaoNome={scope.organizacao.nome}
       unidadeNome={scope.unidade.nome}
+      usuarioLocale={scope.usuario?.locale ?? null}
+      unidadeLocale={scope.unidadeDto?.locale ?? scope.dispositivo?.locale ?? null}
+      autoResolveLocale={
+        isBrowserDetectionEnabled() ||
+        scope.usuario?.locale != null ||
+        scope.unidadeDto?.locale != null ||
+        scope.dispositivo?.locale != null
+      }
       sessionMode={sessionMode}
       unidades={isDeviceMode ? undefined : unidades}
       onSelectUnidade={isDeviceMode ? undefined : handleSelectUnidade}

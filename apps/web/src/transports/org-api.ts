@@ -9,6 +9,7 @@ import type {
 } from '@qflow/contracts';
 import type {
   HorariosFuncionamentoPorDia,
+  QFlowLocale,
   TemplateNichoKey,
 } from '@qflow/domain';
 import { callAuthedJson, type AuthedApiOptions } from './http-client.js';
@@ -17,6 +18,7 @@ export interface CriarUnidadePayload {
   nome: string;
   slug: string;
   template_nicho: TemplateNichoKey;
+  locale?: QFlowLocale;
   timezone: string;
   hora_virada_expediente: string;
   horario_funcionamento: string;
@@ -36,12 +38,14 @@ export interface CriarUsuarioPayload {
   email: string;
   senha: string;
   papel: 'org_admin' | 'unit_admin' | 'attendant';
+  locale?: QFlowLocale | null;
   unidade_ids: string[];
 }
 
 export interface AtualizarUsuarioPayload {
   nome?: string;
   papel?: 'org_admin' | 'unit_admin' | 'attendant';
+  locale?: QFlowLocale | null;
   ativo?: boolean;
   unidade_ids?: string[];
 }

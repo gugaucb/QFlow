@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
   fireEvent,
@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { i18n } from '../src/i18n/index.js';
 import type {
   DispositivoPareadoDto,
   MesaDto,
@@ -24,6 +25,10 @@ import { resetHumanSessionManagerForTests } from '../src/transports/human-sessio
 
 const ORG_ALFA_ID = '01950000-0000-7000-8000-000000000001';
 const UNIT_MATRIZ_ID = '01950000-0000-7000-8000-000000000002';
+
+beforeAll(async () => {
+  await i18n.loadNamespaces(['noc', 'org', 'platform']);
+});
 const UNIT_SUL_ID = '01950000-0000-7000-8000-000000000003';
 const MESA_MATRIZ_ID = '01950000-0000-7000-8000-000000000401';
 const BASE_NOW = '2026-12-13T14:00:00.000Z';

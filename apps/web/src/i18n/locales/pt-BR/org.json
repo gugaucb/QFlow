@@ -1,0 +1,106 @@
+{
+  "title": "Organização",
+  "pageTitle": "Organização — QFlow",
+  "subtitle": "Visão consolidada das Unidades e gestão de acessos da Organização.",
+  "unavailable": {
+    "title": "Organização indisponível ou sem permissão",
+    "message": "Não foi possível abrir o endereço solicitado com a sua sessão atual. Confira o endereço ou acesse um destino autorizado."
+  },
+  "header": {
+    "selectUnitAriaLabel": "Selecionar unidade no cabeçalho",
+    "goToUnit": "Ir para Unidade...",
+    "lightMode": "Modo claro",
+    "darkMode": "Modo escuro",
+    "signOut": "Sair"
+  },
+  "actions": {
+    "newUnit": "Nova unidade",
+    "openPanel": "Abrir painel",
+    "dismiss": "Dispensar",
+    "cancel": "Cancelar",
+    "back": "Voltar",
+    "edit": "Editar"
+  },
+  "units": {
+    "heading": "Unidades ({{count}})",
+    "empty": "Nenhuma Unidade cadastrada ainda. Crie a primeira Unidade pelo botão acima.",
+    "receptionOpen": "Recepção aberta",
+    "receptionClosed": "Recepção fechada",
+    "summary": "{{reception}} · {{waiting}} esperando · {{inService}} em atendimento · {{openCounters}} mesas abertas · {{offline}} offline",
+    "createdFeedback": "Unidade {{name}} criada com sucesso."
+  },
+  "templates": {
+    "saude": {
+      "title": "Clínica médica e laboratório",
+      "summary": "Fluxo em duas etapas (Recepção e Atendimento Clínico), Modo Privacidade LGPD ativo e rótulo Paciente."
+    },
+    "varejo": {
+      "title": "Varejo, autopeças e distribuidoras",
+      "summary": "Fluxo em três etapas (Vendas, Pagamento e Entrega), rótulos Balcão, Caixa e Expedição, e rótulo Cliente."
+    },
+    "direto": {
+      "title": "Atendimento direto",
+      "summary": "Etapa única direta (Mesa ou Guichê), sem encaminhamentos obrigatórios e rótulo Cidadão / Cliente."
+    }
+  },
+  "wizard": {
+    "step1Title": "Nova unidade: dados básicos",
+    "step2Title": "Nova unidade: Template de Nicho",
+    "stepDescription": "Passo {{step}} de 2",
+    "nameLabel": "Nome da unidade",
+    "namePlaceholder": "Ex.: Unidade Paulista",
+    "slugLabel": "Slug de acesso ({{pattern}})",
+    "slugPlaceholder": "unidade-paulista",
+    "localeLabel": "Idioma padrão da unidade",
+    "localeHint": "Usado por Totem, TV de Salão, semente do Template de Nicho e usuários sem preferência pessoal.",
+    "timezoneLabel": "Fuso horário",
+    "rolloverLabel": "Hora de virada do expediente",
+    "nextStep": "Avançar para template",
+    "chooseTemplateAriaLabel": "Escolha o Template de Nicho",
+    "templateMeta_zero": "{{stages}} etapa(s) · 0 filas iniciais · {{privacy}}",
+    "templateMeta_one": "{{stages}} etapa(s) · {{count}} fila inicial · {{privacy}}",
+    "templateMeta_other": "{{stages}} etapa(s) · {{count}} filas iniciais · {{privacy}}",
+    "privacyActive": "Privacidade LGPD ativa",
+    "privacyStandard": "Exibição padrão na TV",
+    "createUnit": "Criar unidade",
+    "creatingUnit": "Criando unidade...",
+    "validation": {
+      "nameMin": "Informe o nome da Unidade (mínimo 2 caracteres).",
+      "slugInvalid": "O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.",
+      "createFailed": "Falha ao criar Unidade."
+    }
+  },
+  "users": {
+    "heading": "Usuários da organização",
+    "subtitle": "Controle os administradores, gestores de Unidade e atendentes com conta individual.",
+    "newUser": "Novo usuário",
+    "empty": "Nenhum usuário listado.",
+    "active": "Ativo",
+    "inactive": "Inativo",
+    "linkedUnits": "Unidades: {{units}}",
+    "roles": {
+      "super_admin": "Administrador da plataforma",
+      "org_admin": "Administrador da Organização",
+      "unit_admin": "Gestor de Unidade",
+      "attendant": "Atendente"
+    },
+    "modal": {
+      "newTitle": "Novo usuário",
+      "editTitle": "Editar usuário: {{name}}",
+      "fullNameLabel": "Nome completo",
+      "emailLabel": "E-mail",
+      "passwordLabel": "Senha inicial (mínimo 10 caracteres)",
+      "roleLabel": "Papel de acesso",
+      "unitsLabel": "Unidades vinculadas",
+      "activeSwitch": "Usuário ativo",
+      "save": "Salvar usuário",
+      "createdFeedback": "Usuário cadastrado na Organização.",
+      "updatedFeedback": "Usuário atualizado.",
+      "validation": {
+        "nameMin": "Informe o nome completo.",
+        "passwordMin": "A senha inicial deve ter no mínimo 10 caracteres.",
+        "saveFailed": "Falha ao salvar usuário."
+      }
+    }
+  }
+}

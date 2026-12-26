@@ -1,0 +1,152 @@
+{
+  "title": "Centro de operaciones",
+  "pageTitle": "Centro de operaciones — QFlow",
+  "authError": {
+    "pairDevice": "Vincular dispositivo",
+    "goToLogin": "Ir al inicio de sesión"
+  },
+  "session": {
+    "defaultDeviceName": "Panel NOC vinculado"
+  },
+  "header": {
+    "selectUnitAriaLabel": "Seleccionar sede",
+    "filterStageAriaLabel": "Filtrar por etapa",
+    "allStages": "Todas las etapas"
+  },
+  "incidents": {
+    "ariaLabel": "Incidentes operativos activos",
+    "deviceOfflineTitle": "Dispositivo sin conexión: {{name}}",
+    "deviceOfflineDetail": "Sin señal durante más de 45s ({{type}})",
+    "pinLockedTitle": "PIN bloqueado: {{name}}",
+    "pinLockedDetail": "Bloqueo automático tras 5 intentos inválidos"
+  },
+  "kpis": {
+    "ariaLabel": "Indicadores principales de la jornada",
+    "queueNow": {
+      "label": "En cola ahora",
+      "overSla_zero": "0 sobre el SLA",
+      "overSla_one": "{{count}} sobre el SLA",
+      "overSla_other": "{{count}} sobre el SLA"
+    },
+    "inService": {
+      "label": "En atención",
+      "openFraction": "{{active}} / {{open}} abiertos",
+      "pausedAndClosed": "{{paused}} en pausa · {{closed}} cerrados"
+    },
+    "tma": {
+      "label": "Tiempo medio de atención",
+      "aboveTarget": "Sobre la meta ({{minutes}} min)",
+      "stageTarget": "Meta de la etapa: {{minutes}} min",
+      "defaultHint": "Tiempo medio por paso"
+    },
+    "completionRate": {
+      "label": "Tasa de finalización",
+      "breakdown": "{{completed}} finalizados · {{skipped}} omitidos"
+    }
+  },
+  "compact": {
+    "ariaLabel": "Sección del NOC",
+    "flow": "Flujo",
+    "charts": "Gráficos"
+  },
+  "flow": {
+    "ariaLabel": "Flujo operativo en tiempo real",
+    "title": "Flujo operativo en tiempo real",
+    "svgAriaLabel": "Diagrama de flujo operativo con {{count}} columnas",
+    "legend": {
+      "calling": "Llamando (5s)",
+      "inService": "En atención",
+      "alert": "Alerta SLA o meta TMA"
+    },
+    "columns": {
+      "entry": "Entrada",
+      "forwarded": "Derivados",
+      "queues": "Colas",
+      "destinations": "Destinos",
+      "counters": "Puestos",
+      "countersStage1": "Puestos (Etapa 1)",
+      "stage2Plus": "Etapa 2+",
+      "outcome": "Resultado"
+    },
+    "nodes": {
+      "entryTitle": "Recepción / Tótem",
+      "forwardedTitle": "Derivados",
+      "inServiceDay": "{{count}} en la jornada",
+      "waitingTotal": "{{count}} en espera",
+      "waitingShort": "{{count}} esperando",
+      "slaExceeded": "SLA excedido ({{count}})",
+      "slaMinutes": "SLA {{minutes}} min",
+      "noSla": "Sin SLA",
+      "tmaAboveTarget": "TMA sobre la meta",
+      "available": "Disponible",
+      "completedTitle": "Finalizados",
+      "completedSubtitle": "Concluidos en la jornada",
+      "skippedTitle": "Omitidos",
+      "skippedSubtitle": "Ausentes al llamar",
+      "visits_zero": "0 pasos",
+      "visits_one": "{{count}} paso",
+      "visits_other": "{{count}} pasos"
+    },
+    "mesaState": {
+      "aberta_livre": "Abierto / libre",
+      "ocupada": "Ocupado",
+      "chamando": "Llamando",
+      "pausa": "Pausa",
+      "fechada": "Cerrado"
+    },
+    "details": {
+      "ariaLabel": "Detalles de {{title}}",
+      "subtitle": "Inspección de solo lectura",
+      "close": "Cerrar",
+      "closeAriaLabel": "Cerrar inspección",
+      "visitsInScope": "Pasos en el alcance",
+      "waitingNow": "En espera ahora",
+      "inServiceNow": "En atención ahora",
+      "destination": "Destino",
+      "waiting": "Esperando",
+      "configuredSla": "SLA configurado",
+      "overSla": "Sobre el SLA",
+      "queue": "Cola",
+      "counter": "Puesto",
+      "state": "Estado",
+      "attendant": "Atendedor",
+      "noAttendant": "Sin atendedor",
+      "activeTicket": "Turno en atención",
+      "none": "Ninguno",
+      "counterTma": "TMA del puesto",
+      "stageTmaTarget": "Meta TMA de la etapa",
+      "noTarget": "Sin meta",
+      "outcome": "Resultado",
+      "totalInScope": "Total en el alcance"
+    }
+  },
+  "charts": {
+    "ariaLabel": "Indicadores analíticos",
+    "hourly": {
+      "title": "Entradas vs. finalizados por hora",
+      "entries": "Entradas",
+      "completed": "Finalizados",
+      "empty": "Sin movimientos registrados en este alcance."
+    },
+    "queues": {
+      "title": "Distribución por colas",
+      "subtitle": "Proporción de turnos atendidos y en espera",
+      "empty": "Ningún turno emitido en este alcance."
+    },
+    "tma": {
+      "title": "TMA por puesto",
+      "stageAverage": "Media de la etapa: {{duration}}",
+      "targetLabel": "Meta TMA: {{minutes}} min",
+      "targetShort": "Meta TMA",
+      "averageShort": "Media",
+      "minutesShort": "{{value}} min",
+      "seriesName": "TMA",
+      "empty": "Sin atenciones finalizadas para calcular TMA."
+    }
+  },
+  "duration": {
+    "seconds": "{{s}}s",
+    "minutes": "{{m}}m",
+    "minutesSeconds": "{{m}}m {{s}}s"
+  }
+}

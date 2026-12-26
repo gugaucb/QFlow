@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pencil, UserPlus } from 'lucide-react';
 import type { UnidadeResumoDto, UsuarioDto } from '@qflow/contracts';
 import { PillButton } from '../../components/ui/index.js';
+import { translateApiError } from '../../i18n/index.js';
 import type { OrgApi } from '../../transports/org-api.js';
 import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from '../admin/AdminPrimitives.js';
@@ -16,13 +18,6 @@ export interface OrgUsersSectionProps {
 
 type OrgUserRole = 'org_admin' | 'unit_admin' | 'attendant';
 
-const ROLE_LABELS: Record<UsuarioDto['papel'], string> = {
-  super_admin: 'Administrador da plataforma',
-  org_admin: 'Administrador da Organização',
-  unit_admin: 'Gestor de Unidade',
-  attendant: 'Atendente',
-};
-
 export function OrgUsersSection({
   orgApi,
   usuarios,
@@ -30,6 +25,7 @@ export function OrgUsersSection({
   onRefreshUsuarios,
   onFeedback,
 }: OrgUsersSectionProps) {
+  const { t } = useTranslation(['org', 'errors']);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UsuarioDto | null>(null);
   const [nome, setNome] = useState('');
@@ -74,12 +70,12 @@ export function OrgUsersSection({
     setFormError(null);
 
     if (nome.trim().length < 2) {
-      setFormError('Informe o nome completo.');
+      setFormError(t('org:users.modal.validation.nameMin'));
       return;
     }
 
     if (!editingUser && senha.length < 10) {
-      setFormError('A senha inicial deve ter no mínimo 10 caracteres.');
+      setFormError(t('org:users.modal.validation.passwordMin'));
       return;
     }
 
@@ -92,7 +88,7 @@ export function OrgUsersSection({
           ativo,
           unidade_ids: unidadeIds,
         });
-        onFeedback('Usuário atualizado.');
+        onFeedback(t('org:users.modal.updatedFeedback'));
       } else {
         await orgApi.criarUsuario({
           nome: nome.trim(),
@@ -101,13 +97,15 @@ export function OrgUsersSection({
           papel,
           unidade_ids: unidadeIds,
         });
-        onFeedback('Usuário cadastrado na Organização.');
+        onFeedback(t('org:users.modal.createdFeedback'));
       }
       setModalOpen(false);
       await onRefreshUsuarios();
     } catch (err) {
       const msg =
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar usuário.';
+        err instanceof ApiTransportError
+          ? translateApiError(t, err)
+          : t('org:users.modal.validation.saveFailed');
       setFormError(msg);
       onFeedback(msg, true);
     } finally {
@@ -120,10 +118,10 @@ export function OrgUsersSection({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-            Usuários da organização
+            {t('org:users.heading')}
           </h2>
           <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Controle os administradores, gestores de Unidade e atendentes com conta individual.
+            {t('org:users.subtitle')}
           </p>
         </div>
         <PillButton
@@ -131,14 +129,14 @@ export function OrgUsersSection({
           icon={<UserPlus size={16} strokeWidth={2.25} />}
           onClick={openNewUserModal}
         >
-          Novo usuário
+          {t('org:users.newUser')}
         </PillButton>
       </div>
 
       <div className="mt-4 divide-y divide-[var(--qf-border)]">
         {usuarios.length === 0 ? (
           <p className="py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Nenhum usuário listado.
+            {t('org:users.empty')}
           </p>
         ) : (
           usuarios.map((u) => {
@@ -163,8 +161,9 @@ export function OrgUsersSection({
                     </span>
                   </div>
                   <p className="mt-0.5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    {ROLE_LABELS[u.papel]} · {u.ativo ? 'Ativo' : 'Inativo'}
-                    {unitNames ? ` · Unidades: ${unitNames}` : ''}
+                    {t(`org:users.roles.${u.papel}`)} ·{' '}
+                    {u.ativo ? t('org:users.active') : t('org:users.inactive')}
+                    {unitNames ? ` · ${t('org:users.linkedUnits', { units: unitNames })}` : ''}
                   </p>
                 </div>
 
@@ -173,7 +172,7 @@ export function OrgUsersSection({
                   icon={<Pencil size={15} strokeWidth={2.25} />}
                   onClick={() => openEditUserModal(u)}
                 >
-                  Editar
+                  {t('org:actions.edit')}
                 </PillButton>
               </div>
             );
@@ -183,7 +182,11 @@ export function OrgUsersSection({
 
       {modalOpen ? (
         <ModalDialog
-          title={editingUser ? `Editar usuário: ${editingUser.nome}` : 'Novo usuário'}
+          title={
+            editingUser
+              ? t('org:users.modal.editTitle', { name: editingUser.nome })
+              : t('org:users.modal.newTitle')
+          }
           onClose={() => setModalOpen(false)}
         >
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -201,7 +204,7 @@ export function OrgUsersSection({
                 htmlFor="org-user-nome"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome completo
+                {t('org:users.modal.fullNameLabel')}
               </label>
               <input
                 id="org-user-nome"
@@ -220,7 +223,7 @@ export function OrgUsersSection({
                     htmlFor="org-user-email"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    E-mail
+                    {t('org:users.modal.emailLabel')}
                   </label>
                   <input
                     id="org-user-email"
@@ -236,7 +239,7 @@ export function OrgUsersSection({
                     htmlFor="org-user-senha"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Senha inicial (mínimo 10 caracteres)
+                    {t('org:users.modal.passwordLabel')}
                   </label>
                   <input
                     id="org-user-senha"
@@ -256,7 +259,7 @@ export function OrgUsersSection({
                 htmlFor="org-user-papel"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Papel de acesso
+                {t('org:users.modal.roleLabel')}
               </label>
               <select
                 id="org-user-papel"
@@ -264,16 +267,16 @@ export function OrgUsersSection({
                 onChange={(e) => setPapel(e.target.value as OrgUserRole)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
               >
-                <option value="org_admin">Administrador da Organização</option>
-                <option value="unit_admin">Gestor de Unidade</option>
-                <option value="attendant">Atendente</option>
+                <option value="org_admin">{t('org:users.roles.org_admin')}</option>
+                <option value="unit_admin">{t('org:users.roles.unit_admin')}</option>
+                <option value="attendant">{t('org:users.roles.attendant')}</option>
               </select>
             </div>
 
             {unidades.length > 0 ? (
               <div>
                 <span className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-                  Unidades vinculadas
+                  {t('org:users.modal.unitsLabel')}
                 </span>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {unidades.map((un) => (
@@ -304,16 +307,16 @@ export function OrgUsersSection({
                 id="org-user-ativo"
                 checked={ativo}
                 onChange={setAtivo}
-                label="Usuário ativo"
+                label={t('org:users.modal.activeSwitch')}
               />
             ) : null}
 
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setModalOpen(false)}>
-                Cancelar
+                {t('org:actions.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                Salvar usuário
+                {t('org:users.modal.save')}
               </PillButton>
             </div>
           </form>

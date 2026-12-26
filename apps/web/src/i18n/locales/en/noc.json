@@ -1,0 +1,152 @@
+{
+  "title": "Operations NOC",
+  "pageTitle": "Operations NOC — QFlow",
+  "authError": {
+    "pairDevice": "Pair device",
+    "goToLogin": "Go to sign in"
+  },
+  "session": {
+    "defaultDeviceName": "Paired NOC display"
+  },
+  "header": {
+    "selectUnitAriaLabel": "Select location",
+    "filterStageAriaLabel": "Filter by stage",
+    "allStages": "All stages"
+  },
+  "incidents": {
+    "ariaLabel": "Active operational incidents",
+    "deviceOfflineTitle": "Device offline: {{name}}",
+    "deviceOfflineDetail": "No signal for over 45s ({{type}})",
+    "pinLockedTitle": "PIN locked: {{name}}",
+    "pinLockedDetail": "Automatic lock after 5 invalid attempts"
+  },
+  "kpis": {
+    "ariaLabel": "Key service day indicators",
+    "queueNow": {
+      "label": "In queue now",
+      "overSla_zero": "0 over SLA",
+      "overSla_one": "{{count}} over SLA",
+      "overSla_other": "{{count}} over SLA"
+    },
+    "inService": {
+      "label": "In service",
+      "openFraction": "{{active}} / {{open}} open",
+      "pausedAndClosed": "{{paused}} paused · {{closed}} closed"
+    },
+    "tma": {
+      "label": "Avg. Service Time",
+      "aboveTarget": "Above target ({{minutes}} min)",
+      "stageTarget": "Stage target: {{minutes}} min",
+      "defaultHint": "Average time per visit"
+    },
+    "completionRate": {
+      "label": "Completion rate",
+      "breakdown": "{{completed}} completed · {{skipped}} skipped"
+    }
+  },
+  "compact": {
+    "ariaLabel": "NOC section",
+    "flow": "Flow",
+    "charts": "Charts"
+  },
+  "flow": {
+    "ariaLabel": "Real-time operational flow",
+    "title": "Real-time operational flow",
+    "svgAriaLabel": "Operational flow diagram with {{count}} columns",
+    "legend": {
+      "calling": "Calling (5s)",
+      "inService": "In service",
+      "alert": "SLA or target alert"
+    },
+    "columns": {
+      "entry": "Entry",
+      "forwarded": "Forwarded",
+      "queues": "Queues",
+      "destinations": "Destinations",
+      "counters": "Counters",
+      "countersStage1": "Counters (Stage 1)",
+      "stage2Plus": "Stage 2+",
+      "outcome": "Outcome"
+    },
+    "nodes": {
+      "entryTitle": "Reception / Kiosk",
+      "forwardedTitle": "Forwarded",
+      "inServiceDay": "{{count}} in service day",
+      "waitingTotal": "{{count}} waiting",
+      "waitingShort": "{{count}} waiting",
+      "slaExceeded": "SLA exceeded ({{count}})",
+      "slaMinutes": "SLA {{minutes}} min",
+      "noSla": "No SLA",
+      "tmaAboveTarget": "Avg. time above target",
+      "available": "Available",
+      "completedTitle": "Completed",
+      "completedSubtitle": "Finished today",
+      "skippedTitle": "Skipped",
+      "skippedSubtitle": "Absent when called",
+      "visits_zero": "0 visits",
+      "visits_one": "{{count}} visit",
+      "visits_other": "{{count}} visits"
+    },
+    "mesaState": {
+      "aberta_livre": "Open / idle",
+      "ocupada": "Busy",
+      "chamando": "Calling",
+      "pausa": "Paused",
+      "fechada": "Closed"
+    },
+    "details": {
+      "ariaLabel": "Details for {{title}}",
+      "subtitle": "Read-only inspection",
+      "close": "Close",
+      "closeAriaLabel": "Close inspection",
+      "visitsInScope": "Visits in scope",
+      "waitingNow": "Waiting now",
+      "inServiceNow": "In service now",
+      "destination": "Destination",
+      "waiting": "Waiting",
+      "configuredSla": "Configured SLA",
+      "overSla": "Over SLA",
+      "queue": "Queue",
+      "counter": "Counter",
+      "state": "State",
+      "attendant": "Attendant",
+      "noAttendant": "No attendant",
+      "activeTicket": "Ticket in service",
+      "none": "None",
+      "counterTma": "Counter avg. time",
+      "stageTmaTarget": "Stage avg. target",
+      "noTarget": "No target",
+      "outcome": "Outcome",
+      "totalInScope": "Total in scope"
+    }
+  },
+  "charts": {
+    "ariaLabel": "Analytics charts",
+    "hourly": {
+      "title": "Entries vs. completed per hour",
+      "entries": "Entries",
+      "completed": "Completed",
+      "empty": "No activity recorded in this scope."
+    },
+    "queues": {
+      "title": "Queue distribution",
+      "subtitle": "Share of served and waiting tickets",
+      "empty": "No tickets issued in this scope."
+    },
+    "tma": {
+      "title": "Avg. Service Time by counter",
+      "stageAverage": "Stage average: {{duration}}",
+      "targetLabel": "Target: {{minutes}} min",
+      "targetShort": "Target",
+      "averageShort": "Avg.",
+      "minutesShort": "{{value}} min",
+      "seriesName": "Avg. Time",
+      "empty": "No completed visits to compute avg. service time."
+    }
+  },
+  "duration": {
+    "seconds": "{{s}}s",
+    "minutes": "{{m}}m",
+    "minutesSeconds": "{{m}}m {{s}}s"
+  }
+}
