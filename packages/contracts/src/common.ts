@@ -14,6 +14,7 @@ import {
   ORGANIZACAO_STATUS,
   PAREAMENTO_STATUS,
   PASSAGEM_ESTADOS,
+  QFLOW_LOCALES,
   SWRR_ESCOPO_TIPOS,
   TEMPLATE_NICHO_KEYS,
   USUARIO_PAPEIS,
@@ -140,3 +141,4 @@ export const templateNichoSchema = z.enum(TEMPLATE_NICHO_KEYS);
 export const eventoSenhaTipoSchema = z.enum(EVENTO_SENHA_TIPOS);
 export const forcarPausaDesfechoSchema = z.enum(FORCAR_PAUSA_DESFECHOS);
 export const corSwatchSchema = z.enum(COR_SWATCH_KEYS);
+export const qflowLocaleSchema = z.enum(QFLOW_LOCALES);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { MonitorSmartphone, RefreshCw } from 'lucide-react';
 import type { DispositivoPareadoDto } from '@qflow/contracts';
 import {
@@ -7,6 +8,7 @@ import {
   ConnectionBanner,
   PillButton,
 } from '../components/ui/index.js';
+import { setQFlowLocale, translateApiError, useQFlowLocale } from '../i18n/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ApiTransportError } from '../transports/api-realtime-transport.js';
@@ -45,6 +47,7 @@ function formatRemainingSeconds(seconds: number): string {
 }
 
 export function ParearRoute() {
+  const { t } = useTranslation(['auth', 'common', 'errors']);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -53,6 +56,11 @@ export function ParearRoute() {
   const setConnectionStatus = useConnectionStore((s) => s.setStatus);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
   const resetConnection = useConnectionStore((s) => s.reset);
+
+  useQFlowLocale({
+    urlLangParam: searchParams.get('lang'),
+    documentTitle: t('auth:pair.pageTitle'),
+  });
 
   const isRevokedNotice =
     searchParams.get('revoked') === '1' ||
@@ -92,16 +100,16 @@ export function ParearRoute() {
         return;
       }
       if (err instanceof ApiTransportError) {
-        setErrorMessage(err.message);
+        setErrorMessage(translateApiError(t, err));
         setPhase('error');
       } else {
         setNetworkOffline(true);
         setConnectionStatus('reconnecting');
-        setErrorMessage('Não foi possível iniciar o pareamento agora.');
+        setErrorMessage(t('auth:pair.startError'));
         setPhase('error');
       }
     }
-  }, [setConnectionStatus, syncFromServerNow]);
+  }, [setConnectionStatus, syncFromServerNow, t]);
 
   useEffect(() => {
     if (isRevokedNotice) {
@@ -155,6 +163,9 @@ export function ParearRoute() {
         if (res.status === 'pareado' && res.dispositivo) {
           resetConnection();
           setPairedDevice(res.dispositivo);
+          if (res.dispositivo.locale) {
+            await setQFlowLocale(res.dispositivo.locale, { persist: false });
+          }
           navigate(resolvePairedDeviceRoute(res.dispositivo), {
             replace: true,
           });
@@ -168,7 +179,7 @@ export function ParearRoute() {
             setPhase('expired');
             return;
           }
-          setErrorMessage(err.message);
+          setErrorMessage(translateApiError(t, err));
           setPhase('error');
         } else {
           setNetworkOffline(true);
@@ -193,17 +204,18 @@ export function ParearRoute() {
     setConnectionStatus,
     setPairedDevice,
     syncFromServerNow,
+    t,
   ]);
 
   return (
     <AuthPageLayout
       headerLinkTo="/login"
-      headerLinkLabel="Entrar com conta"
+      headerLinkLabel={t('auth:pair.headerLink')}
       maxWidthClass="max-w-2xl"
     >
       <div className="flex items-start justify-between gap-4">
         <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight tracking-[-0.025em] text-[var(--qf-ink)]">
-          Parear dispositivo
+          {t('auth:pair.title')}
         </h1>
         <MonitorSmartphone
           size={26}
@@ -214,7 +226,7 @@ export function ParearRoute() {
       </div>
 
       <p className="mt-2 max-w-[65ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        Informe este código no painel da Unidade para vincular o equipamento automaticamente.
+        {t('auth:pair.subtitle')}
       </p>
 
       {isRevokedNotice ? (
@@ -222,7 +234,7 @@ export function ParearRoute() {
           role="alert"
           className="mt-5 rounded-xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-3 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-error)]"
         >
-          O vínculo anterior deste dispositivo foi revogado pelo administrador.
+          {t('auth:pair.revokedNotice')}
         </div>
       ) : null}
 
@@ -233,7 +245,7 @@ export function ParearRoute() {
       <div className="mt-7 rounded-2xl bg-[var(--qf-surface-recessed)] px-6 py-10 text-center">
         {phase === 'loading' ? (
           <p className="text-[length:var(--qf-text-body-base)] font-medium text-[var(--qf-ink-muted)]">
-            Gerando código de pareamento...
+            {t('auth:pair.loading')}
           </p>
         ) : null}
 
@@ -246,7 +258,7 @@ export function ParearRoute() {
               {codigo}
             </div>
             <p className="mt-5 text-[length:var(--qf-text-body-base)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-              Aguardando confirmação · expira em{' '}
+              {t('auth:pair.waitingPrefix')}{' '}
               <span className="font-bold text-[var(--qf-ink)]">
                 {formatRemainingSeconds(remainingSeconds)}
               </span>
@@ -257,13 +269,13 @@ export function ParearRoute() {
         {phase === 'expired' ? (
           <div className="space-y-4">
             <p className="text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-ink)]">
-              Este código expirou.
+              {t('auth:pair.expiredTitle')}
             </p>
             <PillButton
               onClick={() => void startPairing()}
               icon={<RefreshCw size={18} strokeWidth={2.25} />}
             >
-              Gerar novo código
+              {t('auth:pair.regenerateButton')}
             </PillButton>
           </div>
         ) : null}
@@ -274,20 +286,20 @@ export function ParearRoute() {
               role="alert"
               className="text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
             >
-              {errorMessage ?? 'Erro ao parear dispositivo.'}
+              {errorMessage ?? t('auth:pair.genericError')}
             </p>
             <PillButton
               onClick={() => void startPairing()}
               icon={<RefreshCw size={18} strokeWidth={2.25} />}
             >
-              Tentar novamente
+              {t('auth:pair.retryButton')}
             </PillButton>
           </div>
         ) : null}
       </div>
 
       <div className="mt-7 border-t border-[var(--qf-border)] pt-5 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-        Após a confirmação administrativa, esta tela redireciona sozinha para Totem, TV de Salão, Painel da Mesa ou NOC Gerencial.
+        {t('auth:pair.footerHint')}
       </div>
     </AuthPageLayout>
   );

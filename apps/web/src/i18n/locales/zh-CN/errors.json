@@ -1,0 +1,30 @@
+{
+  "generic": "发生错误，请重试。",
+  "network": "无法连接到服务器，请重试。",
+  "codes": {
+    "QUEUE_EMPTY": "当前队列没有等待的号码。",
+    "RECEPTION_CLOSED": "前台当前已关闭。",
+    "DESK_PIN_LOCKED": "该窗口 PIN 码已暂时锁定，请稍后重试。",
+    "PIN_INVALID": "PIN 码无效，请核对后重试。",
+    "PIN_TRIVIAL": "此 PIN 码过于简单，请更换其他 PIN 码。",
+    "PIN_DUPLICATE": "此 PIN 码已被其他工作人员使用。",
+    "RECALL_COOLDOWN": "请稍候几秒后再重新呼叫。",
+    "PASSAGEM_INVALID_STATE": "当前办理节点状态不允许此操作。",
+    "MESA_OCCUPIED_CONFIRM_REQUIRED": "该窗口当前正被占用，需要确认后接管。",
+    "PREFIX_IMMUTABLE": "队列前缀在创建后无法修改。",
+    "QUEUE_MANDATORY_PROTECTED": "此必选队列无法停用或删除。",
+    "TEMPLATE_REAPPLY_BLOCKED": "当前存在活跃号码，无法重新应用行业模板。",
+    "IDEMPOTENCY_CONFLICT": "已处理相同键的冲突请求。",
+    "IDEMPOTENCY_IN_PROGRESS": "该请求正在处理中。",
+    "DEVICE_REVOKED": "此已配对设备已被撤销。",
+    "ORG_SUSPENDED": "此组织已暂停，请联系平台支持。",
+    "TOKEN_EXPIRED": "此链接或配对码已过期。",
+    "EXPORT_RANGE_EXCEEDED": "导出日期范围超过最大允许天数。",
+    "VALIDATION_ERROR": "请检查输入信息后重试。",
+    "UNAUTHORIZED": "凭证无效或会话已过期。",
+    "FORBIDDEN": "您没有权限执行此操作。",
+    "NOT_FOUND": "未找到请求的资源。",
+    "RATE_LIMITED": "请求过于频繁，请稍后重试。",
+    "INTERNAL_ERROR": "服务器发生意外错误，请重试。"
+  }
+}

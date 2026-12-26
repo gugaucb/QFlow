@@ -17,6 +17,7 @@
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.15.0",
     "fast-check": "^3.23.2",
+    "i18next-cli": "^1.100.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.1"
   }

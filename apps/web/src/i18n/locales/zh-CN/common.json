@@ -1,0 +1,54 @@
+{
+  "appName": "QFlow",
+  "language": {
+    "label": "语言",
+    "selectAriaLabel": "选择界面语言",
+    "options": {
+      "en": "English",
+      "pt-BR": "Português (Brasil)",
+      "es": "Español",
+      "zh-CN": "简体中文"
+    }
+  },
+  "connection": {
+    "reconnecting": "连接已断开 — 正在重连...",
+    "revoked": "设备已撤销，正在返回配对页面..."
+  },
+  "actions": {
+    "retry": "重试",
+    "back": "返回",
+    "cancel": "取消",
+    "confirm": "确认",
+    "save": "保存",
+    "close": "关闭"
+  },
+  "surfaces": {
+    "totem": "取号机",
+    "mesa": "窗口工作台",
+    "tv": "叫号大屏",
+    "noc": "运营监控中心",
+    "admin": "管理后台"
+  },
+  "deviceTypes": {
+    "totem": "取号机",
+    "tv": "叫号大屏",
+    "station": "窗口终端",
+    "noc": "运营监控中心"
+  },
+  "glossary": {
+    "organization": "组织",
+    "unit": "门店",
+    "nicheTemplate": "行业模板",
+    "stage": "环节",
+    "destination": "去向",
+    "counter": "窗口",
+    "attendant": "工作人员",
+    "queue": "队列",
+    "ticket": "号码",
+    "visit": "办理节点",
+    "serviceDay": "营业日",
+    "privacyMode": "隐私保护模式"
+  },
+  "ticketCount_zero": "暂无号码",
+  "ticketCount_other": "{{count}} 个号码"
+}

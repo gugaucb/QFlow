@@ -1472,6 +1472,7 @@ export async function registerUnidadeAdminRoutes(
         SET
           nome = ${input.nome ?? existing.nome},
           timezone = ${input.timezone ?? existing.timezone},
+          locale = ${input.locale ?? existing.locale ?? 'en'},
           hora_virada_expediente = ${
             input.hora_virada_expediente ?? existing.hora_virada_expediente
           },

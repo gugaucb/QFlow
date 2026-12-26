@@ -17,6 +17,7 @@ import {
   horariosFuncionamentoPorDiaSchema,
   meResponseSchema,
   nocStreamSnapshotSchema,
+  qflowLocaleSchema,
   qflowNotifyPayloadSchema,
   slugSchema,
   stationStreamSnapshotSchema,
@@ -519,5 +520,34 @@ describe('Contratos dos 5 streams SSE, LISTEN/NOTIFY e isolamento QueueTransport
 
   it('isola QueueTransport de DemoTransportControls em tempo de compilacao', () => {
     expectTypeOf<keyof QueueTransport & keyof DemoTransportControls>().toBeNever();
+  });
+
+  it('valida estritamente as 4 tags BCP 47 canonicas de locale e rejeita tags invalidas', () => {
+    for (const valid of ['en', 'pt-BR', 'es', 'zh-CN'] as const) {
+      expect(qflowLocaleSchema.parse(valid)).toBe(valid);
+    }
+
+    for (const invalid of ['', 'pt', 'pt_BR', 'pt-br', 'pt-PT', 'es-ES', 'zh', 'zh-TW', 'zh-HK', 'fr', 'en-US']) {
+      expect(qflowLocaleSchema.safeParse(invalid).success).toBe(false);
+    }
+
+    expect(
+      criarUnidadeInputSchema.parse({
+        nome: 'Unit EN',
+        slug: 'unit-en',
+        template_nicho: 'direto',
+        locale: 'zh-CN',
+      }).locale,
+    ).toBe('zh-CN');
+
+    expect(
+      atualizarConfiguracoesUnidadeInputSchema.safeParse({ locale: 'fr-FR' }).success,
+    ).toBe(false);
+    expect(
+      atualizarUsuarioInputSchema.parse({ locale: null }).locale,
+    ).toBeNull();
+    expect(
+      atualizarUsuarioInputSchema.safeParse({ locale: 'pt_BR' }).success,
+    ).toBe(false);
   });
 });

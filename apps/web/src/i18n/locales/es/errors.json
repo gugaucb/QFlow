@@ -1,0 +1,30 @@
+{
+  "generic": "Ocurrió un error. Inténtalo de nuevo.",
+  "network": "Sin conexión con el servidor. Inténtalo de nuevo.",
+  "codes": {
+    "QUEUE_EMPTY": "No hay turnos esperando en esta cola.",
+    "RECEPTION_CLOSED": "La recepción está cerrada en este momento.",
+    "DESK_PIN_LOCKED": "El PIN de este puesto está bloqueado temporalmente. Inténtalo más tarde.",
+    "PIN_INVALID": "PIN inválido. Verifícalo e inténtalo de nuevo.",
+    "PIN_TRIVIAL": "Este PIN es demasiado predecible. Elige otro PIN.",
+    "PIN_DUPLICATE": "Este PIN ya está en uso por otro atendedor.",
+    "RECALL_COOLDOWN": "Espera unos segundos antes de volver a llamar.",
+    "PASSAGEM_INVALID_STATE": "Esta acción no está permitida en el estado actual del paso.",
+    "MESA_OCCUPIED_CONFIRM_REQUIRED": "Este puesto está ocupado. Se requiere confirmación para asumir.",
+    "PREFIX_IMMUTABLE": "El prefijo de la cola no se puede cambiar después de crearla.",
+    "QUEUE_MANDATORY_PROTECTED": "Esta cola obligatoria no se puede desactivar ni eliminar.",
+    "TEMPLATE_REAPPLY_BLOCKED": "No se puede reaplicar la plantilla de sector con turnos activos.",
+    "IDEMPOTENCY_CONFLICT": "Ya se procesó una solicitud conflictiva con la misma clave.",
+    "IDEMPOTENCY_IN_PROGRESS": "Esta solicitud ya se está procesando.",
+    "DEVICE_REVOKED": "Este dispositivo vinculado fue revocado.",
+    "ORG_SUSPENDED": "Esta organización está suspendida. Contacta con soporte.",
+    "TOKEN_EXPIRED": "Este enlace o código ha expirado.",
+    "EXPORT_RANGE_EXCEEDED": "El rango de exportación supera el límite máximo permitido.",
+    "VALIDATION_ERROR": "Verifica los datos ingresados e inténtalo de nuevo.",
+    "UNAUTHORIZED": "Credenciales inválidas o sesión expirada.",
+    "FORBIDDEN": "No tienes permiso para realizar esta acción.",
+    "NOT_FOUND": "No se encontró el recurso solicitado.",
+    "RATE_LIMITED": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+    "INTERNAL_ERROR": "Ocurrió un error interno inesperado. Inténtalo de nuevo."
+  }
+}

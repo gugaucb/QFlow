@@ -20,6 +20,7 @@ import {
   pinEntradaSchema,
   pinNovoAtendenteSchema,
   prefixoFilaSchema,
+  qflowLocaleSchema,
   slugSchema,
   templateNichoSchema,
   uuidSchema,
@@ -340,6 +341,7 @@ export const reaplicarTemplateInputSchema = z.object({
 export const atualizarConfiguracoesUnidadeInputSchema = z.object({
   nome: z.string().trim().min(1).max(160).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
+  locale: qflowLocaleSchema.optional(),
   hora_virada_expediente: horaViradaSchema.optional(),
   horario_funcionamento: z.string().trim().max(240).optional(),
   horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
@@ -392,12 +394,14 @@ export const confirmarDispositivoInputSchema = z.object({
   codigo: codigoPareamentoSchema,
   tipo: dispositivoTipoSchema,
   apelido: z.string().trim().min(1).max(120),
+  locale: qflowLocaleSchema.nullable().optional(),
   mesa_padrao_id: uuidSchema.nullable().optional(),
   escopos: z.array(dispositivoEscopoItemInputSchema).optional(),
 });
 
 export const atualizarDispositivoInputSchema = z.object({
   apelido: z.string().trim().min(1).max(120).optional(),
+  locale: qflowLocaleSchema.nullable().optional(),
   mesa_padrao_id: uuidSchema.nullable().optional(),
   escopos: z.array(dispositivoEscopoItemInputSchema).optional(),
 });
@@ -450,6 +454,7 @@ export const criarUnidadeInputSchema = z.object({
   nome: z.string().trim().min(2).max(160),
   slug: slugSchema,
   template_nicho: templateNichoSchema,
+  locale: qflowLocaleSchema.optional(),
   timezone: z.string().trim().min(1).default('America/Sao_Paulo'),
   hora_virada_expediente: horaViradaSchema.default('00:00'),
   horario_funcionamento: z.string().trim().max(240).default('Segunda a Sexta, 08h as 18h'),
@@ -461,12 +466,14 @@ export const criarUsuarioInputSchema = z.object({
   email: z.string().trim().email(),
   senha: z.string().min(10).max(128),
   papel: z.enum(['org_admin', 'unit_admin', 'attendant']),
+  locale: qflowLocaleSchema.nullable().optional(),
   unidade_ids: z.array(uuidSchema).default([]),
 });
 
 export const atualizarUsuarioInputSchema = z.object({
   nome: z.string().trim().min(2).max(160).optional(),
   papel: z.enum(['org_admin', 'unit_admin', 'attendant']).optional(),
+  locale: qflowLocaleSchema.nullable().optional(),
   ativo: z.boolean().optional(),
   unidade_ids: z.array(uuidSchema).optional(),
 });
