@@ -3,6 +3,7 @@ import type admin from './locales/en/admin.json';
 import type auth from './locales/en/auth.json';
 import type celular from './locales/en/celular.json';
 import type common from './locales/en/common.json';
+import type demo from './locales/en/demo.json';
 import type errors from './locales/en/errors.json';
 import type mesa from './locales/en/mesa.json';
 import type noc from './locales/en/noc.json';
@@ -17,6 +18,7 @@ declare module 'i18next' {
     auth: typeof auth;
     celular: typeof celular;
     common: typeof common;
+    demo: typeof demo;
     errors: typeof errors;
     mesa: typeof mesa;
     noc: typeof noc;

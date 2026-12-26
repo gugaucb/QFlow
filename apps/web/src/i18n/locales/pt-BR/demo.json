@@ -1,0 +1,54 @@
+{
+  "pageTitle": "Modo Demonstração — QFlow",
+  "loading": "Inicializando demonstração local...",
+  "topbar": {
+    "viewModeAriaLabel": "Modo de visualização",
+    "tabs": {
+      "split": "Split-Screen",
+      "visao1": "Totem / Celular",
+      "visao2": "Painel da Mesa",
+      "visao3": "TV / NOC",
+      "visao4": "Admin"
+    },
+    "templateAriaLabel": "Template de nicho",
+    "templates": {
+      "saude": "Clínica",
+      "varejo": "Varejo",
+      "direto": "Direto"
+    },
+    "badge": "Modo demonstração local",
+    "emitTestTicket": "Emitir senha de teste",
+    "resetScenario": "Resetar cenário"
+  },
+  "quadrants": {
+    "visao1Title": "Totem e celular",
+    "visao2Title": "Painel da mesa",
+    "visao3Title": "TV e NOC",
+    "visao4Title": "Administração",
+    "expand": "Expandir",
+    "expandAriaLabel": "Expandir {{title}}",
+    "backToSplit": "Voltar ao Split-Screen"
+  },
+  "controls": {
+    "visao1ModeAriaLabel": "Modo da Visão 1",
+    "totem": "Totem",
+    "celular": "Celular",
+    "trackedTicketAriaLabel": "Senha acompanhada",
+    "deskSelectAriaLabel": "Mesa em demonstração",
+    "pinEntry": "Entrada por PIN",
+    "visao3ModeAriaLabel": "Modo da Visão 3",
+    "noc": "NOC Gerencial",
+    "tv": "TV de Salão",
+    "adminBanner": "Administração da unidade em modo demonstração",
+    "followInCelular": "Acompanhar no celular",
+    "emptyCelularHint": "Emita uma senha no Totem para acompanhar pelo celular."
+  },
+  "mesaStatus": {
+    "aberta": "Aberta",
+    "pausa": "Em pausa",
+    "fechada": "Fechada"
+  },
+  "ticketCount_zero": "Nenhuma senha",
+  "ticketCount_one": "{{count}} senha",
+  "ticketCount_other": "{{count}} senhas"
+}

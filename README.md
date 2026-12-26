@@ -237,6 +237,34 @@ RESTORE_APP_URL="postgres://qflow_app:<pw>@127.0.0.1:5432/qflow" \
   ./scripts/restore-pg.sh backups/daily/qflow-<timestamp>.dump.qflow.enc
 ```
 
+## Linux / Chromium kiosk deployment (Lobby TV & Totem)
+
+For unattended **Lobby Displays** (**TV de Salão**) and **Kiosks** (**Totem**) running on Linux mini-PCs with Chromium:
+
+### Multi-locale voice synthesis (`localService: true`)
+
+Unlike Windows and macOS, Chromium on Linux does **not** bundle offline TTS voices. Without system speech services, `speechSynthesis.getVoices()` returns an empty list (`[]`).
+
+1. Install **`speech-dispatcher`** and **`espeak-ng`** (or another compatible speech-dispatcher backend such as Piper) on the host OS:
+
+   ```bash
+   sudo apt update && sudo apt install -y speech-dispatcher espeak-ng
+   ```
+
+2. Launch Chromium with **`--enable-speech-dispatcher`** (and `--autoplay-policy=no-user-gesture-required` for unattended Lobby TVs):
+
+   ```bash
+   chromium --kiosk --enable-speech-dispatcher --autoplay-policy=no-user-gesture-required https://qflow.example.com/tv
+   ```
+
+3. **Avoid Flatpak and Snap packages** for Chromium/Chrome on kiosk hosts: their confinement blocks D-Bus/socket access to the host `speech-dispatcher` daemon, preventing `localService: true` voices from being exposed. Use the native distro package (`.deb` / `.rpm`) or official browser repository instead.
+4. When no voice matches the active display locale (`en`, `pt-BR`, `es`, `zh-CN`), the **Lobby Display** degrades safely: it never falls back to a mismatched language voice, keeps the chime and visual highlight active, and displays a discrete voice-unavailable indicator in the authenticated control bar.
+
+### Thermal 80 mm receipt printing (including CJK / `zh-CN`)
+
+- **Recommended universal path (`--kiosk-printing`):** Use the browser print path (`@page { size: 80mm 297mm; margin: 0; }`) with Chromium started using `--kiosk --kiosk-printing` (or enterprise policy `SilentPrintingEnabled`). It supports all diacritics (`pt-BR`, `es`) and Simplified Chinese (`zh-CN`) glyphs via OS fonts without requiring CJK ROM fonts in the printer.
+- **Web Serial ESC/POS path:** Latin locales (`en`, `pt-BR`, `es`) use WPC1252/PC858 codepages (`ESC t`). Non-Latin text such as `zh-CN` uses hybrid banded 1-bit raster output (`GS v 0`). Configure the printer and kiosk serial link at **`115200 bps`** (instead of the legacy `9600 bps` default) to keep hybrid CJK receipts around ~1 s instead of ~12 s.
+
 ## Environment variables
 
 | Variable | Service / Scope | Required | Description |
