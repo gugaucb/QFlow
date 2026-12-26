@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setQFlowLocale } from '../src/i18n/index.js';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n, setQFlowLocale } from '../src/i18n/index.js';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type {
@@ -130,6 +130,10 @@ function resetStores() {
 }
 
 describe('Seam 1: Celular /o/:orgSlug/u/:unitSlug, fallback /u/:slug, recibo Totem 80mm e cobertura adversarial', () => {
+  beforeAll(async () => {
+    await i18n.loadNamespaces(['celular', 'totem']);
+  });
+
   beforeEach(async () => {
     resetStores();
     window.localStorage.clear();
@@ -683,7 +687,7 @@ describe('Seam 1: Celular /o/:orgSlug/u/:unitSlug, fallback /u/:slug, recibo Tot
         emitidaEm: NOW_ISO,
       }),
     );
-    expect(escPosAscii).toContain('Clinica Alfa - Matriz');
+    expect(escPosAscii).toContain('Cl\u00ednica Alfa - Matriz');
     expect(escPosAscii).toContain('/o/clinica-alfa/u/matriz');
     expect(escPosAscii).toContain('4H8N');
     expect(escPosAscii).toContain('https://qflow.local/s/tok_totem_canonical_123456');

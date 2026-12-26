@@ -82,7 +82,7 @@
     "invalidTicketFormat": "Informe o número da senha no formato correto (ex.: P-042).",
     "invalidVerifierLength": "Informe os 4 caracteres do código verificador.",
     "invalidVerifierChars": "Código verificador inválido (caracteres 0, O, 1, I e L não são usados).",
-    "notFoundError": "Senha ou código verificador não encontrado.",
+    "notFoundError": "Senha ou código verificador inválido ou expirado.",
     "submitting": "Consultando...",
     "submit": "Acompanhar minha senha"
   }

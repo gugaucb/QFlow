@@ -13,7 +13,7 @@ import { createDefaultHorariosFuncionamento, type QFlowLocale } from '@qflow/dom
 import { TotemView } from '../src/features/totem/TotemView.js';
 import { CanonicalTotemRoute } from '../src/routes/totem.js';
 import type { UnitScopeOutletContext } from '../src/routes/UnitScopeLayout.js';
-import { LOCALE_STORAGE_KEY, initQFlowI18n } from '../src/i18n/index.js';
+import { LOCALE_STORAGE_KEY, initQFlowI18n, setQFlowLocale } from '../src/i18n/index.js';
 import {
   PRINT_80MM_PAGE_RULE,
   THERMAL_80MM_DOT_WIDTH,
@@ -194,10 +194,14 @@ describe('Totem Multi-Idioma (en, pt-BR, es, zh-CN)', () => {
     });
     useConnectionStore.getState().reset();
     await initQFlowI18n({
-      lng: 'pt-BR',
-      useBrowserDetection: false,
+      lng: 'en',
+      useBrowserDetection: true,
       namespaces: ['common', 'auth', 'errors', 'totem'],
     });
+    await setQFlowLocale('en', { persist: false, namespaces: ['totem', 'errors'] });
+    await setQFlowLocale('es', { persist: false, namespaces: ['totem', 'errors'] });
+    await setQFlowLocale('zh-CN', { persist: false, namespaces: ['totem', 'errors'] });
+    await setQFlowLocale('pt-BR', { persist: false, namespaces: ['totem', 'errors'] });
   });
 
   afterEach(() => {
@@ -208,6 +212,7 @@ describe('Totem Multi-Idioma (en, pt-BR, es, zh-CN)', () => {
   });
 
   it('resolves initial locale as dispositivos.locale ?? unidades.locale ?? en', async () => {
+    await setQFlowLocale('en', { persist: false, namespaces: ['totem', 'errors'] });
     const fG = makeFila('G', 'General');
 
     // 1. Both null -> defaults to 'en'

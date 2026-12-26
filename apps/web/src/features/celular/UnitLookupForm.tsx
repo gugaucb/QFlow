@@ -82,7 +82,11 @@ export function UnitLookupForm({
       });
     } catch (err) {
       if (err instanceof ApiTransportError) {
-        setErrorMessage(translateApiError(t, err));
+        if (err.code === 'NOT_FOUND') {
+          setErrorMessage(t('celular:lookup.notFoundError'));
+        } else {
+          setErrorMessage(translateApiError(t, err));
+        }
       } else {
         setErrorMessage(
           err instanceof Error && err.message

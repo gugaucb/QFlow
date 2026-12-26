@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { MesaView, type MesaEntryMode } from '../features/mesa/index.js';
+import { isBrowserDetectionEnabled } from '../i18n/index.js';
 import { LegacyUnitSurfaceRedirect } from './LegacyUnitSurfaceRedirect.js';
 import { ScopedAuthErrorScreen } from './ScopeFallbackScreens.js';
 import { useUnitScope } from './UnitScopeLayout.js';
@@ -52,7 +53,12 @@ export function CanonicalMesaRoute() {
       usuarioLocale={scope.usuario?.locale ?? null}
       unidadeLocale={scope.unidadeDto?.locale ?? scope.dispositivo?.locale ?? null}
       unidadeTimezone={scope.unidadeDto?.timezone ?? null}
-      autoResolveLocale
+      autoResolveLocale={
+        isBrowserDetectionEnabled() ||
+        scope.usuario?.locale != null ||
+        scope.unidadeDto?.locale != null ||
+        scope.dispositivo?.locale != null
+      }
       sessionMode={sessionMode}
       mesaPadraoId={isDeviceMode ? (scope.dispositivo?.mesa_padrao_id ?? null) : null}
       initialTargetMesaId={requestedMesaId}

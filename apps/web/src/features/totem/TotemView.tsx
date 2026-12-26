@@ -25,6 +25,7 @@ import {
 } from '../../components/ui/index.js';
 import {
   LanguageSelector,
+  isBrowserDetectionEnabled,
   resolveLocalePrecedence,
   setQFlowLocale,
   syncDocumentMeta,
@@ -214,17 +215,18 @@ export function TotemView({
 
   const snapshotUnitLocale = snapshot?.unidade.locale;
   const hasExplicitLocale =
-    deviceLocale !== undefined ||
-    unitLocale !== undefined ||
-    snapshotUnitLocale !== undefined;
+    deviceLocale != null ||
+    unitLocale != null ||
+    snapshotUnitLocale != null;
 
-  const defaultLocale = hasExplicitLocale
-    ? resolveLocalePrecedence({
-        surface: 'totem',
-        dispositivoLocale: deviceLocale ?? null,
-        unidadeLocale: snapshotUnitLocale ?? unitLocale ?? null,
-      })
-    : baseFallbackLocaleRef.current;
+  const defaultLocale =
+    hasExplicitLocale || isBrowserDetectionEnabled()
+      ? resolveLocalePrecedence({
+          surface: 'totem',
+          dispositivoLocale: deviceLocale ?? null,
+          unidadeLocale: snapshotUnitLocale ?? unitLocale ?? null,
+        })
+      : baseFallbackLocaleRef.current;
 
   const activeLocale = tempLocale ?? defaultLocale;
   defaultLocaleRef.current = defaultLocale;
