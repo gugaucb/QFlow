@@ -1,4 +1,5 @@
 import { CheckCircle2, Clock, SkipForward, WifiOff } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { TicketPublicProjection } from '@qflow/contracts';
@@ -24,38 +25,43 @@ export interface CelularStatusScreenProps {
 function resolveStatusCopy(
   kind: CelularTerminalStatusKind,
   tokenExpiredMotivo: 'expirado' | 'expediente_encerrado' | null,
+  t: (
+    key:
+      | 'status.pulada.title'
+      | 'status.pulada.body'
+      | 'status.concluida.title'
+      | 'status.concluida.body'
+      | 'status.expirada.title'
+      | 'status.expirada.body'
+      | 'status.tokenExpiredDayEnded.title'
+      | 'status.tokenExpiredDayEnded.body'
+      | 'status.tokenExpired.title'
+      | 'status.tokenExpired.body'
+      | 'status.offlineInitial.title'
+      | 'status.offlineInitial.body',
+  ) => string,
 ): { title: string; body: string } {
   switch (kind) {
     case 'pulada':
-      return {
-        title: 'Sua senha foi chamada e pulada',
-        body: 'Não houve comparecimento durante as chamadas. Procure a recepção para verificar se ainda é possível retornar ao atendimento.',
-      };
+      return { title: t('status.pulada.title'), body: t('status.pulada.body') };
     case 'concluida':
-      return {
-        title: 'Atendimento concluído',
-        body: 'Todas as etapas previstas para esta senha foram finalizadas. Obrigado pela visita.',
-      };
+      return { title: t('status.concluida.title'), body: t('status.concluida.body') };
     case 'expirada':
-      return {
-        title: 'Expediente encerrado',
-        body: 'O horário de atendimento da Unidade foi encerrado hoje e esta senha não está mais em espera.',
-      };
+      return { title: t('status.expirada.title'), body: t('status.expirada.body') };
     case 'token_expired':
-      if (tokenExpiredMotivo === 'expediente_encerrado') {
-        return {
-          title: 'Link encerrado com o fim do expediente',
-          body: 'O expediente da Unidade foi finalizado e este link de acompanhamento não está mais ativo.',
-        };
-      }
-      return {
-        title: 'Link de acompanhamento expirado',
-        body: 'Este link não está mais válido. Caso tenha retirado uma nova senha, consulte pelo código na Unidade.',
-      };
+      return tokenExpiredMotivo === 'expediente_encerrado'
+        ? {
+            title: t('status.tokenExpiredDayEnded.title'),
+            body: t('status.tokenExpiredDayEnded.body'),
+          }
+        : {
+            title: t('status.tokenExpired.title'),
+            body: t('status.tokenExpired.body'),
+          };
     case 'offline_initial':
       return {
-        title: 'Sem conexão com a Unidade',
-        body: 'Verifique sua internet. Assim que o sinal voltar, sua posição será exibida automaticamente.',
+        title: t('status.offlineInitial.title'),
+        body: t('status.offlineInitial.body'),
       };
   }
 }
@@ -115,7 +121,8 @@ export function CelularStatusScreen({
   unidadeSlug,
   unidadeNome,
 }: CelularStatusScreenProps) {
-  const copy = resolveStatusCopy(kind, tokenExpiredMotivo);
+  const { t } = useTranslation('celular');
+  const copy = resolveStatusCopy(kind, tokenExpiredMotivo, t);
   const swatch = projection
     ? (CURATED_SWATCHES[projection.fila_cor_swatch] ?? CURATED_SWATCHES.emerald)
     : null;
@@ -158,7 +165,7 @@ export function CelularStatusScreen({
         {projection?.codigo ? (
           <div className="mt-5 border-t border-[var(--qf-border)] pt-5">
             <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-              Senha
+              {t('status.ticketLabel')}
             </p>
             <div
               data-testid="celular-senha-code"
@@ -180,7 +187,7 @@ export function CelularStatusScreen({
               {...(lookupState ? { state: lookupState } : {})}
               className="qf-transition-transform inline-flex min-h-[44px] items-center justify-center rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-5 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
             >
-              Consultar outra senha
+              {t('status.lookupAnother')}
             </Link>
           </div>
         ) : null}

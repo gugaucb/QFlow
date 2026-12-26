@@ -218,6 +218,7 @@ export function validateCodigoVerificador(raw: string): {
   valid: boolean;
   normalized: string;
   error: string | null;
+  errorKey?: 'length' | 'chars';
 } {
   const normalized = raw.trim().toUpperCase();
   if (normalized.length !== 4) {
@@ -225,6 +226,7 @@ export function validateCodigoVerificador(raw: string): {
       valid: false,
       normalized,
       error: 'Informe os 4 caracteres do código verificador.',
+      errorKey: 'length',
     };
   }
   for (const ch of normalized) {
@@ -233,6 +235,7 @@ export function validateCodigoVerificador(raw: string): {
         valid: false,
         normalized,
         error: 'Código verificador inválido (caracteres 0, O, 1, I e L não são usados).',
+        errorKey: 'chars',
       };
     }
   }

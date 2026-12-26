@@ -59,6 +59,16 @@ i18n
   );
 
 let initPromise: Promise<I18nInstance> | null = null;
+let browserDetectionEnabled = true;
+
+/**
+ * Reports whether the latest `initQFlowI18n()` call enabled browser locale detection.
+ * Surfaces with surface-specific detection (e.g. Celular) respect this flag so test suites
+ * initialized with `useBrowserDetection: false` keep their deterministic baseline locale.
+ */
+export function isBrowserDetectionEnabled(): boolean {
+  return browserDetectionEnabled;
+}
 
 export interface ResolveLocalePrecedenceInput {
   readonly explicitOverride?: string | null;
@@ -134,6 +144,8 @@ export interface InitQFlowI18nOptions {
 export async function initQFlowI18n(
   options: InitQFlowI18nOptions = {},
 ): Promise<I18nInstance> {
+  browserDetectionEnabled = options.useBrowserDetection !== false;
+
   const targetLng = options.lng
     ? resolveQFlowLocale(options.lng)
     : options.useBrowserDetection === false

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { UnitLookupForm } from '../features/celular/UnitLookupForm.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import {
@@ -20,8 +20,10 @@ export function CanonicalPublicLookupRoute() {
     unitSlug: string;
   }>();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+  const urlLangHint = searchParams.get('lang');
 
   const normalizedOrgSlug = orgSlug.trim().toLowerCase();
   const normalizedUnitSlug = unitSlug.trim().toLowerCase();
@@ -68,6 +70,7 @@ export function CanonicalPublicLookupRoute() {
     <UnitLookupForm
       organizacaoNome={routeState?.organizacaoNome ?? normalizedOrgSlug}
       unidadeNome={routeState?.unidadeNome ?? normalizedUnitSlug}
+      urlLangHint={urlLangHint}
       onLookup={handleLookup}
     />
   );
@@ -75,8 +78,10 @@ export function CanonicalPublicLookupRoute() {
 
 export function USlugRoute() {
   const { slug = '' } = useParams<{ slug: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+  const urlLangHint = searchParams.get('lang');
 
   const handleLookup = useCallback(
     async (input: { codigo: string; codigo_verificador: string }) => {
@@ -92,5 +97,11 @@ export function USlugRoute() {
     [slug, navigate, syncFromServerNow],
   );
 
-  return <UnitLookupForm slug={slug} onLookup={handleLookup} />;
+  return (
+    <UnitLookupForm
+      slug={slug}
+      urlLangHint={urlLangHint}
+      onLookup={handleLookup}
+    />
+  );
 }

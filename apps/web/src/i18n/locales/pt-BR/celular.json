@@ -1,0 +1,89 @@
+{
+  "pageTitle": "Meu acompanhamento — QFlow",
+  "lookupPageTitle": "Consultar minha senha — QFlow",
+  "shell": {
+    "footerNote": "Acompanhamento sem cadastro"
+  },
+  "waiting": {
+    "title": "Meu acompanhamento",
+    "loading": "Carregando sua posição na fila em tempo real...",
+    "position_zero": "Você é a próxima pessoa",
+    "position_one": "Falta 1 pessoa antes da sua vez",
+    "position_other": "Faltam {{count}} pessoas antes da sua vez",
+    "progressAriaLabel": "Progresso até o atendimento",
+    "priorityNotice": "A posição pode variar se chegar atendimento prioritário por lei.",
+    "stageWithDestination": "{{stage}} · Aguardando {{destination}}",
+    "stageOnly": "Aguardando {{target}}",
+    "stageFallback": "Aguardando atendimento"
+  },
+  "notices": {
+    "devolucaoPausa": "A mesa entrou em pausa e seu atendimento retornou para a fila de espera mantendo sua prioridade.",
+    "reencaminhado": "Seu atendimento foi direcionado para {{destination}}.",
+    "reencaminhadoGeneric": "Seu atendimento foi direcionado para outro destino.",
+    "novaEtapa": "Você avançou para {{stage}} em {{destination}}.",
+    "novaEtapaGeneric": "Você avançou para {{stage}}.",
+    "reinserido": "Sua senha foi reinserida na fila de espera."
+  },
+  "audio": {
+    "activateButton": "Ativar aviso de voz e som",
+    "activateHint": "Avise por voz em português e mantenha a tela acesa até chegar a sua vez.",
+    "mutedInAlert": "Aviso sonoro silenciado nesta tela.",
+    "keepVisibleInAlert": "Mantenha esta tela visível até chegar ao atendimento.",
+    "mutedTitle": "Aviso sonoro silenciado",
+    "activeTitle": "Aviso de voz e som ativo",
+    "wakeLockOn": "Tela mantida acesa enquanto aguarda.",
+    "wakeLockOff": "Mantenha esta aba aberta para ouvir o chamado.",
+    "unmuteButton": "Reativar som",
+    "muteButton": "Silenciar som",
+    "voiceUnavailableNotice": "Nenhuma voz compatível com este idioma está instalada neste aparelho. O som, a vibração e o alerta visual continuam ativos."
+  },
+  "turnAlert": {
+    "title": "Chegou a sua vez",
+    "ticketLabel": "Sua senha",
+    "goToLabel": "Dirija-se para",
+    "destinationFallback": "Mesa de atendimento"
+  },
+  "status": {
+    "ticketLabel": "Senha",
+    "lookupAnother": "Consultar outra senha",
+    "pulada": {
+      "title": "Sua senha foi chamada e pulada",
+      "body": "Não houve comparecimento durante as chamadas. Procure a recepção para verificar se ainda é possível retornar ao atendimento."
+    },
+    "concluida": {
+      "title": "Atendimento concluído",
+      "body": "Todas as etapas previstas para esta senha foram finalizadas. Obrigado pela visita."
+    },
+    "expirada": {
+      "title": "Expediente encerrado",
+      "body": "O horário de atendimento da Unidade foi encerrado hoje e esta senha não está mais em espera."
+    },
+    "tokenExpiredDayEnded": {
+      "title": "Link encerrado com o fim do expediente",
+      "body": "O expediente da Unidade foi finalizado e este link de acompanhamento não está mais ativo."
+    },
+    "tokenExpired": {
+      "title": "Link de acompanhamento expirado",
+      "body": "Este link não está mais válido. Caso tenha retirado uma nova senha, consulte pelo código na Unidade."
+    },
+    "offlineInitial": {
+      "title": "Sem conexão com a Unidade",
+      "body": "Verifique sua internet. Assim que o sinal voltar, sua posição será exibida automaticamente."
+    }
+  },
+  "lookup": {
+    "title": "Consultar minha senha",
+    "subtitle": "Digite o número da sua senha e o código verificador de 4 caracteres exibido no comprovante.",
+    "ticketLabel": "Número da senha",
+    "ticketPlaceholder": "Ex.: P-042",
+    "verifierLabel": "Código verificador",
+    "verifierPlaceholder": "Ex.: 7K9M",
+    "verifierHint": "4 caracteres do comprovante (não usa 0, O, 1, I nem L).",
+    "invalidTicketFormat": "Informe o número da senha no formato correto (ex.: P-042).",
+    "invalidVerifierLength": "Informe os 4 caracteres do código verificador.",
+    "invalidVerifierChars": "Código verificador inválido (caracteres 0, O, 1, I e L não são usados).",
+    "notFoundError": "Senha ou código verificador não encontrado.",
+    "submitting": "Consultando...",
+    "submit": "Acompanhar minha senha"
+  }
+}

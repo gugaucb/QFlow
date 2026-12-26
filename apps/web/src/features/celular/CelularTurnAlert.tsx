@@ -1,12 +1,14 @@
 import { BellRing, MapPin } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { TicketPublicProjection } from '@qflow/contracts';
-import { resolveTurnDestination } from '../../lib/speech-ptbr.js';
+import { resolveTurnDestination } from '../../lib/speech.js';
 import { CelularAudioControls } from './CelularAudioControls.js';
 
 export interface CelularTurnAlertProps {
   projection: TicketPublicProjection;
   audioUnlocked: boolean;
   muted: boolean;
+  voiceUnavailable?: boolean;
   onActivateAudio: () => void;
   onToggleMute: () => void;
 }
@@ -20,9 +22,11 @@ export function CelularTurnAlert({
   projection,
   audioUnlocked,
   muted,
+  voiceUnavailable = false,
   onActivateAudio,
   onToggleMute,
 }: CelularTurnAlertProps) {
+  const { t } = useTranslation('celular');
   const localDestino = resolveTurnDestination({
     mesaAtual: projection.mesa_atual,
     destinoAtual: projection.destino_atual,
@@ -42,7 +46,7 @@ export function CelularTurnAlert({
     >
       <div className="flex items-start justify-between gap-4">
         <h1 className="text-[length:var(--qf-text-page-title)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-alert-turn-accent)]">
-          Chegou a sua vez
+          {t('turnAlert.title')}
         </h1>
         <BellRing
           size={32}
@@ -54,7 +58,7 @@ export function CelularTurnAlert({
 
       <div className="mt-5">
         <p className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-alert-turn-ink)]">
-          Sua senha
+          {t('turnAlert.ticketLabel')}
         </p>
         <div
           data-testid="celular-senha-code"
@@ -74,10 +78,10 @@ export function CelularTurnAlert({
           />
           <div className="min-w-0">
             <p className="text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-alert-turn-ink)]">
-              Dirija-se para
+              {t('turnAlert.goToLabel')}
             </p>
             <p className="mt-0.5 text-[clamp(1.625rem,5vw,2rem)] font-bold leading-tight tracking-[-0.02em] text-[var(--qf-alert-turn-ink)]">
-              {localDestino || 'Mesa de atendimento'}
+              {localDestino || t('turnAlert.destinationFallback')}
             </p>
             {showEtapaContext ? (
               <p className="mt-1 text-[length:var(--qf-text-body-base)] font-medium text-[var(--qf-alert-turn-accent)]">
@@ -93,6 +97,7 @@ export function CelularTurnAlert({
           variant="turn-alert"
           audioUnlocked={audioUnlocked}
           muted={muted}
+          voiceUnavailable={voiceUnavailable}
           onActivateAudio={onActivateAudio}
           onToggleMute={onToggleMute}
         />
