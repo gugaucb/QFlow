@@ -1,5 +1,6 @@
+import type { QFlowLocale } from '@qflow/domain';
 import type { TvChamadaItem } from '@qflow/contracts';
-import { formatCodigoParaFalaPtBr } from './speech-ptbr.js';
+import { formatTicketCodeForSpeech } from './speech.js';
 
 export const TV_MIN_ANNOUNCEMENT_MS = 4_000;
 export const TV_STAGE_EXPANSION_MS = 5_000;
@@ -56,26 +57,42 @@ export function promoteTvHistoryItem(
 }
 
 /**
- * Formats the announcement sentence for `Web Speech API` (`pt-BR`).
- * Under `modoPrivacidadeLgpd = true`, omits queue and destination names completely.
+ * Formats the announcement sentence for `Web Speech API` in the active TV locale
+ * (`en`, `pt-BR`, `es`, `zh-CN`). Under `modoPrivacidadeLgpd = true`, omits queue
+ * and destination names completely in every language.
  */
 export function buildTvSpeechText(
   item: TvChamadaItem,
   modoPrivacidadeLgpd: boolean,
+  locale: QFlowLocale = 'pt-BR',
 ): string {
-  const codigoFalado = formatCodigoParaFalaPtBr(item.codigo);
+  const codigoFalado = formatTicketCodeForSpeech(item.codigo, locale);
   const mesaLabel = formatTvMesaLabel(item);
-
-  if (modoPrivacidadeLgpd) {
-    return `Senha ${codigoFalado}, ${mesaLabel}.`;
-  }
-
   const destino = item.destino_nome?.trim();
-  if (destino && normalizeFold(destino) !== normalizeFold(mesaLabel)) {
-    return `Senha ${codigoFalado}, ${mesaLabel}, ${destino}.`;
-  }
+  const includeDestino =
+    !modoPrivacidadeLgpd &&
+    Boolean(destino) &&
+    normalizeFold(destino!) !== normalizeFold(mesaLabel);
 
-  return `Senha ${codigoFalado}, ${mesaLabel}.`;
+  switch (locale) {
+    case 'en':
+      return includeDestino
+        ? `Ticket ${codigoFalado}, ${mesaLabel}, ${destino}.`
+        : `Ticket ${codigoFalado}, ${mesaLabel}.`;
+    case 'es':
+      return includeDestino
+        ? `Turno ${codigoFalado}, ${mesaLabel}, ${destino}.`
+        : `Turno ${codigoFalado}, ${mesaLabel}.`;
+    case 'zh-CN':
+      return includeDestino
+        ? `号码 ${codigoFalado}，${mesaLabel}，${destino}。`
+        : `号码 ${codigoFalado}，${mesaLabel}。`;
+    case 'pt-BR':
+    default:
+      return includeDestino
+        ? `Senha ${codigoFalado}, ${mesaLabel}, ${destino}.`
+        : `Senha ${codigoFalado}, ${mesaLabel}.`;
+  }
 }
 
 export interface TvAnnouncementEntry {

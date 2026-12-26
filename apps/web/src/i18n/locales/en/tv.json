@@ -1,0 +1,49 @@
+{
+  "pageTitle": "Lobby Display — QFlow",
+  "authError": {
+    "title": "Lobby Display",
+    "pairAction": "Pair display",
+    "loginAction": "Go to sign in"
+  },
+  "stage": {
+    "currentCallAriaLabel": "Featured call",
+    "historyAriaLabel": "Call history",
+    "recentCallsTitle": "Recent calls",
+    "noPreviousCalls": "No previous calls recorded for this service day.",
+    "waitingTitle": "Waiting for the next call",
+    "waitingBody": "Watch this screen. Your ticket will be displayed and announced here as soon as a counter is available.",
+    "closedTitle": "Reception is currently closed",
+    "closedBody": "Service hours at this location have ended for now."
+  },
+  "media": {
+    "institutionalTitle": "Institutional media"
+  },
+  "scope": {
+    "filteredGeneric": "Filtered by area",
+    "filteredLabels": "Filter: {{labels}}"
+  },
+  "privacy": {
+    "badgeLabel": "Privacy Mode"
+  },
+  "controls": {
+    "stageModeAriaLabel": "Display mode",
+    "mediaMode": "Media mode",
+    "fullscreenMode": "Fullscreen",
+    "preferencesAriaLabel": "Display local preferences",
+    "lightMode": "Light mode",
+    "darkMode": "Dark mode",
+    "testAudio": "Test audio",
+    "unmute": "Unmute",
+    "mute": "Mute",
+    "voiceUnavailable": "No compatible voice is installed for this language. Chime and visual highlight remain active.",
+    "voiceUnavailableShort": "Voice unavailable"
+  },
+  "autoplay": {
+    "title": "Enable display sound alerts",
+    "body": "The browser blocked automatic audio playback. Tap once to enable the chime and voice announcements.",
+    "activateButton": "Enable display sound"
+  },
+  "speech": {
+    "testAnnouncement": "Lobby display audio test."
+  }
+}

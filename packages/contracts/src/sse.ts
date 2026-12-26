@@ -39,6 +39,12 @@ export const streamUnidadeMetaSchema = z.object({
 });
 export type StreamUnidadeMeta = z.infer<typeof streamUnidadeMetaSchema>;
 
+export const tvStreamUnidadeMetaSchema = streamUnidadeMetaSchema.extend({
+  locale: qflowLocaleSchema.optional(),
+  timezone: z.string().min(1).optional(),
+});
+export type TvStreamUnidadeMeta = z.infer<typeof tvStreamUnidadeMetaSchema>;
+
 export const tvEscopoAtivoSchema = z
   .object({
     filtrado: z.boolean(),
@@ -148,7 +154,7 @@ export type TvChamadaItem = z.infer<typeof tvChamadaItemSchema>;
 
 export const tvStreamSnapshotSchema = z.object({
   organizacao: streamOrganizacaoMetaSchema.optional(),
-  unidade: streamUnidadeMetaSchema.optional(),
+  unidade: tvStreamUnidadeMetaSchema.optional(),
   escopo_ativo: tvEscopoAtivoSchema.optional(),
   ultimas_chamadas: z.array(tvChamadaItemSchema),
   midia_tv: z.boolean(),
@@ -179,6 +185,8 @@ export const tvStreamEventSchema = z.discriminatedUnion('type', [
       voz_sintetizada: z.boolean(),
       modo_privacidade_lgpd: z.boolean(),
       recepcao_aberta: z.boolean(),
+      locale: qflowLocaleSchema.optional(),
+      timezone: z.string().min(1).optional(),
       escopo_ativo: tvEscopoAtivoSchema.optional(),
     }),
   ),

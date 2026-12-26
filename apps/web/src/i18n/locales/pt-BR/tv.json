@@ -1,0 +1,49 @@
+{
+  "pageTitle": "TV de Salão — QFlow",
+  "authError": {
+    "title": "TV de salão",
+    "pairAction": "Parear TV",
+    "loginAction": "Ir para o login"
+  },
+  "stage": {
+    "currentCallAriaLabel": "Chamada em destaque",
+    "historyAriaLabel": "Histórico de chamadas",
+    "recentCallsTitle": "Últimas chamadas",
+    "noPreviousCalls": "Nenhuma chamada anterior registrada neste expediente.",
+    "waitingTitle": "Aguardando a próxima chamada",
+    "waitingBody": "Acompanhe o painel. Sua senha será exibida e anunciada aqui assim que houver atendimento disponível.",
+    "closedTitle": "Recepção fechada no momento",
+    "closedBody": "O expediente de atendimento desta unidade está encerrado no momento."
+  },
+  "media": {
+    "institutionalTitle": "Mídia institucional"
+  },
+  "scope": {
+    "filteredGeneric": "Painel filtrado por área",
+    "filteredLabels": "Filtro: {{labels}}"
+  },
+  "privacy": {
+    "badgeLabel": "Modo Privacidade LGPD"
+  },
+  "controls": {
+    "stageModeAriaLabel": "Modo de exibição da TV",
+    "mediaMode": "Modo mídia",
+    "fullscreenMode": "Tela cheia",
+    "preferencesAriaLabel": "Preferências locais da TV",
+    "lightMode": "Modo claro",
+    "darkMode": "Modo escuro",
+    "testAudio": "Testar áudio",
+    "unmute": "Ativar som",
+    "mute": "Silenciar",
+    "voiceUnavailable": "Nenhuma voz compatível está instalada para este idioma. Campainha e destaque visual continuam ativos.",
+    "voiceUnavailableShort": "Voz indisponível"
+  },
+  "autoplay": {
+    "title": "Ativar aviso sonoro da TV",
+    "body": "O navegador bloqueou a reprodução automática de áudio. Toque uma vez para liberar a campainha e a chamada por voz.",
+    "activateButton": "Ativar som da TV"
+  },
+  "speech": {
+    "testAnnouncement": "Teste de áudio da TV de salão."
+  }
+}

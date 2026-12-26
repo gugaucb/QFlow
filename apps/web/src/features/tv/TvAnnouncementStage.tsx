@@ -1,4 +1,6 @@
 import { Clock, DoorClosed } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { QFlowLocale } from '@qflow/domain';
 import type { TvChamadaItem } from '@qflow/contracts';
 import { formatTvMesaLabel } from '../../lib/tv-announcement-queue.js';
 import type { TvMediaDuckingController, TvMediaSource } from '../../lib/tv-media-ducking.js';
@@ -21,6 +23,8 @@ export interface TvAnnouncementStageProps {
   modoPrivacidadeLgpd: boolean;
   recepcaoAberta: boolean;
   clockText: string;
+  locale: QFlowLocale;
+  timeZone?: string | null;
   duckingController: TvMediaDuckingController;
   onMediaError: () => void;
 }
@@ -123,6 +127,7 @@ function CalmEmptyStage({
   clockText,
   compact = false,
 }: CalmEmptyStageProps) {
+  const { t } = useTranslation('tv');
   return (
     <div
       className={`flex h-full flex-col justify-center ${
@@ -151,13 +156,13 @@ function CalmEmptyStage({
         }`}
       >
         {recepcaoAberta
-          ? 'Aguardando a próxima chamada'
-          : 'Recepção fechada no momento'}
+          ? t('stage.waitingTitle')
+          : t('stage.closedTitle')}
       </h1>
       <p className="mt-3 max-w-[46ch] text-[length:var(--qf-text-body-lg)] font-normal text-[var(--qf-ink-muted)]">
         {recepcaoAberta
-          ? 'Acompanhe o painel. Sua senha será exibida e anunciada aqui assim que houver atendimento disponível.'
-          : 'O expediente de atendimento desta unidade está encerrado no momento.'}
+          ? t('stage.waitingBody')
+          : t('stage.closedBody')}
       </p>
     </div>
   );
@@ -180,9 +185,12 @@ export function TvAnnouncementStage({
   modoPrivacidadeLgpd,
   recepcaoAberta,
   clockText,
+  locale,
+  timeZone,
   duckingController,
   onMediaError,
 }: TvAnnouncementStageProps) {
+  const { t } = useTranslation('tv');
   const maxHistory = mode === 'media' ? 4 : 5;
   const previousCalls = currentItem
     ? history
@@ -194,7 +202,7 @@ export function TvAnnouncementStage({
     <main className="grid min-h-0 flex-1 grid-cols-1 gap-5 px-6 pb-6 pt-3 @4xl:grid-cols-[65fr_35fr] @4xl:gap-6">
       {/* Left 65% Stage */}
       <section
-        aria-label="Chamada em destaque"
+        aria-label={t('stage.currentCallAriaLabel')}
         className="relative flex min-h-[260px] flex-col overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)]"
       >
         {mode === 'media' && mediaSource ? (
@@ -247,7 +255,7 @@ export function TvAnnouncementStage({
 
       {/* Right 35% Panel */}
       <aside
-        aria-label="Histórico de chamadas"
+        aria-label={t('stage.historyAriaLabel')}
         className="flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)]"
       >
         {mode === 'media' ? (
@@ -290,13 +298,13 @@ export function TvAnnouncementStage({
 
         <div className="flex min-h-0 flex-1 flex-col px-6 py-5">
           <h2 className="text-[length:var(--qf-text-body-lg)] font-bold tracking-[-0.01em] text-[var(--qf-ink)]">
-            Últimas chamadas
+            {t('stage.recentCallsTitle')}
           </h2>
 
           {previousCalls.length === 0 ? (
             <div className="flex flex-1 items-center py-6">
               <p className="text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-                Nenhuma chamada anterior registrada neste expediente.
+                {t('stage.noPreviousCalls')}
               </p>
             </div>
           ) : (
@@ -340,7 +348,7 @@ export function TvAnnouncementStage({
                         {formatTvMesaLabel(item)}
                       </div>
                       <div className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-                        {formatTvCallTime(item.chamada_em)}
+                        {formatTvCallTime(item.chamada_em, locale, timeZone)}
                       </div>
                     </div>
                   </li>
