@@ -130,8 +130,10 @@ function resetStores() {
 }
 
 describe('Seam 1: Celular /o/:orgSlug/u/:unitSlug, fallback /u/:slug, recibo Totem 80mm e cobertura adversarial', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     resetStores();
+    window.localStorage.clear();
+    await setQFlowLocale('pt-BR', { persist: false });
   });
 
   afterEach(() => {

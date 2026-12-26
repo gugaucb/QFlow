@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { PassagemDto } from '@qflow/contracts';
 import { SegmentedControl } from '../../components/ui/index.js';
@@ -12,6 +13,7 @@ export interface MesaSidebarProps {
   readonly stateDestinosMap: ReadonlyMap<string, string>;
   readonly stateFilasMap: ReadonlyMap<string, { nome: string; cor_swatch: keyof typeof CURATED_SWATCHES }>;
   readonly nowMs: number;
+  readonly unidadeTimezone?: string | null;
   readonly onRequestReforward: (passagem: PassagemDto) => void;
 }
 
@@ -22,39 +24,43 @@ export function MesaSidebar({
   stateDestinosMap,
   stateFilasMap,
   nowMs,
+  unidadeTimezone,
   onRequestReforward,
 }: MesaSidebarProps) {
+  const { t } = useTranslation('mesa');
   const [activeTab, setActiveTab] = useState<SidebarTab>('proximos');
   const currentTab: SidebarTab = viewModel.isMultiEtapa ? activeTab : 'proximos';
 
   return (
-    <aside className="flex flex-col rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-5">
+    <aside className="flex min-w-0 flex-col rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] p-4">
       {viewModel.isMultiEtapa ? (
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-3 max-w-full overflow-x-auto">
           <SegmentedControl
-            ariaLabel="Visualização lateral da fila"
+            ariaLabel={t('sidebar.ariaLabel')}
             value={currentTab}
             onChange={setActiveTab}
             className="w-full justify-between"
             options={[
               {
                 value: 'proximos',
-                label: 'Próximos na fila',
+                label: t('sidebar.tabUpcoming'),
               },
               {
                 value: 'encaminhados',
-                label: `Encaminhados (${viewModel.encaminhados.length})`,
+                label: t('sidebar.tabForwarded', {
+                  count: viewModel.encaminhados.length,
+                }),
               },
             ]}
           />
         </div>
       ) : (
-        <div className="mb-3 flex items-baseline justify-between gap-2">
-          <h2 className="text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-ink)]">
-            Próximos na fila
+        <div className="mb-3 flex min-w-0 items-baseline justify-between gap-2">
+          <h2 className="truncate text-[length:var(--qf-text-body-lg)] font-semibold text-[var(--qf-ink)]">
+            {t('sidebar.tabUpcoming')}
           </h2>
-          <span className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
-            {viewModel.totalWaitingInScope} aguardando
+          <span className="shrink-0 whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums">
+            {t('sidebar.waitingCount', { count: viewModel.totalWaitingInScope })}
           </span>
         </div>
       )}
@@ -63,7 +69,8 @@ export function MesaSidebar({
         <MesaQueueList
           items={viewModel.proximos}
           nowMs={nowMs}
-          emptyMessage="Nenhuma pessoa aguardando neste escopo."
+          unidadeTimezone={unidadeTimezone ?? null}
+          emptyMessage={t('sidebar.emptyUpcoming')}
           testId="proximos-fila-list"
         />
       ) : (
@@ -73,22 +80,24 @@ export function MesaSidebar({
         >
           {viewModel.encaminhados.length === 0 ? (
             <p className="py-6 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Nenhum encaminhamento pendente no momento.
+              {t('sidebar.emptyForwarded')}
             </p>
           ) : (
             viewModel.encaminhados.map((passagem) => {
-              const destNome = stateDestinosMap.get(passagem.destino_id) ?? 'Destino';
+              const destNome =
+                stateDestinosMap.get(passagem.destino_id) ??
+                t('sidebar.destinationFallback');
               const filaMeta = stateFilasMap.get(passagem.fila_id);
               const inkColor = getSwatchInkOnWhite(filaMeta?.cor_swatch ?? 'emerald');
               return (
                 <div
                   key={passagem.id}
                   data-testid={`encaminhado-${passagem.id}`}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  className="flex items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-1"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className="qf-mono text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span className="qf-mono shrink-0 text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
                         {passagem.codigo}
                       </span>
                       <span
@@ -99,17 +108,17 @@ export function MesaSidebar({
                       </span>
                     </div>
                     <p className="truncate text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-                      Destino: {destNome}
+                      {t('sidebar.destinationLabel', { nome: destNome })}
                     </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onRequestReforward(passagem)}
-                    className="qf-transition-transform inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
+                    className="qf-transition-transform inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
                   >
                     <ArrowRightLeft size={15} strokeWidth={2} aria-hidden="true" />
-                    <span>Reencaminhar</span>
+                    <span>{t('sidebar.reforward')}</span>
                   </button>
                 </div>
               );

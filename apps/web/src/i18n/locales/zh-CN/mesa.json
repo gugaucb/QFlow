@@ -1,0 +1,183 @@
+{
+  "pageTitle": "窗口操作台",
+  "loading": {
+    "title": "窗口操作台",
+    "connecting": "正在连接门店排队流程..."
+  },
+  "authError": {
+    "signInWithAccount": "使用账号登录",
+    "pairStation": "配对工作站"
+  },
+  "session": {
+    "defaultStationName": "已配对工作站"
+  },
+  "header": {
+    "pause": "暂停办理",
+    "leave": "离开窗口"
+  },
+  "keypad": {
+    "clear": "清空",
+    "backspaceAria": "删除一位数字"
+  },
+  "entry": {
+    "switchDesk": "切换{{rotuloMesa}}",
+    "enterDesk": "进入窗口",
+    "enteringDesk": "正在进入...",
+    "takeOverDesk": "接管此窗口",
+    "takingOverDesk": "正在接管...",
+    "pinPrompt": "请输入您的 4 位 PIN 码",
+    "pinAriaLabel": "4 位 PIN 码",
+    "pinInvalid": "PIN 码不正确。",
+    "pinInvalidRemaining_zero": "PIN 码不正确，剩余 0 次机会。",
+    "pinInvalidRemaining_one": "PIN 码不正确，剩余 1 次机会。",
+    "pinInvalidRemaining_other": "PIN 码不正确，剩余 {{count}} 次机会。",
+    "pinLockedTitle": "连续 5 次输入错误，窗口已锁定。",
+    "pinLockedCountdown": "将在 {{time}} 后自动解锁，或由主管解锁。",
+    "pinFallbackNotice": "此账号未绑定个人工作账号，请输入工作人员的 4 位 PIN 码以操作此窗口。",
+    "occupiedConfirmTitle": "确认接管 {{mesaNome}}",
+    "occupiedConfirmBodyNamed": "此窗口当前由 {{ocupanteNome}} 占用。接管后，当前办理节点将转由您负责。",
+    "occupiedConfirmBodyUnnamed": "此窗口当前由其他工作人员占用，是否立即接管？",
+    "occupiedCurrently": "当前由 {{nome}} 占用。",
+    "selectDeskTitle": "选择服务窗口",
+    "selectDeskSubtitleIndividual": "选择您的窗口，直接使用当前账号开始办理。",
+    "selectDeskSubtitleStation": "选择本营业日您负责的窗口。",
+    "noActiveDesks": "当前门店未配置启用中的窗口。",
+    "backToDefaultDesk": "返回默认窗口",
+    "deskStatusLocked": "PIN 已锁定 ({{time}})",
+    "deskStatusAvailable": "空闲",
+    "deskStatusPaused": "暂停中 · {{name}}",
+    "deskStatusOperating": "办理中 · {{name}}",
+    "defaultAttendantName": "工作人员",
+    "defaultStageName": "服务",
+    "defaultDeskLabel": "窗口",
+    "individualUnavailable": "当前传输通道不支持个人账号进入。"
+  },
+  "active": {
+    "currentServiceFallback": "当前办理",
+    "slaPriorityBadge": "SLA 优先",
+    "slaPriorityInline": " · SLA 优先",
+    "inServiceShort": "办理中",
+    "inServiceTime": "办理时长",
+    "calledAt": "呼叫 {{time}}",
+    "waitingNextTitle": "等待下次呼叫",
+    "waitingPeople_zero": "当前无人等待。",
+    "waitingPeople_one": "队列中 1 人等待。",
+    "waitingPeople_other": "队列中 {{count}} 人等待。",
+    "waitingInDestino_zero": "此去向当前无人等待。",
+    "waitingInDestino_one": "{{destino}} 有 1 人等待。",
+    "waitingInDestino_other": "{{destino}} 有 {{count}} 人等待。"
+  },
+  "actions": {
+    "callNextPerson": "呼叫下一位",
+    "callNextShort": "呼叫下一位",
+    "completeAndForward": "完成并转接",
+    "completeService": "完成办理",
+    "completeAndCallNext": "完成并呼叫下一位",
+    "recall": "再次呼叫",
+    "recallCooldown": "再次呼叫 ({{seconds}}s)",
+    "skipTicket": "跳过此号",
+    "skipShort": "跳过",
+    "callSpecific": "呼叫指定号码",
+    "callSpecificOrSkipped": "呼叫指定/已跳过号码",
+    "completeWithoutForward": "完成不转接",
+    "completeWithoutNext": "完成不呼下一位",
+    "forwardOtherDestination": "转接至其他去向",
+    "dismiss": "关闭提示",
+    "back": "返回",
+    "cancel": "取消",
+    "closeDialogAria": "关闭对话框"
+  },
+  "banners": {
+    "recallReminder_zero": "此号码尚未呼叫。如对方不在现场，可跳过此号。",
+    "recallReminder_one": "此号码已呼叫 1 次。如对方未到场，可跳过此号。",
+    "recallReminder_other": "此号码已呼叫 {{count}} 次。如对方未到场，可跳过此号。",
+    "forcedPauseGeneric": "门店管理端已执行暂停。",
+    "forcedPauseReturned": "管理端已暂停：号码 {{codigo}} 已退回队首。",
+    "forcedPauseForwarded": "管理端已暂停：号码 {{codigo}} 已完成并转接至 {{destinoNome}}。",
+    "forcedPauseConcluded": "管理端已暂停：号码 {{codigo}} 的办理已完成。",
+    "otherDestinationFallback": "其他去向",
+    "attendantSwappedActive": "管理端已将工作人员更换为 {{nome}}。号码 {{codigo}} 的办理继续进行。",
+    "attendantSwappedIdle": "管理端已将工作人员更换为 {{nome}}。",
+    "otherAttendantFallback": "其他工作人员",
+    "queueEmpty": "当前队列无人等待。",
+    "offlineReconnecting": "连接已断开，正在重连...",
+    "deskNotSelected": "未选择窗口。"
+  },
+  "paused": {
+    "title": "办理已暂停",
+    "body": "暂停期间，{{mesaNome}}{{atendenteSuffix}} 不会接收新呼叫。",
+    "resume": "恢复办理",
+    "resuming": "正在恢复...",
+    "leave": "离开窗口"
+  },
+  "sidebar": {
+    "ariaLabel": "右侧队列视图",
+    "tabUpcoming": "等待队列",
+    "tabForwarded_zero": "已转接 (0)",
+    "tabForwarded_one": "已转接 (1)",
+    "tabForwarded_other": "已转接 ({{count}})",
+    "waitingCount_zero": "0 人等待",
+    "waitingCount_one": "1 人等待",
+    "waitingCount_other": "{{count}} 人等待",
+    "waitingTickets_zero": "暂无等待号码",
+    "waitingTickets_one": "1 个号码等待",
+    "waitingTickets_other": "{{count}} 个号码等待",
+    "emptyUpcoming": "当前范围无人等待。",
+    "emptyForwarded": "当前无待处理转接。",
+    "destinationLabel": "去向：{{nome}}",
+    "destinationFallback": "去向",
+    "queueFallback": "队列",
+    "reforward": "重新转接"
+  },
+  "drawer": {
+    "title": "去向队列 · {{destinoNome}}",
+    "empty": "此去向当前无人等待。"
+  },
+  "modals": {
+    "forward": {
+      "title": "转接办理",
+      "reforwardTitle": "重新转接：{{codigo}}",
+      "subtitle": "一键选择去向，完成当前环节并转接客户。",
+      "pauseSubtitle": "选择去向以转接当前号码并进入暂停。",
+      "reforwardSubtitle": "一键选择新去向，保留原始到达时间。",
+      "empty": "暂无其他可供转接的去向。",
+      "destinationMeta": "{{etapa}} · {{waiting}}"
+    },
+    "skip": {
+      "title": "跳过号码 {{codigo}}？",
+      "subtitle": "该号码将记录为已跳过，如客户返回可通过“呼叫指定号码”重新呼叫。",
+      "noteLabel": "备注（可选）",
+      "notePlaceholder": "例：呼叫 3 次无人应答",
+      "confirm": "确认跳过",
+      "confirming": "正在跳过..."
+    },
+    "pause": {
+      "title": "当前有办理中号码，是否暂停？",
+      "subtitleBefore": "号码 ",
+      "subtitleAfter": " 正在办理中。暂停前请选择处理方式。",
+      "concludeAndPause": "完成并暂停",
+      "forwardAndPause": "转接并暂停"
+    },
+    "specific": {
+      "title": "呼叫指定号码",
+      "subtitle": "选择前缀并输入号码数字，或直接从已跳过列表中呼叫。",
+      "prefixLabel": "队列前缀",
+      "loading": "正在查询号码...",
+      "notFound": "未找到该号码。",
+      "readyPrefix": "号码 ",
+      "readySuffix": " 可呼叫（{{estado}}）。",
+      "outOfFilterWarning": "提示：该号码超出当前窗口默认筛选范围（例外呼叫）。",
+      "blockedFallback": "当前办理节点不可呼叫。",
+      "callThis": "呼叫此号码",
+      "calling": "正在呼叫...",
+      "skippedTitle": "最近跳过",
+      "skippedSubtitle": "此窗口已跳过号码，可一键恢复呼叫。",
+      "skippedEmpty": "此窗口暂无已跳过号码。",
+      "callsCount_zero": "0 次呼叫",
+      "callsCount_one": "1 次呼叫",
+      "callsCount_other": "{{count}} 次呼叫",
+      "callShort": "呼叫",
+      "callCodeAria": "呼叫 {{codigo}}"
+    }
+  }
+}

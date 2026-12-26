@@ -11,11 +11,13 @@ import {
   SkipForward,
   Volume2,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   CURATED_SWATCHES,
   DomainError,
   RECHAMADA_COOLDOWN_MS,
   RECHAMADA_LEMBRETE_A_PARTIR_DE,
+  resolveQFlowLocale,
 } from '@qflow/domain';
 import type {
   AtendenteDto,
@@ -34,6 +36,16 @@ import {
   TextScaleToggle,
   type SurfaceSessionMode,
 } from '../../components/ui/index.js';
+import {
+  formatTime,
+  getActiveQFlowLocale,
+  readNavigatorLocales,
+  readStoredLocale,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+  syncDocumentMeta,
+  translateApiError,
+} from '../../i18n/index.js';
 import { useConnectionStore } from '../../stores/connection-store.js';
 import { getSwatchInkOnWhite } from '../../styles/swatches.js';
 import { ApiTransportError } from '../../transports/api-realtime-transport.js';
@@ -65,6 +77,10 @@ export interface MesaViewProps {
   readonly entryMode: MesaEntryMode;
   readonly organizacaoNome?: string | undefined;
   readonly unidadeNome?: string | undefined;
+  readonly usuarioLocale?: string | null;
+  readonly unidadeLocale?: string | null;
+  readonly unidadeTimezone?: string | null;
+  readonly autoResolveLocale?: boolean;
   readonly sessionMode?: SurfaceSessionMode | undefined;
   readonly mesaPadraoId?: string | null;
   readonly initialTargetMesaId?: string | null;
@@ -79,7 +95,10 @@ type PendingRemotePauseOutcome =
   | { readonly kind: 'concluir'; readonly codigo: string; readonly senhaId: string }
   | { readonly kind: 'encaminhar'; readonly codigo: string; readonly destinoNome: string };
 
-function extractErrorInfo(err: unknown): {
+function extractErrorInfo(
+  err: unknown,
+  fallbackMessage: string,
+): {
   code: string | null;
   message: string;
   details?: Record<string, unknown>;
@@ -93,7 +112,7 @@ function extractErrorInfo(err: unknown): {
   }
   return {
     code: null,
-    message: 'Sem conexão. Reconectando...',
+    message: fallbackMessage,
   };
 }
 
@@ -140,38 +159,40 @@ function MesaStatusBanners({
   readonly activePassagem: PassagemDto | null;
   readonly onDismissRemoteNotice: () => void;
 }) {
+  const { t } = useTranslation('mesa');
+
   return (
     <>
       {actionError ? (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
+          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-error)] bg-[var(--qf-error-container)] px-4 py-2 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-error)]"
         >
-          <AlertTriangle size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span>{actionError}</span>
+          <AlertTriangle size={20} strokeWidth={2.25} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{actionError}</span>
         </div>
       ) : null}
 
       {remoteNotice ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--qf-action-recall)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
+          className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--qf-action-recall)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Info
               size={20}
               strokeWidth={2.25}
               className="shrink-0 text-[var(--qf-action-recall)]"
               aria-hidden="true"
             />
-            <span>{remoteNotice.message}</span>
+            <span className="min-w-0 break-words">{remoteNotice.message}</span>
           </div>
           <button
             type="button"
             onClick={onDismissRemoteNotice}
-            className="shrink-0 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer"
+            className="shrink-0 whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer"
           >
-            Dispensar
+            {t('actions.dismiss')}
           </button>
         </div>
       ) : null}
@@ -179,7 +200,7 @@ function MesaStatusBanners({
       {lembrarPular && activePassagem ? (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-action-skip-lip)] bg-[var(--qf-surface)] px-4 py-2.5 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
+          className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--qf-action-skip-lip)] bg-[var(--qf-surface)] px-4 py-2 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)]"
         >
           <Info
             size={20}
@@ -187,8 +208,10 @@ function MesaStatusBanners({
             className="shrink-0 text-[var(--qf-action-skip-text)]"
             aria-hidden="true"
           />
-          <span>
-            Esta senha já foi chamada {activePassagem.total_chamadas} vezes. Se a pessoa não compareceu, você pode pular esta senha.
+          <span className="min-w-0">
+            {t('banners.recallReminder', {
+              count: activePassagem.total_chamadas,
+            })}
           </span>
         </div>
       ) : null}
@@ -200,22 +223,33 @@ function ActiveSenhaCard({
   viewModel,
   nowMs,
   compact,
+  unidadeTimezone,
 }: {
   readonly viewModel: MesaViewModel;
   readonly nowMs: number;
   readonly compact: boolean;
+  readonly unidadeTimezone?: string | null;
 }) {
+  const { t, i18n } = useTranslation('mesa');
+  const locale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
   const activeSwatch = viewModel.activeFila
     ? CURATED_SWATCHES[viewModel.activeFila.cor_swatch] ?? CURATED_SWATCHES.emerald
     : null;
   const activeSwatchInk = viewModel.activeFila
     ? getSwatchInkOnWhite(viewModel.activeFila.cor_swatch)
     : 'var(--qf-ink-muted)';
+  const calledTime = viewModel.activePassagem?.chamada_em
+    ? formatTime(
+        viewModel.activePassagem.chamada_em,
+        locale,
+        unidadeTimezone ?? undefined,
+      )
+    : '';
 
   return (
     <div
       className={`relative overflow-hidden border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] ${
-        compact ? 'rounded-[22px] p-4 sm:p-5' : 'rounded-[24px] p-5'
+        compact ? 'rounded-[22px] p-4 sm:p-5' : 'rounded-[24px] p-4'
       }`}
     >
       {activeSwatch ? (
@@ -237,8 +271,10 @@ function ActiveSenhaCard({
               }`}
               style={{ color: activeSwatchInk }}
             >
-              {viewModel.activeFila?.nome ?? 'Atendimento atual'}
-              {viewModel.activePassagem.estourou_sla ? ' · Prioridade SLA' : ''}
+              {viewModel.activeFila?.nome ?? t('active.currentServiceFallback')}
+              {viewModel.activePassagem.estourou_sla
+                ? t('active.slaPriorityInline')
+                : ''}
             </p>
             <h1
               data-testid="active-senha-code"
@@ -252,13 +288,13 @@ function ActiveSenhaCard({
             </h1>
           </div>
 
-          <div className={compact ? 'text-left sm:text-right' : 'text-right'}>
-            <p className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
-              {compact ? 'Em atendimento' : 'Tempo em atendimento'}
+          <div className={`shrink-0 ${compact ? 'text-left sm:text-right' : 'text-right'}`}>
+            <p className="whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+              {compact ? t('active.inServiceShort') : t('active.inServiceTime')}
             </p>
             <p
               data-testid="active-service-timer"
-              className={`mt-0.5 inline-flex items-center gap-1.5 font-bold text-[var(--qf-ink)] qf-tabular-nums ${
+              className={`mt-0.5 inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-[var(--qf-ink)] qf-tabular-nums ${
                 compact
                   ? 'text-[length:var(--qf-text-body-lg)]'
                   : 'text-[length:var(--qf-text-page-title)]'
@@ -269,18 +305,26 @@ function ActiveSenhaCard({
                 {formatElapsedDuration(viewModel.activePassagem.chamada_em, nowMs)}
               </span>
             </p>
+            {calledTime ? (
+              <p
+                data-testid="active-called-time"
+                className="whitespace-nowrap text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)] qf-tabular-nums"
+              >
+                {t('active.calledAt', { time: calledTime })}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : (
-        <div>
+        <div className="min-w-0">
           <h1
-            className={`font-bold tracking-[-0.02em] text-[var(--qf-ink)] ${
+            className={`truncate font-bold tracking-[-0.02em] text-[var(--qf-ink)] ${
               compact
                 ? 'text-[length:var(--qf-text-body-lg)]'
                 : 'text-[length:var(--qf-text-page-title)]'
             }`}
           >
-            Aguardando próxima chamada
+            {t('active.waitingNextTitle')}
           </h1>
           <p
             className={`mt-1 text-[var(--qf-ink-muted)] qf-tabular-nums ${
@@ -289,13 +333,15 @@ function ActiveSenhaCard({
                 : 'text-[length:var(--qf-text-body-base)]'
             }`}
           >
-            {viewModel.hasWaitingInScope
-              ? compact
-                ? `${viewModel.totalWaitingInScope} aguardando em ${viewModel.destino?.nome ?? 'destino'}.`
-                : `${viewModel.totalWaitingInScope} ${viewModel.totalWaitingInScope === 1 ? 'pessoa aguardando' : 'pessoas aguardando'} na fila.`
-              : compact
-                ? 'Nenhuma pessoa aguardando neste destino.'
-                : 'Nenhuma pessoa aguardando neste momento.'}
+            {compact
+              ? t('active.waitingInDestino', {
+                  count: viewModel.totalWaitingInScope,
+                  destino:
+                    viewModel.destino?.nome ?? t('sidebar.destinationFallback'),
+                })
+              : t('active.waitingPeople', {
+                  count: viewModel.totalWaitingInScope,
+                })}
           </p>
         </div>
       )}
@@ -309,6 +355,10 @@ export function MesaView({
   entryMode,
   organizacaoNome,
   unidadeNome,
+  usuarioLocale = null,
+  unidadeLocale = null,
+  unidadeTimezone = null,
+  autoResolveLocale = false,
   sessionMode,
   mesaPadraoId = null,
   initialTargetMesaId = null,
@@ -317,6 +367,40 @@ export function MesaView({
   onDeviceRevoked,
   onLeaveToLogin,
 }: MesaViewProps) {
+  const { t, i18n } = useTranslation(['mesa', 'errors']);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
+
+  useEffect(() => {
+    const shouldResolve = Boolean(
+      autoResolveLocale || usuarioLocale || unidadeLocale,
+    );
+    if (!shouldResolve) {
+      return;
+    }
+    const targetLocale = resolveLocalePrecedence({
+      surface: 'workspace',
+      usuarioLocale,
+      storedLocale: readStoredLocale(),
+      unidadeLocale,
+      browserLocales: readNavigatorLocales(),
+    });
+    if (targetLocale !== getActiveQFlowLocale()) {
+      void setQFlowLocale(targetLocale, {
+        persist: false,
+        namespaces: ['mesa', 'errors'],
+      });
+    }
+  }, [autoResolveLocale, usuarioLocale, unidadeLocale]);
+
+  useEffect(() => {
+    syncDocumentMeta({
+      locale: activeLocale,
+      title: t('mesa:pageTitle'),
+    });
+  }, [activeLocale, t]);
+
   const [streamState, setStreamState] = useState<MesaStreamState | null>(null);
   const streamStateRef = useRef<MesaStreamState | null>(null);
   const [streamStatus, setStreamStatus] = useState<TransportConnectionStatus>('connected');
@@ -446,7 +530,8 @@ export function MesaView({
               remotePauseOutcomeRef.current = {
                 kind: 'encaminhar',
                 codigo: pending.codigo,
-                destinoNome: dest?.nome ?? 'outro destino',
+                destinoNome:
+                  dest?.nome ?? tRef.current('mesa:banners.otherDestinationFallback'),
               };
             }
           }
@@ -457,13 +542,21 @@ export function MesaView({
             if (prevMesa && prevMesa.status !== 'pausa' && nextMesa.status === 'pausa') {
               const outcome = remotePauseOutcomeRef.current;
               remotePauseOutcomeRef.current = null;
-              let message = 'Pausa aplicada pela gestão da Unidade.';
+              const translate = tRef.current;
+              let message = translate('mesa:banners.forcedPauseGeneric');
               if (outcome?.kind === 'devolver_espera') {
-                message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi devolvida ao topo da fila.`;
+                message = translate('mesa:banners.forcedPauseReturned', {
+                  codigo: outcome.codigo,
+                });
               } else if (outcome?.kind === 'encaminhar') {
-                message = `Pausa aplicada pela gestão: a senha ${outcome.codigo} foi concluída e encaminhada para ${outcome.destinoNome}.`;
+                message = translate('mesa:banners.forcedPauseForwarded', {
+                  codigo: outcome.codigo,
+                  destinoNome: outcome.destinoNome,
+                });
               } else if (outcome?.kind === 'concluir') {
-                message = `Pausa aplicada pela gestão: o atendimento da senha ${outcome.codigo} foi concluído.`;
+                message = translate('mesa:banners.forcedPauseConcluded', {
+                  codigo: outcome.codigo,
+                });
               }
               setRemoteNotice({ kind: 'forced_pause', message });
               setPauseModalOpen(false);
@@ -485,15 +578,23 @@ export function MesaView({
               nextMesa.atendente_atual_id &&
               prevMesa.atendente_atual_id !== nextMesa.atendente_atual_id
             ) {
-              const novoNome = nextMesa.atendente_atual_nome ?? 'outro atendente';
+              const translate = tRef.current;
+              const novoNome =
+                nextMesa.atendente_atual_nome ??
+                translate('mesa:banners.otherAttendantFallback');
               const currentActive = next.passagensAtivas.find(
                 (p) => p.mesa_id === activeMesaId && p.estado === 'em_atendimento',
               );
               setRemoteNotice({
                 kind: 'attendant_swapped',
                 message: currentActive
-                  ? `Atendente alterado pela gestão para ${novoNome}. O atendimento da senha ${currentActive.codigo} continua ativo.`
-                  : `Atendente alterado pela gestão para ${novoNome}.`,
+                  ? translate('mesa:banners.attendantSwappedActive', {
+                      nome: novoNome,
+                      codigo: currentActive.codigo,
+                    })
+                  : translate('mesa:banners.attendantSwappedIdle', {
+                      nome: novoNome,
+                    }),
               });
             }
           }
@@ -579,31 +680,45 @@ export function MesaView({
     return () => clearInterval(timer);
   }, [isPostCallLocked, isRecallCoolingDown]);
 
+  const resolveOperationalError = useCallback(
+    (err: unknown): string => {
+      if (err instanceof ApiTransportError) {
+        return translateApiError(t, err);
+      }
+      return extractErrorInfo(err, t('mesa:banners.offlineReconnecting')).message;
+    },
+    [t],
+  );
+
   const handleEntryError = useCallback(
     (err: unknown, mesaId: string, pin?: string) => {
-      const parsed = extractErrorInfo(err);
+      const parsed = extractErrorInfo(err, t('mesa:banners.offlineReconnecting'));
       if (parsed.code === 'MESA_OCCUPIED_CONFIRM_REQUIRED') {
         const mesa = streamState?.mesas.find((m) => m.id === mesaId);
         setOccupiedConfirmMesa({
           mesaId,
-          mesaNome: mesa?.nome ?? 'Mesa',
+          mesaNome: mesa?.nome ?? t('mesa:entry.defaultDeskLabel'),
           ocupanteNome: mesa?.atendente_atual_nome ?? null,
           ...(pin !== undefined ? { pin } : {}),
         });
+        return;
+      }
+      if (parsed.code === 'DESK_PIN_LOCKED') {
+        setEntryError(t('mesa:entry.pinLockedTitle'));
         return;
       }
       if (parsed.code === 'PIN_INVALID') {
         const remaining = parsed.details?.tentativas_restantes;
         setEntryError(
           typeof remaining === 'number'
-            ? `PIN incorreto. ${remaining} ${remaining === 1 ? 'tentativa restante' : 'tentativas restantes'}.`
-            : 'PIN incorreto.',
+            ? t('mesa:entry.pinInvalidRemaining', { count: remaining })
+            : translateApiError(t, err),
         );
         return;
       }
-      setEntryError(parsed.message);
+      setEntryError(resolveOperationalError(err));
     },
-    [streamState?.mesas],
+    [streamState?.mesas, t, resolveOperationalError],
   );
 
   const handleSubmitPin = useCallback(
@@ -636,7 +751,7 @@ export function MesaView({
   const handleEnterIndividual = useCallback(
     async (mesaId: string, confirmarAssumir: boolean) => {
       if (!transport.entrarMesa) {
-        setEntryError('Entrada por conta individual indisponível neste transporte.');
+        setEntryError(t('mesa:entry.individualUnavailable'));
         return;
       }
       setEntrySubmitting(true);
@@ -662,9 +777,7 @@ export function MesaView({
           setOccupiedConfirmMesa(null);
           setEntryError(null);
           setPinFallbackMesaId(mesaId);
-          setPinFallbackNotice(
-            'Esta conta não possui vínculo de Conta Individual. Informe o PIN de 4 dígitos de um atendente para operar esta mesa.',
-          );
+          setPinFallbackNotice(t('mesa:entry.pinFallbackNotice'));
           return;
         }
         handleEntryError(err, mesaId);
@@ -747,11 +860,11 @@ export function MesaView({
         });
         markCallTimestamps();
       } catch (err) {
-        const parsed = extractErrorInfo(err);
+        const parsed = extractErrorInfo(err, t('mesa:banners.offlineReconnecting'));
         setActionError(
           parsed.code === 'QUEUE_EMPTY'
-            ? 'Nenhuma pessoa aguardando nesta fila no momento.'
-            : parsed.message,
+            ? t('mesa:banners.queueEmpty')
+            : resolveOperationalError(err),
         );
       }
     });
@@ -764,6 +877,8 @@ export function MesaView({
     unidadeId,
     commitStreamState,
     markCallTimestamps,
+    t,
+    resolveOperationalError,
   ]);
 
   const handleRecall = useCallback(async () => {
@@ -781,7 +896,7 @@ export function MesaView({
           setLembrarPular(true);
         }
       } catch (err) {
-        setActionError(extractErrorInfo(err).message);
+        setActionError(resolveOperationalError(err));
       }
     });
   }, [
@@ -792,6 +907,7 @@ export function MesaView({
     transport,
     unidadeId,
     commitStreamState,
+    resolveOperationalError,
   ]);
 
   const handleConfirmSkip = useCallback(
@@ -809,21 +925,29 @@ export function MesaView({
           commitStreamState((prev) => applyPassagemLocally(prev, res.passagem));
           setSkipModalOpen(false);
         } catch (err) {
-          setActionError(extractErrorInfo(err).message);
+          setActionError(resolveOperationalError(err));
         }
       });
     },
-    [viewModel, actionBusy, withLocalAction, transport, unidadeId, commitStreamState],
+    [
+      viewModel,
+      actionBusy,
+      withLocalAction,
+      transport,
+      unidadeId,
+      commitStreamState,
+      resolveOperationalError,
+    ],
   );
 
   const handlePreviewSenha = useCallback(
     (codigo: string) => {
       if (!viewModel) {
-        return Promise.reject(new Error('Mesa não selecionada.'));
+        return Promise.reject(new Error(t('mesa:banners.deskNotSelected')));
       }
       return transport.previewSenha(unidadeId, viewModel.mesa.id, codigo);
     },
-    [transport, unidadeId, viewModel],
+    [transport, unidadeId, viewModel, t],
   );
 
   const handleCallSpecific = useCallback(
@@ -851,7 +975,7 @@ export function MesaView({
           setSpecificModalOpen(false);
           markCallTimestamps();
         } catch (err) {
-          setActionError(extractErrorInfo(err).message);
+          setActionError(resolveOperationalError(err));
         }
       });
     },
@@ -864,6 +988,7 @@ export function MesaView({
       unidadeId,
       commitStreamState,
       markCallTimestamps,
+      resolveOperationalError,
     ],
   );
 
@@ -876,7 +1001,7 @@ export function MesaView({
         const res = await transport.concluirPassagem(unidadeId, viewModel.mesa.id);
         commitStreamState((prev) => applyPassagemLocally(prev, res.passagem));
       } catch (err) {
-        setActionError(extractErrorInfo(err).message);
+        setActionError(resolveOperationalError(err));
       }
     });
   }, [
@@ -887,6 +1012,7 @@ export function MesaView({
     transport,
     unidadeId,
     commitStreamState,
+    resolveOperationalError,
   ]);
 
   const handlePauseDirectly = useCallback(async () => {
@@ -899,10 +1025,18 @@ export function MesaView({
         setRemoteNotice(null);
         commitStreamState((prev) => applyMesaLocally(prev, res.mesa));
       } catch (err) {
-        setActionError(extractErrorInfo(err).message);
+        setActionError(resolveOperationalError(err));
       }
     });
-  }, [viewModel, actionBusy, withLocalAction, transport, unidadeId, commitStreamState]);
+  }, [
+    viewModel,
+    actionBusy,
+    withLocalAction,
+    transport,
+    unidadeId,
+    commitStreamState,
+    resolveOperationalError,
+  ]);
 
   const handleConcludeAndPause = useCallback(async () => {
     if (!viewModel || actionBusy) {
@@ -924,10 +1058,18 @@ export function MesaView({
         commitStreamState((prev) => applyMesaLocally(prev, paused.mesa));
         setPauseModalOpen(false);
       } catch (err) {
-        setActionError(extractErrorInfo(err).message);
+        setActionError(resolveOperationalError(err));
       }
     });
-  }, [viewModel, actionBusy, withLocalAction, transport, unidadeId, commitStreamState]);
+  }, [
+    viewModel,
+    actionBusy,
+    withLocalAction,
+    transport,
+    unidadeId,
+    commitStreamState,
+    resolveOperationalError,
+  ]);
 
   const handleResumeFromPause = useCallback(async () => {
     if (!viewModel || actionBusy) {
@@ -939,10 +1081,18 @@ export function MesaView({
         setRemoteNotice(null);
         commitStreamState((prev) => applyMesaLocally(prev, res.mesa));
       } catch (err) {
-        setActionError(extractErrorInfo(err).message);
+        setActionError(resolveOperationalError(err));
       }
     });
-  }, [viewModel, actionBusy, withLocalAction, transport, unidadeId, commitStreamState]);
+  }, [
+    viewModel,
+    actionBusy,
+    withLocalAction,
+    transport,
+    unidadeId,
+    commitStreamState,
+    resolveOperationalError,
+  ]);
 
   const handleSelectDestinoForModal = useCallback(
     async (destinoId: string) => {
@@ -990,7 +1140,7 @@ export function MesaView({
           }
           setForwardModalState(null);
         } catch (err) {
-          setActionError(extractErrorInfo(err).message);
+          setActionError(resolveOperationalError(err));
         }
       });
     },
@@ -1002,6 +1152,7 @@ export function MesaView({
       transport,
       unidadeId,
       commitStreamState,
+      resolveOperationalError,
     ],
   );
 
@@ -1020,23 +1171,25 @@ export function MesaView({
       setRemoteNotice(null);
       onLeaveToLogin?.();
     } catch (err) {
-      setActionError(extractErrorInfo(err).message);
+      setActionError(resolveOperationalError(err));
     }
-  }, [viewModel, transport, unidadeId, onLeaveToLogin]);
+  }, [viewModel, transport, unidadeId, onLeaveToLogin, resolveOperationalError]);
 
   const primaryButtonLabel = (() => {
     if (!viewModel) {
-      return 'Chamar próxima pessoa';
+      return t('mesa:actions.callNextPerson');
     }
     switch (viewModel.primaryActionMode) {
       case 'forward':
-        return 'Concluir e encaminhar';
+        return t('mesa:actions.completeAndForward');
       case 'conclude_only':
-        return 'Concluir atendimento';
+        return t('mesa:actions.completeService');
       case 'conclude_and_call_next':
-        return 'Concluir e chamar próximo';
+        return t('mesa:actions.completeAndCallNext');
       case 'call_next':
-        return viewModel.isEtapa2Plus ? 'Chamar próximo' : 'Chamar próxima pessoa';
+        return viewModel.isEtapa2Plus
+          ? t('mesa:actions.callNextShort')
+          : t('mesa:actions.callNextPerson');
     }
   })();
 
@@ -1074,8 +1227,8 @@ export function MesaView({
   return (
     <SurfaceFrame surface="mesa" root={isRoot} className="flex flex-col @container">
       <header className="w-full border-b border-[var(--qf-border)] bg-[var(--qf-surface)]">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 xl:flex-nowrap">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 xl:flex-nowrap">
             <QFlowLogo size="sm" />
             <SurfaceContextLockup
               testId="mesa-context-lockup"
@@ -1088,17 +1241,17 @@ export function MesaView({
               sessionMode={sessionMode}
             />
             {viewModel ? (
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 border-l border-[var(--qf-border)] pl-3">
-                <span className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+              <div className="flex min-w-0 items-baseline gap-x-2 border-l border-[var(--qf-border)] pl-2.5">
+                <span className="truncate text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
                   {viewModel.mesa.nome}
                 </span>
                 {viewModel.destino ? (
-                  <span className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+                  <span className="truncate text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
                     · {viewModel.destino.nome}
                   </span>
                 ) : null}
                 {attendantDisplayName ? (
-                  <span className="text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
+                  <span className="truncate text-[length:var(--qf-text-body-sm)] font-medium text-[var(--qf-ink-muted)]">
                     · {attendantDisplayName}
                   </span>
                 ) : null}
@@ -1106,17 +1259,17 @@ export function MesaView({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <TextScaleToggle surface="mesa" />
+          <div className="flex shrink-0 flex-wrap items-center gap-2 xl:flex-nowrap">
+            <TextScaleToggle surface="mesa" className="whitespace-nowrap" />
             {viewModel && viewModel.mesa.status !== 'pausa' ? (
               <button
                 type="button"
                 disabled={actionBusy}
                 onClick={handleRequestPause}
-                className="qf-transition-transform inline-flex min-h-[42px] items-center gap-2 rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
+                className="qf-transition-transform inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
               >
                 <PauseCircle size={16} strokeWidth={2.25} aria-hidden="true" />
-                <span>Fazer pausa</span>
+                <span>{t('mesa:header.pause')}</span>
               </button>
             ) : null}
             {viewModel ? (
@@ -1124,26 +1277,26 @@ export function MesaView({
                 type="button"
                 disabled={actionBusy}
                 onClick={() => void handleLeaveDesk()}
-                className="qf-transition-transform inline-flex min-h-[42px] items-center gap-2 rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
+                className="qf-transition-transform inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
               >
                 <LogOut size={16} strokeWidth={2.25} aria-hidden="true" />
-                <span>Sair da mesa</span>
+                <span>{t('mesa:header.leave')}</span>
               </button>
             ) : null}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-3 sm:px-6">
-        <ConnectionBanner statusOverride={streamStatus} className="mb-3" />
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-2.5 sm:px-6">
+        <ConnectionBanner statusOverride={streamStatus} className="mb-2.5" />
 
         {!streamState ? (
           <div className="mx-auto my-auto rounded-[24px] border-2 border-[var(--qf-border-assistive)] bg-[var(--qf-surface)] px-8 py-10 text-center">
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold text-[var(--qf-ink)]">
-              Painel da mesa
+              {t('mesa:loading.title')}
             </h1>
             <p className="mt-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Conectando ao fluxo da Unidade...
+              {t('mesa:loading.connecting')}
             </p>
           </div>
         ) : !viewModel ? (
@@ -1180,7 +1333,7 @@ export function MesaView({
         ) : viewModel.isEtapa2Plus ? (
           <section
             data-testid="mesa-etapa2-compact"
-            className="mx-auto w-full max-w-lg min-w-0 space-y-3"
+            className="mx-auto w-full max-w-lg min-w-0 space-y-2.5"
           >
             <MesaStatusBanners
               actionError={actionError}
@@ -1190,7 +1343,12 @@ export function MesaView({
               onDismissRemoteNotice={() => setRemoteNotice(null)}
             />
 
-            <ActiveSenhaCard viewModel={viewModel} nowMs={nowMs} compact />
+            <ActiveSenhaCard
+              viewModel={viewModel}
+              nowMs={nowMs}
+              compact
+              unidadeTimezone={unidadeTimezone}
+            />
 
             <div className="space-y-2.5">
               <TactileButton
@@ -1222,8 +1380,10 @@ export function MesaView({
                   icon={<Volume2 size={32} strokeWidth={2} />}
                 >
                   {isRecallCoolingDown && viewModel.activePassagem
-                    ? `Chamar de novo (${recallCooldownSeconds}s)`
-                    : 'Chamar de novo'}
+                    ? t('mesa:actions.recallCooldown', {
+                        seconds: recallCooldownSeconds,
+                      })
+                    : t('mesa:actions.recall')}
                 </TactileButton>
                 <TactileButton
                   data-testid="mesa-tactile-btn"
@@ -1235,7 +1395,7 @@ export function MesaView({
                   className="w-full"
                   icon={<SkipForward size={32} strokeWidth={2} />}
                 >
-                  Pular
+                  {t('mesa:actions.skipShort')}
                 </TactileButton>
               </div>
             </div>
@@ -1247,7 +1407,7 @@ export function MesaView({
                 onClick={() => setSpecificModalOpen(true)}
                 className="rounded-lg px-1 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-action-specific)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
               >
-                Chamar senha específica / pulada
+                {t('mesa:actions.callSpecificOrSkipped')}
               </button>
 
               {viewModel.activePassagem && viewModel.secondaryLinkMode === 'forward_optional' ? (
@@ -1257,7 +1417,7 @@ export function MesaView({
                   onClick={() => setForwardModalState({ mode: 'forward' })}
                   className="rounded-lg px-1 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-action-recall)] disabled:opacity-50"
                 >
-                  Encaminhar para outro destino
+                  {t('mesa:actions.forwardOtherDestination')}
                 </button>
               ) : null}
 
@@ -1268,21 +1428,24 @@ export function MesaView({
                   onClick={() => void handleConcludeActive()}
                   className="rounded-lg px-1 py-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
                 >
-                  Concluir sem encaminhar
+                  {t('mesa:actions.completeWithoutForward')}
                 </button>
               ) : null}
             </div>
 
             <MesaCompactQueueDrawer
-              destinoNome={viewModel.destino?.nome ?? 'Destino'}
+              destinoNome={
+                viewModel.destino?.nome ?? t('mesa:sidebar.destinationFallback')
+              }
               totalWaitingCount={viewModel.totalWaitingInScope}
               proximos={viewModel.proximos}
               nowMs={nowMs}
+              unidadeTimezone={unidadeTimezone}
             />
           </section>
         ) : (
           <div className="grid gap-4 @4xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] @4xl:items-start">
-            <section data-testid="mesa-command-zone" className="space-y-3">
+            <section data-testid="mesa-command-zone" className="min-w-0 space-y-2.5">
               <MesaStatusBanners
                 actionError={actionError}
                 remoteNotice={remoteNotice}
@@ -1291,7 +1454,12 @@ export function MesaView({
                 onDismissRemoteNotice={() => setRemoteNotice(null)}
               />
 
-              <ActiveSenhaCard viewModel={viewModel} nowMs={nowMs} compact={false} />
+              <ActiveSenhaCard
+                viewModel={viewModel}
+                nowMs={nowMs}
+                compact={false}
+                unidadeTimezone={unidadeTimezone}
+              />
 
               <div className="space-y-2.5">
                 <TactileButton
@@ -1319,12 +1487,14 @@ export function MesaView({
                       actionBusy || !viewModel.activePassagem || isRecallCoolingDown
                     }
                     onClick={() => void handleRecall()}
-                    className="qf-tabular-nums"
+                    className="min-w-0 qf-tabular-nums"
                     icon={<Volume2 size={32} strokeWidth={2} />}
                   >
                     {isRecallCoolingDown && viewModel.activePassagem
-                      ? `Chamar de novo (${recallCooldownSeconds}s)`
-                      : 'Chamar de novo'}
+                      ? t('mesa:actions.recallCooldown', {
+                          seconds: recallCooldownSeconds,
+                        })
+                      : t('mesa:actions.recall')}
                   </TactileButton>
                   <TactileButton
                     data-testid="mesa-tactile-btn"
@@ -1333,9 +1503,10 @@ export function MesaView({
                       actionBusy || !viewModel.activePassagem || isPostCallLocked
                     }
                     onClick={() => setSkipModalOpen(true)}
+                    className="min-w-0"
                     icon={<SkipForward size={32} strokeWidth={2} />}
                   >
-                    Pular esta senha
+                    {t('mesa:actions.skipTicket')}
                   </TactileButton>
                 </div>
 
@@ -1347,7 +1518,7 @@ export function MesaView({
                   className="w-full"
                   icon={<Search size={32} strokeWidth={2} />}
                 >
-                  Chamar senha específica
+                  {t('mesa:actions.callSpecific')}
                 </TactileButton>
               </div>
 
@@ -1361,8 +1532,8 @@ export function MesaView({
                       className="rounded-lg px-2 py-1 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
                     >
                       {viewModel.primaryActionMode === 'forward'
-                        ? 'Concluir sem encaminhar'
-                        : 'Concluir sem chamar próxima'}
+                        ? t('mesa:actions.completeWithoutForward')
+                        : t('mesa:actions.completeWithoutNext')}
                     </button>
                   ) : null}
 
@@ -1374,7 +1545,7 @@ export function MesaView({
                         onClick={() => setForwardModalState({ mode: 'forward' })}
                         className="rounded-lg px-2 py-1 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-action-recall)] disabled:opacity-50"
                       >
-                        Encaminhar para outro destino
+                        {t('mesa:actions.forwardOtherDestination')}
                       </button>
                       {viewModel.primaryActionMode !== 'conclude_only' ? (
                         <button
@@ -1383,7 +1554,7 @@ export function MesaView({
                           onClick={() => void handleConcludeActive()}
                           className="rounded-lg px-2 py-1 text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)] underline underline-offset-4 cursor-pointer hover:text-[var(--qf-ink)] disabled:opacity-50"
                         >
-                          Concluir sem chamar próxima
+                          {t('mesa:actions.completeWithoutNext')}
                         </button>
                       ) : null}
                     </>
@@ -1397,6 +1568,7 @@ export function MesaView({
               stateDestinosMap={destinosNameMap}
               stateFilasMap={filasMetaMap}
               nowMs={nowMs}
+              unidadeTimezone={unidadeTimezone}
               onRequestReforward={(passagem) =>
                 setForwardModalState({ mode: 'reforward', passagem })
               }
@@ -1411,15 +1583,17 @@ export function MesaView({
             open={forwardModalState !== null}
             title={
               forwardModalState?.mode === 'reforward'
-                ? `Reencaminhar destino: ${forwardModalState.passagem.codigo}`
-                : 'Encaminhar atendimento'
+                ? t('mesa:modals.forward.reforwardTitle', {
+                    codigo: forwardModalState.passagem.codigo,
+                  })
+                : t('mesa:modals.forward.title')
             }
             subtitle={
               forwardModalState?.mode === 'reforward'
-                ? 'Escolha o novo destino em 1 toque preservando o horário de entrada original.'
+                ? t('mesa:modals.forward.reforwardSubtitle')
                 : forwardModalState?.mode === 'forward_and_pause'
-                  ? 'Escolha o destino para encaminhar a senha atual e entrar em pausa.'
-                  : 'Escolha o destino em 1 toque para concluir esta etapa e encaminhar a pessoa.'
+                  ? t('mesa:modals.forward.pauseSubtitle')
+                  : t('mesa:modals.forward.subtitle')
             }
             destinos={viewModel.availableDestinos}
             excludedDestinoId={
