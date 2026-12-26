@@ -173,7 +173,8 @@ export async function registerOrganizacaoRoutes(
       allowedRoles: ['org_admin'],
     });
     const input = criarUnidadeInputSchema.parse(request.body);
-    const template = getNicheTemplate(input.template_nicho);
+    const locale = input.locale ?? 'en';
+    const template = getNicheTemplate(input.template_nicho, locale);
     const unidadeId = generateUuidV7();
     const organizacaoId = human.organizacaoId!;
     const horariosFuncionamento = input.horarios_funcionamento ?? null;
@@ -237,6 +238,7 @@ export async function registerOrganizacaoRoutes(
         organizacaoId,
         unidadeId,
         templateKey: input.template_nicho,
+        locale,
       });
 
       const serverNow = await fetchServerNow(tx);

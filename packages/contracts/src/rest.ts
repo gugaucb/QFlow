@@ -443,6 +443,7 @@ export const exportCsvQuerySchema = z
     de: dataOperacionalSchema,
     ate: dataOperacionalSchema,
     tipo: eventoSenhaTipoSchema.optional(),
+    locale: qflowLocaleSchema.optional(),
   })
   .refine(
     (q) => {

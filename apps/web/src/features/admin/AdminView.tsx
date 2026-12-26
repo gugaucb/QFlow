@@ -13,6 +13,7 @@ import {
   Ticket,
   Tv,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
   AtendenteDto,
   DispositivoPareadoDto,
@@ -30,6 +31,14 @@ import {
   SurfaceFrame,
   type SegmentedOption,
 } from '../../components/ui/index.js';
+import {
+  getActiveQFlowLocale,
+  isBrowserDetectionEnabled,
+  readNavigatorLocales,
+  readStoredLocale,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+} from '../../i18n/index.js';
 import {
   buildCanonicalOrgPath,
   buildCanonicalUnitPath,
@@ -59,6 +68,7 @@ export interface AdminViewProps {
   transport: QueueTransport;
   adminApi: AdminUnitApi;
   unidade: UnidadeDto;
+  usuarioLocale?: string | null;
   organizacaoNome?: string | null;
   organizacaoSlug?: string | null;
   unidades?: readonly UnidadeDto[];
@@ -71,25 +81,6 @@ export interface AdminViewProps {
   initialTab?: AdminTabKey;
 }
 
-const ADMIN_TAB_OPTIONS: readonly SegmentedOption<AdminTabKey>[] = [
-  {
-    value: 'operacao',
-    label: 'Operação',
-    icon: <Activity size={15} strokeWidth={2.25} />,
-  },
-  {
-    value: 'filas_fluxo',
-    label: 'Filas e fluxo',
-    icon: <SlidersHorizontal size={15} strokeWidth={2.25} />,
-  },
-  {
-    value: 'dispositivos_unidade',
-    label: 'Dispositivos e unidade',
-    compactLabel: 'Dispositivos',
-    icon: <Monitor size={15} strokeWidth={2.25} />,
-  },
-];
-
 /**
  * Visão 4: Dashboard Admin Bento (`/admin`).
  * Editorial Light by default with optional Dark Mode toggle, strictly immune
@@ -100,6 +91,7 @@ export function AdminView({
   transport,
   adminApi,
   unidade,
+  usuarioLocale,
   organizacaoNome,
   organizacaoSlug,
   unidades,
@@ -111,9 +103,54 @@ export function AdminView({
   hideExternalNavLinks = false,
   initialTab = 'operacao',
 }: AdminViewProps) {
+  const { t } = useTranslation('admin');
   const adminTheme = useUiStore((s) => s.adminThemePreference);
   const setAdminTheme = useUiStore((s) => s.setAdminThemePreference);
   const serverOffsetMs = useConnectionStore((s) => s.serverOffsetMs);
+
+  const unidadeLocale = unidade.locale ?? null;
+
+  useEffect(() => {
+    if (
+      usuarioLocale == null &&
+      unidadeLocale == null &&
+      !isBrowserDetectionEnabled()
+    ) {
+      return;
+    }
+    const resolved = resolveLocalePrecedence({
+      surface: 'workspace',
+      usuarioLocale,
+      unidadeLocale,
+      storedLocale: isBrowserDetectionEnabled() ? readStoredLocale() : null,
+      browserLocales: isBrowserDetectionEnabled() ? readNavigatorLocales() : [],
+    });
+    if (resolved !== getActiveQFlowLocale()) {
+      void setQFlowLocale(resolved, { persist: false, namespaces: ['admin'] });
+    }
+  }, [usuarioLocale, unidadeLocale]);
+
+  const tabOptions = useMemo<readonly SegmentedOption<AdminTabKey>[]>(
+    () => [
+      {
+        value: 'operacao',
+        label: t('tabs.operacao'),
+        icon: <Activity size={15} strokeWidth={2.25} />,
+      },
+      {
+        value: 'filas_fluxo',
+        label: t('tabs.filas_fluxo'),
+        icon: <SlidersHorizontal size={15} strokeWidth={2.25} />,
+      },
+      {
+        value: 'dispositivos_unidade',
+        label: t('tabs.dispositivos_unidade'),
+        compactLabel: t('tabs.dispositivos_compact'),
+        icon: <Monitor size={15} strokeWidth={2.25} />,
+      },
+    ],
+    [t],
+  );
 
   const [activeTab, setActiveTab] = useState<AdminTabKey>(initialTab);
   const [localUnidade, setLocalUnidade] = useState<UnidadeDto>(unidade);
@@ -333,7 +370,7 @@ export function AdminView({
             />
             {showUnitSelector ? (
               <select
-                aria-label="Selecionar unidade"
+                aria-label={t('header.selectUnitAria')}
                 value={localUnidade.id}
                 onChange={(e) => onSelectUnidade(e.target.value)}
                 className="min-h-[38px] max-w-full shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
@@ -349,10 +386,10 @@ export function AdminView({
 
           <div className="order-4 w-full max-w-full overflow-x-auto xl:order-2 xl:mx-auto xl:w-auto">
             <SegmentedControl
-              ariaLabel="Abas do painel administrativo"
+              ariaLabel={t('tabs.ariaLabel')}
               value={activeTab}
               onChange={setActiveTab}
-              options={ADMIN_TAB_OPTIONS}
+              options={tabOptions}
               className="w-full justify-between sm:w-auto sm:justify-start"
             />
           </div>
@@ -365,7 +402,7 @@ export function AdminView({
                   className={`${SECONDARY_PILL_LINK_CLASS} !px-3.5 sm:!px-4`}
                 >
                   <Building2 size={16} strokeWidth={2.25} aria-hidden="true" />
-                  <span>Organização</span>
+                  <span>{t('header.organization')}</span>
                 </Link>
               ) : null}
 
@@ -377,7 +414,7 @@ export function AdminView({
                 )}
                 className={`${SECONDARY_PILL_LINK_CLASS} !px-3.5 sm:!px-4`}
               >
-                NOC
+                {t('header.noc')}
               </Link>
             </div>
           ) : null}
@@ -385,7 +422,7 @@ export function AdminView({
           <div className="order-2 ml-auto flex shrink-0 items-center gap-2 md:order-3 md:ml-0 xl:order-4">
             <PillButton
               variant="secondary"
-              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              title={adminTheme === 'dark' ? t('header.lightMode') : t('header.darkMode')}
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
@@ -399,7 +436,7 @@ export function AdminView({
               }
             >
               <span className="sr-only sm:not-sr-only">
-                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+                {adminTheme === 'dark' ? t('header.lightMode') : t('header.darkMode')}
               </span>
             </PillButton>
 
@@ -410,7 +447,7 @@ export function AdminView({
                 className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
-                Sair
+                {t('header.logout')}
               </PillButton>
             ) : null}
           </div>
@@ -423,25 +460,25 @@ export function AdminView({
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div>
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-              Painel administrativo
+              {t('title')}
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
               {displayOrgNome
                 ? `${displayOrgNome} · ${localUnidade.nome}`
                 : localUnidade.nome}{' '}
-              · Gestão operacional, filas, etapas e dispositivos pareados.
+              · {t('subtitle')}
             </p>
           </div>
         </div>
 
         {canShowExternalNav && quickSurfaceLinks.length > 0 ? (
           <nav
-            aria-label="Acesso rápido às telas da Unidade"
+            aria-label={t('quickAccess.ariaLabel')}
             data-testid="admin-quick-access-screens"
             className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--qf-border)] bg-[var(--qf-surface)] px-4 py-3"
           >
             <span className="mr-1 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              Telas da unidade:
+              {t('quickAccess.label')}
             </span>
             {quickSurfaceLinks.map((item) => (
               <a
@@ -452,7 +489,7 @@ export function AdminView({
                 className="qf-transition-colors inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)] hover:bg-[var(--qf-surface-hover)]"
               >
                 {renderQuickSurfaceIcon(item.key)}
-                <span>{item.quickLabel}</span>
+                <span>{t(`surfaces.${item.key}.quickLabel`)}</span>
               </a>
             ))}
           </nav>
@@ -473,7 +510,7 @@ export function AdminView({
               onClick={() => setFeedback(null)}
               className="cursor-pointer underline"
             >
-              Dispensar
+              {t('common.dismiss')}
             </button>
           </div>
         ) : null}
