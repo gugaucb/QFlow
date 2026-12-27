@@ -538,7 +538,8 @@ describe('Issue 03: Auth Humana, Plataforma, Organização Multi-Unidade e Parea
       });
       expect(res.statusCode).toBe(201);
       const data = res.json().data;
-      const tpl = getNicheTemplate(s.template);
+      expect(data.unidade.locale).toBe('en');
+      const tpl = getNicheTemplate(s.template, data.unidade.locale);
 
       expect(data.unidade.template_nicho).toBe(s.template);
       expect(data.unidade.modo_multi_etapa).toBe(tpl.modo_multi_etapa);

@@ -833,9 +833,20 @@ describe('Issue 04: Suíte Adversarial (ataque.test.ts) — RLS NOBYPASSRLS, IDO
     });
     expect(csvRes.statusCode).toBe(200);
     expect(csvRes.body).toContain(`"'=HYPERLINK(""http://evil.local"",""Click"")"`);
-    expect(csvRes.body).toContain(`;'+cmd|' /C calc'!A0;`);
-    // Ensure no unescaped formula cell follows a `;` separator
-    expect(csvRes.body).not.toMatch(/;[=+\-@]/);
+    expect(csvRes.body).toContain(`,'+cmd|' /C calc'!A0,`);
+    // Ensure no unescaped formula cell follows a `,` separator
+    expect(csvRes.body).not.toMatch(/,[=+\-@]/);
+
+    // Also verify explicit pt-BR locale uses `;` delimiter and sanitizes formulas
+    const csvPtRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/unidades/${unitA1Id}/auditoria/export.csv?de=${yesterday}&ate=${tomorrow}&locale=pt-BR`,
+      headers: { authorization: `Bearer ${orgAdminAToken}` },
+    });
+    expect(csvPtRes.statusCode).toBe(200);
+    expect(csvPtRes.body).toContain(`"'=HYPERLINK(""http://evil.local"",""Click"")"`);
+    expect(csvPtRes.body).toContain(`;'+cmd|' /C calc'!A0;`);
+    expect(csvPtRes.body).not.toMatch(/;[=+\-@]/);
 
     // Reference filaB1Id & atendenteB1Id to satisfy strict noUnusedLocals if any
     expect(filaB1Id).toBeTruthy();

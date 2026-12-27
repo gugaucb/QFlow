@@ -200,8 +200,8 @@ describe.skipIf(!HAS_TEST_PG)(
         VALUES (${userId}, ${orgId}, 'Admin i18n', 'admin-i18n@local.test', ${passwordHash}, 'org_admin', NULL, true)
       `;
       await migratorSql`
-        INSERT INTO sessoes (id, usuario_id, organizacao_id, refresh_token_hash, expira_em)
-        VALUES (${sessaoId}, ${userId}, ${orgId}, 'hash-session-i18n', NOW() + interval '7 days')
+        INSERT INTO sessoes (id, usuario_id, organizacao_id, refresh_token_hash, familia_id, ip, expira_em)
+        VALUES (${sessaoId}, ${userId}, ${orgId}, 'hash-session-i18n', ${generateUuidV7()}, '127.0.0.1'::inet, NOW() + interval '7 days')
       `;
       await migratorSql`
         INSERT INTO unidades (id, organizacao_id, nome, slug, timezone, locale, template_nicho, modo_multi_etapa, dicionario_rotulos)
@@ -352,8 +352,8 @@ describe.skipIf(!HAS_TEST_PG)(
         VALUES (${expId}, ${orgId}, ${createdUnitId}, '2026-12-13'::date, 'aberto')
       `;
       await migratorSql`
-        INSERT INTO senhas (id, organizacao_id, unidade_id, expediente_id, fila_id, codigo, numero_sequencial, peso_herdado, emitida_em)
-        VALUES (${senhaId}, ${orgId}, ${createdUnitId}, ${expId}, ${filaId}, 'E-001', 1, 3, '2026-12-13T17:30:05.000Z'::timestamptz)
+        INSERT INTO senhas (id, organizacao_id, unidade_id, expediente_id, fila_id, codigo, numero_sequencial, peso_herdado, codigo_verificador, emitida_em)
+        VALUES (${senhaId}, ${orgId}, ${createdUnitId}, ${expId}, ${filaId}, 'E-001', 1, 3, 'AB23', '2026-12-13T17:30:05.000Z'::timestamptz)
       `;
       await migratorSql`
         INSERT INTO eventos_senha (id, organizacao_id, unidade_id, expediente_id, senha_id, tipo, payload, criado_em)
