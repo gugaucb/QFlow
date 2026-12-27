@@ -763,6 +763,8 @@ export async function registerStreamsRoutes(
           unidade: {
             nome: ctx.unidade.nome,
             slug: ctx.unidade.slug,
+            ...(ctx.unidade.locale ? { locale: ctx.unidade.locale } : {}),
+            ...(ctx.unidade.timezone ? { timezone: ctx.unidade.timezone } : {}),
           },
           escopo_ativo: buildTvEscopoAtivo(scope, ctx.unidade.modo_privacidade_lgpd),
           ultimas_chamadas: ultimasChamadas,

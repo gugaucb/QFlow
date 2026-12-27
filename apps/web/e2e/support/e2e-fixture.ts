@@ -190,6 +190,7 @@ export async function provisionE2eUnit(
     readonly vozSintetizada?: boolean;
     readonly impressaoTermica?: boolean;
     readonly midiaTv?: boolean;
+    readonly locale?: 'en' | 'pt-BR' | 'es' | 'zh-CN';
     readonly prefix?: string;
   } = {},
 ): Promise<ProvisionedE2eUnit> {
@@ -259,6 +260,7 @@ export async function provisionE2eUnit(
       nome: unitNome,
       slug: unitSlug,
       template_nicho: options.template ?? 'saude',
+      locale: options.locale ?? 'pt-BR',
       timezone: 'America/Sao_Paulo',
       hora_virada_expediente: '00:00',
       horario_funcionamento: '07:00 às 19:00',
