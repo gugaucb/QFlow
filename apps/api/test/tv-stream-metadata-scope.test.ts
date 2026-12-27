@@ -370,6 +370,8 @@ describe('Seam 2: /stream/tv authoritative organizacao/unidade metadata & LGPD-r
         expect(snap.unidade).toEqual({
           nome: 'Unidade Centro',
           slug: 'centro',
+          locale: 'en',
+          timezone: 'America/Sao_Paulo',
         });
         expect(snap.escopo_ativo).toEqual({
           filtrado: false,
@@ -405,6 +407,8 @@ describe('Seam 2: /stream/tv authoritative organizacao/unidade metadata & LGPD-r
       expect(initialSnap.unidade).toEqual({
         nome: 'Unidade Centro',
         slug: 'centro',
+        locale: 'en',
+        timezone: 'America/Sao_Paulo',
       });
       expect(initialSnap.escopo_ativo).toEqual({
         filtrado: true,
