@@ -81,7 +81,7 @@ jobs:
         ports:
           - 54329:5432
         options: >-
-          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U postgres -d qflow_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=12
@@ -127,7 +127,7 @@ jobs:
         ports:
           - 54329:5432
         options: >-
-          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U postgres -d qflow_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=12
