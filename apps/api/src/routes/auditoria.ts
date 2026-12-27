@@ -7,10 +7,12 @@ import {
   uuidSchema,
 } from '@qflow/contracts';
 import {
-  CSV_UTF8_BOM,
   EXPORT_CSV_MAX_DIAS,
-  formatarLinhaCsv,
+  formatarCabecalhoAuditoriaCsv,
+  formatarLinhaAuditoriaCsv,
+  resolveQFlowLocale,
   type EventoSenhaTipo,
+  type QFlowLocale,
 } from '@qflow/domain';
 import {
   mapEventoSenhaRow,
@@ -23,7 +25,6 @@ import {
   ApiHttpError,
   createSuccessEnvelope,
   fetchServerNow,
-  toIsoString,
 } from '../http/error-envelope.js';
 import { assertUnitAccess, authenticateHuman } from '../security/auth-guard.js';
 import type { AppSecurityContext } from '../server.js';
@@ -194,6 +195,7 @@ export async function registerAuditoriaRoutes(
         de?: unknown;
         ate?: unknown;
         tipo?: unknown;
+        locale?: unknown;
       };
       if (typeof rawQuery.de === 'string' && typeof rawQuery.ate === 'string') {
         const inicio = Date.parse(`${rawQuery.de}T00:00:00Z`);
@@ -214,10 +216,38 @@ export async function registerAuditoriaRoutes(
       const query = exportCsvQuerySchema.parse(rawQuery);
       const organizacaoId = human.organizacaoId!;
 
-      // Verify unit access BEFORE opening the 200 CSV stream.
-      await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
-        await assertUnitAccess(human, unidadeId, tx);
-      });
+      // Verify unit access and resolve export locale + Unit timezone BEFORE opening the 200 CSV stream.
+      const exportContext = await dbRuntime.withTenantTransaction(
+        organizacaoId,
+        async (tx) => {
+          await assertUnitAccess(human, unidadeId, tx);
+          const unitRows = await tx<
+            { timezone: string; locale: QFlowLocale | null }[]
+          >`
+            SELECT timezone, locale
+            FROM unidades
+            WHERE id = ${unidadeId}
+            LIMIT 1
+          `;
+          const userRows = await tx<{ locale: QFlowLocale | null }[]>`
+            SELECT locale
+            FROM usuarios
+            WHERE id = ${human.usuarioId}
+            LIMIT 1
+          `;
+          const unitRow = unitRows[0];
+          const userLocale = userRows[0]?.locale ?? null;
+          const exportLocale = resolveQFlowLocale([
+            query.locale,
+            userLocale,
+            unitRow?.locale,
+          ]);
+          return {
+            exportLocale,
+            timeZone: unitRow?.timezone ?? 'UTC',
+          };
+        },
+      );
 
       const stream = new PassThrough();
       const filename = `qflow-auditoria-${query.de}-a-${query.ate}.csv`;
@@ -231,24 +261,7 @@ export async function registerAuditoriaRoutes(
       void (async () => {
         try {
           const headerLine =
-            CSV_UTF8_BOM +
-            formatarLinhaCsv(
-              [
-                'seq',
-                'criado_em',
-                'data_operacional',
-                'tipo',
-                'senha_codigo',
-                'fila_nome',
-                'etapa_nome',
-                'destino_nome',
-                'mesa_nome',
-                'atendente_nome',
-                'motivo',
-                'payload_json',
-              ],
-              ';',
-            ) +
+            formatarCabecalhoAuditoriaCsv({ locale: exportContext.exportLocale }) +
             '\n';
           if (!stream.write(headerLine, 'utf8')) {
             await once(stream, 'drain');
@@ -293,22 +306,25 @@ export async function registerAuditoriaRoutes(
                     : row.payload;
                 const motivo =
                   typeof payloadObj.motivo === 'string' ? payloadObj.motivo : '';
-                const line = formatarLinhaCsv(
-                  [
-                    Number(row.seq),
-                    toIsoString(row.criado_em),
-                    toOperationalDateString(row.data_operacional),
-                    row.tipo,
-                    row.senha_codigo,
-                    row.fila_nome,
-                    row.etapa_nome ?? '',
-                    row.destino_nome ?? '',
-                    row.mesa_nome ?? '',
-                    row.atendente_nome ?? '',
+                const line = formatarLinhaAuditoriaCsv(
+                  {
+                    seq: Number(row.seq),
+                    criado_em: row.criado_em,
+                    data_operacional: toOperationalDateString(row.data_operacional),
+                    tipo: row.tipo,
+                    senha_codigo: row.senha_codigo,
+                    fila_nome: row.fila_nome,
+                    etapa_nome: row.etapa_nome,
+                    destino_nome: row.destino_nome,
+                    mesa_nome: row.mesa_nome,
+                    atendente_nome: row.atendente_nome,
                     motivo,
-                    JSON.stringify(payloadObj),
-                  ],
-                  ';',
+                    payload_json: JSON.stringify(payloadObj),
+                  },
+                  {
+                    locale: exportContext.exportLocale,
+                    timeZone: exportContext.timeZone,
+                  },
                 );
                 chunk += `${line}\n`;
               }

@@ -1,0 +1,49 @@
+{
+  "pageTitle": "Pantalla de sala — QFlow",
+  "authError": {
+    "title": "Pantalla de sala",
+    "pairAction": "Vincular pantalla",
+    "loginAction": "Ir al inicio de sesión"
+  },
+  "stage": {
+    "currentCallAriaLabel": "Llamada destacada",
+    "historyAriaLabel": "Historial de llamadas",
+    "recentCallsTitle": "Últimas llamadas",
+    "noPreviousCalls": "No hay llamadas anteriores registradas en esta jornada.",
+    "waitingTitle": "Esperando la próxima llamada",
+    "waitingBody": "Siga la pantalla. Su turno se mostrará y anunciará aquí en cuanto haya atención disponible.",
+    "closedTitle": "Recepción cerrada en este momento",
+    "closedBody": "La jornada de atención de esta sede ha finalizado por ahora."
+  },
+  "media": {
+    "institutionalTitle": "Contenido institucional"
+  },
+  "scope": {
+    "filteredGeneric": "Panel filtrado por área",
+    "filteredLabels": "Filtro: {{labels}}"
+  },
+  "privacy": {
+    "badgeLabel": "Modo de Privacidad"
+  },
+  "controls": {
+    "stageModeAriaLabel": "Modo de visualización de la pantalla",
+    "mediaMode": "Modo multimedia",
+    "fullscreenMode": "Pantalla completa",
+    "preferencesAriaLabel": "Preferencias locales de la pantalla",
+    "lightMode": "Modo claro",
+    "darkMode": "Modo oscuro",
+    "testAudio": "Probar audio",
+    "unmute": "Activar sonido",
+    "mute": "Silenciar",
+    "voiceUnavailable": "No hay una voz compatible instalada para este idioma. La campana y el aviso visual siguen activos.",
+    "voiceUnavailableShort": "Voz no disponible"
+  },
+  "autoplay": {
+    "title": "Activar aviso sonoro de la pantalla",
+    "body": "El navegador bloqueó la reproducción automática de audio. Toque una vez para habilitar la campana y el anuncio por voz.",
+    "activateButton": "Activar sonido"
+  },
+  "speech": {
+    "testAnnouncement": "Prueba de audio de la pantalla de sala."
+  }
+}

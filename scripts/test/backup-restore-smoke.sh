@@ -38,7 +38,10 @@ docker run -d --name "${DST_CONTAINER}" \
 wait_pg() {
   local container="$1"
   for _ in $(seq 1 90); do
-    if docker exec "${container}" pg_isready -U postgres -d qflow >/dev/null 2>&1; then
+    # Probe TCP explicitly: postgres:16-alpine's initdb temp server uses listen_addresses=''
+    # (Unix socket only), so socket pg_isready can succeed right before temp fast shutdown.
+    if docker exec "${container}" pg_isready -h 127.0.0.1 -p 5432 -U postgres -d qflow >/dev/null 2>&1 \
+      && docker exec "${container}" psql -U postgres -d qflow -tAc "SELECT 1" >/dev/null 2>&1; then
       return 0
     fi
     sleep 1

@@ -1,6 +1,8 @@
+import { useTranslation } from 'react-i18next';
+import { resolveQFlowLocale } from '@qflow/domain';
 import {
   PRINT_80MM_PAGE_RULE,
-  formatEmitidaEmPtBr,
+  formatEmitidaEm,
   formatThermalHeaderTitle,
   type ThermalSenhaPayload,
 } from '../../lib/print-80mm.js';
@@ -15,13 +17,22 @@ export interface TotemPrintReceiptProps {
  * (`@page { size: 80mm 297mm; margin: 0; }`) when `window.print()` executes.
  */
 export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
-  const formattedTime = formatEmitidaEmPtBr(payload.emitidaEm);
+  const { t, i18n } = useTranslation('totem');
+  const locale = resolveQFlowLocale(
+    payload.locale ?? i18n.resolvedLanguage ?? i18n.language,
+  );
+  const formattedTime = formatEmitidaEm(
+    payload.emitidaEm,
+    locale,
+    payload.timeZone,
+  );
   const headerTitle = formatThermalHeaderTitle(payload);
 
   return (
     <aside
       data-testid="totem-print-80mm"
       data-page-rule={PRINT_80MM_PAGE_RULE}
+      data-locale={locale}
       className="qf-print-80mm-only text-center text-black"
       aria-hidden="true"
     >
@@ -41,15 +52,15 @@ export function TotemPrintReceipt({ payload }: TotemPrintReceiptProps) {
         <TotemQrCode
           value={payload.urlAcompanhamentoAbsoluta}
           size={132}
-          ariaLabel={`QR Code da senha ${payload.codigo}`}
+          ariaLabel={t('receipt.qrAriaLabel', { code: payload.codigo })}
         />
       </div>
 
       <div className="border-t border-dashed border-black pt-2 text-[13px] leading-snug">
-        <div>Acompanhe pelo celular:</div>
+        <div>{t('receipt.trackOnPhone')}</div>
         <div className="break-all font-semibold">{payload.urlCurtaUnidade}</div>
         <div className="mt-1">
-          Código verificador:{' '}
+          {t('receipt.verifierCodeLabel')}{' '}
           <span className="qf-mono font-bold tracking-[0.12em]">
             {payload.codigoVerificador}
           </span>

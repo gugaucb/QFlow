@@ -1,0 +1,68 @@
+{
+  "title": "QFlow Platform",
+  "pageTitle": "QFlow Platform — Admin",
+  "loadingMessage": "Loading platform provisioning...",
+  "subtitle": "Organization provisioning, 24-hour invites, and organization governance.",
+  "header": {
+    "lightMode": "Light mode",
+    "darkMode": "Dark mode",
+    "signOut": "Sign out"
+  },
+  "actions": {
+    "newOrg": "New organization",
+    "sendInvite": "Send invite",
+    "resendInvite": "Resend invite",
+    "reactivate": "Reactivate",
+    "suspend": "Suspend",
+    "dismiss": "Dismiss",
+    "cancel": "Cancel",
+    "copyLink": "Copy link",
+    "done": "Done"
+  },
+  "table": {
+    "heading": "Organizations ({{count}})",
+    "colOrg": "Organization",
+    "colSlug": "Slug",
+    "colStatus": "Status",
+    "colCreatedAt": "Created at",
+    "colActions": "Actions",
+    "empty": "No organizations provisioned yet.",
+    "statusActive": "Active",
+    "statusSuspended": "Suspended"
+  },
+  "feedback": {
+    "orgCreated": "Organization {{name}} created.",
+    "inviteGenerated": "24-hour invite generated for {{email}}.",
+    "orgSuspended": "Organization {{name}} suspended.",
+    "orgReactivated": "Organization {{name}} reactivated.",
+    "inviteCopied": "Invite link copied.",
+    "statusUpdateFailed": "Failed to update status."
+  },
+  "createOrgModal": {
+    "title": "New organization",
+    "nameLabel": "Organization name",
+    "namePlaceholder": "e.g., Metro Health Network",
+    "slugLabel": "Identifier slug",
+    "slugPlaceholder": "metro-health-network",
+    "submit": "Create organization",
+    "validation": {
+      "nameRequired": "Enter the organization name.",
+      "slugInvalid": "Slug must be 2 to 63 characters using lowercase letters, numbers, and single hyphens.",
+      "createFailed": "Failed to create organization."
+    }
+  },
+  "inviteModal": {
+    "title": "Invite first administrator: {{name}}",
+    "description": "Generates a single-use invite for the first organization administrator, valid for 24 hours.",
+    "linkLabel": "Invite link (expires in 24 hours)",
+    "emailLabel": "Organization administrator email",
+    "emailPlaceholder": "admin@organization.com",
+    "submit": "Generate 24h invite",
+    "generateFailed": "Failed to generate invite."
+  },
+  "suspendModal": {
+    "title": "Suspend organization: {{name}}",
+    "description": "Users and devices in this organization will be blocked until reactivation.",
+    "confirm": "Confirm suspension"
+  }
+}

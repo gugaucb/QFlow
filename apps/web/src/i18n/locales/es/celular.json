@@ -1,0 +1,89 @@
+{
+  "pageTitle": "Mi turno — QFlow",
+  "lookupPageTitle": "Consultar mi turno — QFlow",
+  "shell": {
+    "footerNote": "Seguimiento sin registro"
+  },
+  "waiting": {
+    "title": "Mi seguimiento",
+    "loading": "Cargando su posición en la cola en tiempo real...",
+    "position_zero": "Usted es la siguiente persona",
+    "position_one": "Falta 1 persona antes de su turno",
+    "position_other": "Faltan {{count}} personas antes de su turno",
+    "progressAriaLabel": "Progreso hasta su atención",
+    "priorityNotice": "Su posición puede variar si llega una atención prioritaria por ley.",
+    "stageWithDestination": "{{stage}} · Esperando {{destination}}",
+    "stageOnly": "Esperando {{target}}",
+    "stageFallback": "Esperando atención"
+  },
+  "notices": {
+    "devolucaoPausa": "El puesto entró en pausa y su turno volvió a la cola manteniendo su prioridad.",
+    "reencaminhado": "Su turno fue dirigido a {{destination}}.",
+    "reencaminhadoGeneric": "Su turno fue dirigido a otro destino.",
+    "novaEtapa": "Avanzó a {{stage}} en {{destination}}.",
+    "novaEtapaGeneric": "Avanzó a {{stage}}.",
+    "reinserido": "Su turno fue reincorporado a la cola de espera."
+  },
+  "audio": {
+    "activateButton": "Activar aviso de voz y sonido",
+    "activateHint": "Reciba un aviso por voz en español y mantenga la pantalla encendida hasta su turno.",
+    "mutedInAlert": "Aviso sonoro silenciado en esta pantalla.",
+    "keepVisibleInAlert": "Mantenga esta pantalla visible hasta llegar al puesto.",
+    "mutedTitle": "Aviso sonoro silenciado",
+    "activeTitle": "Aviso de voz y sonido activo",
+    "wakeLockOn": "Pantalla encendida mientras espera.",
+    "wakeLockOff": "Mantenga esta pestaña abierta para escuchar el llamado.",
+    "unmuteButton": "Reactivar sonido",
+    "muteButton": "Silenciar sonido",
+    "voiceUnavailableNotice": "No hay una voz instalada para este idioma en este dispositivo. El sonido, la vibración y la alerta visual siguen activos."
+  },
+  "turnAlert": {
+    "title": "Es su turno",
+    "ticketLabel": "Su turno",
+    "goToLabel": "Diríjase a",
+    "destinationFallback": "Puesto de atención"
+  },
+  "status": {
+    "ticketLabel": "Turno",
+    "lookupAnother": "Consultar otro turno",
+    "pulada": {
+      "title": "Su turno fue llamado y omitido",
+      "body": "No se presentó durante los llamados. Acérquese a recepción para verificar si aún puede volver a la atención."
+    },
+    "concluida": {
+      "title": "Atención finalizada",
+      "body": "Todas las etapas previstas para este turno fueron completadas. Gracias por su visita."
+    },
+    "expirada": {
+      "title": "Jornada finalizada",
+      "body": "El horario de atención de la Sede terminó hoy y este turno ya no está en espera."
+    },
+    "tokenExpiredDayEnded": {
+      "title": "Enlace cerrado al finalizar la jornada",
+      "body": "La jornada de la Sede finalizó y este enlace de seguimiento ya no está activo."
+    },
+    "tokenExpired": {
+      "title": "Enlace de seguimiento vencido",
+      "body": "Este enlace ya no es válido. Si obtuvo un nuevo turno, consúltelo con su código en la Sede."
+    },
+    "offlineInitial": {
+      "title": "Sin conexión con la Sede",
+      "body": "Verifique su conexión a internet. En cuanto vuelva la señal, su posición aparecerá automáticamente."
+    }
+  },
+  "lookup": {
+    "title": "Consultar mi turno",
+    "subtitle": "Ingrese el número de su turno y el código verificador de 4 caracteres que aparece en su comprobante.",
+    "ticketLabel": "Número de turno",
+    "ticketPlaceholder": "Ej.: P-042",
+    "verifierLabel": "Código verificador",
+    "verifierPlaceholder": "Ej.: 7K9M",
+    "verifierHint": "4 caracteres del comprobante (no usa 0, O, 1, I ni L).",
+    "invalidTicketFormat": "Ingrese el número de turno con el formato correcto (ej.: P-042).",
+    "invalidVerifierLength": "Ingrese los 4 caracteres del código verificador.",
+    "invalidVerifierChars": "Código verificador inválido (no se usan los caracteres 0, O, 1, I ni L).",
+    "notFoundError": "Turno o código verificador no encontrado.",
+    "submitting": "Consultando...",
+    "submit": "Seguir mi turno"
+  }
+}

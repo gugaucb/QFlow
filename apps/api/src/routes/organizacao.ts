@@ -173,7 +173,8 @@ export async function registerOrganizacaoRoutes(
       allowedRoles: ['org_admin'],
     });
     const input = criarUnidadeInputSchema.parse(request.body);
-    const template = getNicheTemplate(input.template_nicho);
+    const locale = input.locale ?? 'en';
+    const template = getNicheTemplate(input.template_nicho, locale);
     const unidadeId = generateUuidV7();
     const organizacaoId = human.organizacaoId!;
     const horariosFuncionamento = input.horarios_funcionamento ?? null;
@@ -191,6 +192,7 @@ export async function registerOrganizacaoRoutes(
             nome,
             slug,
             timezone,
+            locale,
             hora_virada_expediente,
             recepcao_aberta,
             horario_funcionamento,
@@ -207,6 +209,7 @@ export async function registerOrganizacaoRoutes(
             ${input.nome},
             ${input.slug},
             ${input.timezone},
+            ${input.locale ?? 'en'},
             ${input.hora_virada_expediente},
             false,
             ${horarioResumo},
@@ -235,6 +238,7 @@ export async function registerOrganizacaoRoutes(
         organizacaoId,
         unidadeId,
         templateKey: input.template_nicho,
+        locale,
       });
 
       const serverNow = await fetchServerNow(tx);
@@ -274,6 +278,7 @@ export async function registerOrganizacaoRoutes(
             u.nome,
             u.email,
             u.papel,
+            u.locale,
             u.ativo,
             u.criado_em,
             u.atualizado_em,
@@ -317,7 +322,7 @@ export async function registerOrganizacaoRoutes(
       try {
         const inserted = await tx<UsuarioDbRow[]>`
           INSERT INTO usuarios (
-            id, organizacao_id, nome, email, senha_hash, papel, ativo
+            id, organizacao_id, nome, email, senha_hash, papel, locale, ativo
           )
           VALUES (
             ${usuarioId},
@@ -326,9 +331,10 @@ export async function registerOrganizacaoRoutes(
             ${normalizedEmail},
             ${senhaHash},
             ${input.papel},
+            ${input.locale ?? null},
             true
           )
-          RETURNING id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+          RETURNING id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
         `;
         userRow = inserted[0]!;
       } catch (error) {
@@ -367,7 +373,7 @@ export async function registerOrganizacaoRoutes(
 
     const result = await dbRuntime.withTenantTransaction(organizacaoId, async (tx) => {
       const existingRows = await tx<UsuarioDbRow[]>`
-        SELECT id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+        SELECT id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
         FROM usuarios
         WHERE id = ${targetUserId}
         FOR UPDATE
@@ -380,6 +386,8 @@ export async function registerOrganizacaoRoutes(
       const nextPapel = input.papel ?? existing.papel;
       const nextAtivo = input.ativo ?? existing.ativo;
       const nextNome = input.nome ?? existing.nome;
+      const nextLocale =
+        input.locale !== undefined ? input.locale : (existing.locale ?? null);
 
       if (
         existing.papel === 'org_admin' &&
@@ -405,10 +413,11 @@ export async function registerOrganizacaoRoutes(
         SET
           nome = ${nextNome},
           papel = ${nextPapel},
+          locale = ${nextLocale},
           ativo = ${nextAtivo},
           atualizado_em = NOW()
         WHERE id = ${targetUserId}
-        RETURNING id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+        RETURNING id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
       `;
       const updated = updatedRows[0]!;
 

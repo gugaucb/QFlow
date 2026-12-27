@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '../src/i18n/index.js';
 import type {
   QueueTransport,
   StreamHandlers,
@@ -32,6 +33,10 @@ import {
   triggerTurnVibration,
   unlockAlertAudioContext,
 } from '../src/lib/speech-ptbr.js';
+
+beforeAll(async () => {
+  await i18n.loadNamespaces('celular');
+});
 
 function makeMockWakeLockEnv() {
   let released = false;

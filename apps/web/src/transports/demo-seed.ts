@@ -13,11 +13,67 @@ import {
   encaminharPassagem,
   getNicheTemplate,
   pularPassagem,
+  resolveQFlowLocale,
   type EventoDominio,
   type Mesa,
+  type QFlowLocale,
   type TemplateNichoKey,
   type UnidadeOperacionalState,
 } from '@qflow/domain';
+
+interface DemoSeedCopy {
+  readonly unidadeNome: (templateNome: string) => string;
+  readonly horarioFuncionamento: string;
+  readonly dispositivos: readonly [string, string, string, string];
+  readonly motivoPulo: string;
+}
+
+const DEMO_SEED_COPY: Record<QFlowLocale, DemoSeedCopy> = {
+  'pt-BR': {
+    unidadeNome: (tplNome) => `Unidade Demo (${tplNome})`,
+    horarioFuncionamento: 'Segunda a Sexta, 07h às 19h',
+    dispositivos: [
+      'Totem Entrada Principal',
+      'TV Sala de Espera',
+      'Estação Recepção 01',
+      'Painel NOC Coordenação',
+    ],
+    motivoPulo: 'Ausente no salão',
+  },
+  en: {
+    unidadeNome: (tplNome) => `Demo Location (${tplNome})`,
+    horarioFuncionamento: 'Monday to Friday, 07:00 to 19:00',
+    dispositivos: [
+      'Main Entrance Kiosk',
+      'Lobby Display TV',
+      'Reception Station 01',
+      'NOC Coordination Panel',
+    ],
+    motivoPulo: 'Absent from lobby',
+  },
+  es: {
+    unidadeNome: (tplNome) => `Sede Demo (${tplNome})`,
+    horarioFuncionamento: 'Lunes a Viernes, 07:00 a 19:00',
+    dispositivos: [
+      'Tótem Entrada Principal',
+      'Pantalla Sala de Espera',
+      'Estación Recepción 01',
+      'Panel NOC Coordinación',
+    ],
+    motivoPulo: 'Ausente en sala',
+  },
+  'zh-CN': {
+    unidadeNome: (tplNome) => `演示门店（${tplNome}）`,
+    horarioFuncionamento: '周一至周五，07:00 至 19:00',
+    dispositivos: [
+      '主入口取号机',
+      '候诊大厅大屏',
+      '接待窗口终端 01',
+      '运营监控中心大屏',
+    ],
+    motivoPulo: '大厅未应答',
+  },
+};
 
 export const DEMO_ORG_ID = '01950000-0000-7000-8000-000000000010';
 export const DEMO_UNIDADE_ID = '01950000-0000-7000-8000-000000000020';
@@ -96,13 +152,17 @@ export function mapDomainEventoToDto(
 
 /**
  * Builds a deterministic 12-Senha, 5-Mesa (4 open + 1 paused), 6-hour
- * operational seed for `/demo` across the 3 niche templates (`saude`, `varejo`, `direto`).
+ * operational seed for `/demo` across the 3 niche templates (`saude`, `varejo`, `direto`),
+ * localized to `locale` (defaults to `'pt-BR'` for backward compatibility).
  */
 export function buildDemoSeedState(
   templateKey: TemplateNichoKey,
   nowMs: number,
+  locale?: QFlowLocale | null,
 ): DemoPersistedState {
-  const tpl = getNicheTemplate(templateKey);
+  const resolvedLocale: QFlowLocale = locale ? resolveQFlowLocale(locale) : 'pt-BR';
+  const tpl = getNicheTemplate(templateKey, locale ?? undefined);
+  const copy = DEMO_SEED_COPY[resolvedLocale];
   const timezone = 'America/Sao_Paulo';
   const horaVirada = '00:00';
   const nowIso = new Date(nowMs).toISOString();
@@ -121,12 +181,13 @@ export function buildDemoSeedState(
   const unidade: UnidadeDto = {
     id: DEMO_UNIDADE_ID,
     organizacao_id: DEMO_ORG_ID,
-    nome: `Unidade Demo (${tpl.nome})`,
+    nome: copy.unidadeNome(tpl.nome),
     slug: `demo-${templateKey}`,
     timezone,
+    locale: resolvedLocale,
     hora_virada_expediente: horaVirada,
     recepcao_aberta: true,
-    horario_funcionamento: 'Segunda a Sexta, 07h às 19h',
+    horario_funcionamento: copy.horarioFuncionamento,
     horarios_funcionamento: null,
     abertura_emergencial: false,
     template_nicho: templateKey,
@@ -232,7 +293,7 @@ export function buildDemoSeedState(
       organizacao_id: DEMO_ORG_ID,
       unidade_id: DEMO_UNIDADE_ID,
       tipo: 'totem',
-      apelido: 'Totem Entrada Principal',
+      apelido: copy.dispositivos[0],
       mesa_padrao_id: null,
       escopos: [],
       ultimo_heartbeat_em: minsAgo(0),
@@ -244,7 +305,7 @@ export function buildDemoSeedState(
       organizacao_id: DEMO_ORG_ID,
       unidade_id: DEMO_UNIDADE_ID,
       tipo: 'tv',
-      apelido: 'TV Sala de Espera',
+      apelido: copy.dispositivos[1],
       mesa_padrao_id: null,
       escopos: [],
       ultimo_heartbeat_em: minsAgo(0),
@@ -256,7 +317,7 @@ export function buildDemoSeedState(
       organizacao_id: DEMO_ORG_ID,
       unidade_id: DEMO_UNIDADE_ID,
       tipo: 'station',
-      apelido: 'Estação Recepção 01',
+      apelido: copy.dispositivos[2],
       mesa_padrao_id: mesas[0]!.id,
       escopos: [],
       ultimo_heartbeat_em: minsAgo(0),
@@ -268,7 +329,7 @@ export function buildDemoSeedState(
       organizacao_id: DEMO_ORG_ID,
       unidade_id: DEMO_UNIDADE_ID,
       tipo: 'noc',
-      apelido: 'Painel NOC Coordenação',
+      apelido: copy.dispositivos[3],
       mesa_padrao_id: null,
       escopos: [],
       ultimo_heartbeat_em: minsAgo(0),
@@ -433,7 +494,7 @@ export function buildDemoSeedState(
   const skipped = pularPassagem(domainState, {
     mesa_id: mesa2,
     server_now: minsAgo(55),
-    motivo: 'Ausente no salão',
+    motivo: copy.motivoPulo,
   });
   domainState = skipped.state;
   recordEventos(skipped.eventos);

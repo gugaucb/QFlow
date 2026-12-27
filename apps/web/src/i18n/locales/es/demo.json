@@ -1,0 +1,54 @@
+{
+  "pageTitle": "Modo Demostración — QFlow",
+  "loading": "Inicializando demostración local...",
+  "topbar": {
+    "viewModeAriaLabel": "Modo de visualización",
+    "tabs": {
+      "split": "Pantalla dividida",
+      "visao1": "Tótem / Móvil",
+      "visao2": "Panel de Puesto",
+      "visao3": "Pantalla / NOC",
+      "visao4": "Admin"
+    },
+    "templateAriaLabel": "Plantilla de sector",
+    "templates": {
+      "saude": "Clínica",
+      "varejo": "Comercio",
+      "direto": "Directo"
+    },
+    "badge": "Modo demostración local",
+    "emitTestTicket": "Emitir turno de prueba",
+    "resetScenario": "Restablecer escenario"
+  },
+  "quadrants": {
+    "visao1Title": "Tótem y móvil",
+    "visao2Title": "Panel de puesto",
+    "visao3Title": "Pantalla y NOC",
+    "visao4Title": "Administración",
+    "expand": "Expandir",
+    "expandAriaLabel": "Expandir {{title}}",
+    "backToSplit": "Volver a pantalla dividida"
+  },
+  "controls": {
+    "visao1ModeAriaLabel": "Modo de vista 1",
+    "totem": "Tótem",
+    "celular": "Móvil",
+    "trackedTicketAriaLabel": "Turno seguido",
+    "deskSelectAriaLabel": "Puesto en demostración",
+    "pinEntry": "Acceso con PIN",
+    "visao3ModeAriaLabel": "Modo de vista 3",
+    "noc": "Centro de operaciones",
+    "tv": "Pantalla de sala",
+    "adminBanner": "Administración de la sede en modo demostración",
+    "followInCelular": "Seguir en el móvil",
+    "emptyCelularHint": "Emita un turno en el Tótem para seguirlo en el móvil."
+  },
+  "mesaStatus": {
+    "aberta": "Abierto",
+    "pausa": "En pausa",
+    "fechada": "Cerrado"
+  },
+  "ticketCount_zero": "Ningún turno",
+  "ticketCount_one": "{{count}} turno",
+  "ticketCount_other": "{{count}} turnos"
+}

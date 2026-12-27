@@ -70,6 +70,7 @@ test.describe('Modo Demonstração (/demo): Split-Screen 2x2 e Sincronização M
     browser,
   }) => {
     const context = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1440, height: 900 },
     });
 

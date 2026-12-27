@@ -5,7 +5,7 @@ import type {
   FilaDto,
   MesaDto,
 } from '@qflow/contracts';
-import { getNicheTemplate, type TemplateNichoKey } from '@qflow/domain';
+import { getNicheTemplate, type QFlowLocale, type TemplateNichoKey } from '@qflow/domain';
 import { generateUuidV7 } from '../db/schema.js';
 import { toIsoString } from '../http/error-envelope.js';
 
@@ -82,9 +82,10 @@ export async function applyNicheTemplateToUnit(
     readonly organizacaoId: string;
     readonly unidadeId: string;
     readonly templateKey: TemplateNichoKey;
+    readonly locale?: QFlowLocale | string | null;
   },
 ): Promise<AppliedNicheTemplateResult> {
-  const template = getNicheTemplate(params.templateKey);
+  const template = getNicheTemplate(params.templateKey, params.locale);
 
   const filasOut: FilaDto[] = [];
   for (const filaTpl of template.filas_iniciais) {

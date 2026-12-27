@@ -1,18 +1,26 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import { AuthPageLayout, PillButton } from '../components/ui/index.js';
+import { setQFlowLocale, translateApiError, useQFlowLocale } from '../i18n/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
-import { ApiTransportError } from '../transports/api-realtime-transport.js';
 import { aceitarConvite, buscarMe } from '../transports/auth-api.js';
 import { resolveHumanLandingRoute } from './canonical-paths.js';
 
 export function ConvitesRoute() {
+  const { t } = useTranslation(['auth', 'common', 'errors']);
   const { token = '' } = useParams<{ token: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const setHumanSession = useAuthStore((s) => s.setHumanSession);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+
+  useQFlowLocale({
+    urlLangParam: searchParams.get('lang'),
+    documentTitle: t('auth:invite.pageTitle'),
+  });
 
   const [nome, setNome] = useState('');
   const [senha, setSenha] = useState('');
@@ -25,15 +33,15 @@ export function ConvitesRoute() {
     setErrorMessage(null);
 
     if (token.trim().length < 16) {
-      setErrorMessage('Link de convite inválido ou incompleto.');
+      setErrorMessage(t('auth:invite.invalidToken'));
       return;
     }
     if (senha.length < 10) {
-      setErrorMessage('A senha deve ter pelo menos 10 caracteres.');
+      setErrorMessage(t('auth:invite.passwordTooShort'));
       return;
     }
     if (senha !== confirmarSenha) {
-      setErrorMessage('As senhas informadas não coincidem.');
+      setErrorMessage(t('auth:invite.passwordMismatch'));
       return;
     }
 
@@ -52,6 +60,9 @@ export function ConvitesRoute() {
         organizacao: meRes.organizacao ?? null,
         unidades: meRes.unidades,
       });
+      if (meRes.usuario.locale) {
+        await setQFlowLocale(meRes.usuario.locale, { persist: true });
+      }
       navigate(
         resolveHumanLandingRoute({
           papel: meRes.usuario.papel,
@@ -61,11 +72,7 @@ export function ConvitesRoute() {
         { replace: true },
       );
     } catch (err) {
-      if (err instanceof ApiTransportError) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage('Sem conexão com o servidor. Tente novamente.');
-      }
+      setErrorMessage(translateApiError(t, err, 'auth:invite.networkError'));
     } finally {
       setSubmitting(false);
     }
@@ -74,14 +81,14 @@ export function ConvitesRoute() {
   return (
     <AuthPageLayout
       headerLinkTo="/login"
-      headerLinkLabel="Entrar com conta"
+      headerLinkLabel={t('auth:invite.headerLink')}
       maxWidthClass="max-w-md"
     >
       <h1 className="text-[clamp(1.75rem,3vw,2.125rem)] font-bold leading-tight tracking-[-0.025em] text-[var(--qf-ink)]">
-        Aceitar convite
+        {t('auth:invite.title')}
       </h1>
       <p className="mt-2 max-w-[65ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        Defina seu nome e senha de acesso para ativar sua conta de gestão no QFlow.
+        {t('auth:invite.subtitle')}
       </p>
 
       {errorMessage ? (
@@ -99,7 +106,7 @@ export function ConvitesRoute() {
             htmlFor="convite-nome"
             className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
           >
-            Nome completo
+            {t('auth:invite.nameLabel')}
           </label>
           <input
             id="convite-nome"
@@ -109,7 +116,7 @@ export function ConvitesRoute() {
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-2.5 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-            placeholder="Maria Clara Oliveira"
+            placeholder={t('auth:invite.namePlaceholder')}
           />
         </div>
 
@@ -118,7 +125,7 @@ export function ConvitesRoute() {
             htmlFor="convite-senha"
             className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
           >
-            Senha (mínimo 10 caracteres)
+            {t('auth:invite.passwordLabel')}
           </label>
           <input
             id="convite-senha"
@@ -137,7 +144,7 @@ export function ConvitesRoute() {
             htmlFor="convite-confirmar"
             className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
           >
-            Confirmar senha
+            {t('auth:invite.confirmPasswordLabel')}
           </label>
           <input
             id="convite-confirmar"
@@ -158,7 +165,7 @@ export function ConvitesRoute() {
             className="w-full"
             icon={<CheckCircle2 size={18} strokeWidth={2.25} />}
           >
-            {submitting ? 'Ativando conta...' : 'Ativar conta e entrar'}
+            {submitting ? t('auth:invite.submitting') : t('auth:invite.submit')}
           </PillButton>
         </div>
       </form>

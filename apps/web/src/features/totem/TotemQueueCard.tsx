@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { CURATED_SWATCHES } from '@qflow/domain';
 import type { FilaDto } from '@qflow/contracts';
@@ -23,6 +24,7 @@ export function TotemQueueCard({
   isEmittingThis,
   onSelect,
 }: TotemQueueCardProps) {
+  const { t } = useTranslation('totem');
   const swatch = CURATED_SWATCHES[fila.cor_swatch] ?? CURATED_SWATCHES.emerald;
   const inkOnWhite = getSwatchInkOnWhite(fila.cor_swatch);
 
@@ -59,7 +61,7 @@ export function TotemQueueCard({
         <div className="flex shrink-0 items-center gap-3">
           {isEmittingThis ? (
             <span className="text-[length:var(--qf-text-body-base)] font-semibold text-[var(--qf-ink-muted)]">
-              Emitindo...
+              {t('home.emitting')}
             </span>
           ) : (
             <ChevronRight

@@ -3,6 +3,7 @@ import {
   avaliarHorarioFuncionamento,
   formatProximoRetorno,
   type ExpedienteStatus,
+  type ProximoPeriodoFuncionamento,
 } from '@qflow/domain';
 export { getSwatchInkOnWhite } from '../../styles/swatches.js';
 
@@ -10,6 +11,7 @@ export const LANDSCAPE_TWO_COL_MIN_WIDTH = 900;
 export const TOTEM_RETURN_SECONDS_PAPERLESS = 12;
 export const TOTEM_RETURN_SECONDS_PRINT = 7;
 export const TOTEM_EXTEND_SECONDS = 15;
+export const TOTEM_IDLE_RESET_SECONDS = 30;
 
 export interface TotemGridLayout {
   columns: 1 | 2;
@@ -26,6 +28,7 @@ export interface TotemOperationalBlock {
   reason: TotemOperationalBlockReason;
   title: string;
   message: string;
+  proximoPeriodo?: ProximoPeriodoFuncionamento | null;
 }
 
 function filaRank(fila: FilaDto): number {
@@ -138,6 +141,7 @@ export function getTotemOperationalBlock(
         reason: 'fora_horario_funcionamento',
         title: 'Fora do horário de atendimento',
         message: formatProximoRetorno(avaliacao.proximoPeriodo),
+        proximoPeriodo: avaliacao.proximoPeriodo,
       };
     }
   }

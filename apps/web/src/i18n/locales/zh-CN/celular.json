@@ -1,0 +1,88 @@
+{
+  "pageTitle": "我的叫号进度 — QFlow",
+  "lookupPageTitle": "查询我的号码 — QFlow",
+  "shell": {
+    "footerNote": "无需注册即可查询"
+  },
+  "waiting": {
+    "title": "我的叫号进度",
+    "loading": "正在实时加载您的排队位置...",
+    "position_zero": "下一位就是您",
+    "position_other": "您前面还有 {{count}} 位",
+    "progressAriaLabel": "候诊进度",
+    "priorityNotice": "如遇优先号码插队，您的顺序可能会有所变动。",
+    "stageWithDestination": "{{stage}} · 正在等待 {{destination}}",
+    "stageOnly": "正在等待 {{target}}",
+    "stageFallback": "正在等待叫号"
+  },
+  "notices": {
+    "devolucaoPausa": "窗口已暂停服务，您的号码已保留优先级返回队列等待。",
+    "reencaminhado": "您的号码已转至 {{destination}}。",
+    "reencaminhadoGeneric": "您的号码已转至其他去向。",
+    "novaEtapa": "您已进入 {{stage}}（{{destination}}）。",
+    "novaEtapaGeneric": "您已进入 {{stage}}。",
+    "reinserido": "您的号码已重新加入等待队列。"
+  },
+  "audio": {
+    "activateButton": "开启语音和声音提醒",
+    "activateHint": "使用中文语音提醒，并在叫号前保持屏幕常亮。",
+    "mutedInAlert": "当前页面的声音提醒已静音。",
+    "keepVisibleInAlert": "请保持此页面显示，直至到达对应窗口。",
+    "mutedTitle": "声音提醒已静音",
+    "activeTitle": "语音和声音提醒已开启",
+    "wakeLockOn": "等待期间将保持屏幕常亮。",
+    "wakeLockOff": "请保持此标签页打开以收听叫号。",
+    "unmuteButton": "取消静音",
+    "muteButton": "静音",
+    "voiceUnavailableNotice": "此设备未安装当前语言的语音包，提示音、震动和视觉提醒仍正常工作。"
+  },
+  "turnAlert": {
+    "title": "已轮到您",
+    "ticketLabel": "您的号码",
+    "goToLabel": "请前往",
+    "destinationFallback": "服务窗口"
+  },
+  "status": {
+    "ticketLabel": "号码",
+    "lookupAnother": "查询其他号码",
+    "pulada": {
+      "title": "您的号码已过号",
+      "body": "叫号期间未检测到到场记录，请前往服务台咨询是否可以重新安排办理。"
+    },
+    "concluida": {
+      "title": "办理已完成",
+      "body": "该号码的所有办理环节已全部完成，感谢您的光临。"
+    },
+    "expirada": {
+      "title": "营业日已结束",
+      "body": "该门店今日服务时间已结束，此号码不再处于等待状态。"
+    },
+    "tokenExpiredDayEnded": {
+      "title": "链接已随营业结束关闭",
+      "body": "门店营业日已结束，此进度查询链接已失效。"
+    },
+    "tokenExpired": {
+      "title": "查询链接已过期",
+      "body": "此链接已失效。如已重新取号，请使用号码和校验码在门店页面查询。"
+    },
+    "offlineInitial": {
+      "title": "无法连接至门店",
+      "body": "请检查您的网络连接。恢复连接后，排队位置将自动显示。"
+    }
+  },
+  "lookup": {
+    "title": "查询我的号码",
+    "subtitle": "请输入您的号码以及凭条上显示的 4 位校验码。",
+    "ticketLabel": "号码",
+    "ticketPlaceholder": "例如：P-042",
+    "verifierLabel": "校验码",
+    "verifierPlaceholder": "例如：7K9M",
+    "verifierHint": "凭条上的 4 位字符（不包含 0、O、1、I、L）。",
+    "invalidTicketFormat": "请按正确格式输入号码（例如：P-042）。",
+    "invalidVerifierLength": "请输入 4 位校验码。",
+    "invalidVerifierChars": "校验码无效（不包含字符 0、O、1、I、L）。",
+    "notFoundError": "未找到对应的号码或校验码。",
+    "submitting": "查询中...",
+    "submit": "查看排队进度"
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "title": "运营监控中心",
+  "pageTitle": "运营监控中心 — QFlow",
+  "authError": {
+    "pairDevice": "配对设备",
+    "goToLogin": "前往登录"
+  },
+  "session": {
+    "defaultDeviceName": "已配对监控大屏"
+  },
+  "header": {
+    "selectUnitAriaLabel": "选择门店",
+    "filterStageAriaLabel": "按环节筛选",
+    "allStages": "全部环节"
+  },
+  "incidents": {
+    "ariaLabel": "当前运营异常",
+    "deviceOfflineTitle": "设备离线：{{name}}",
+    "deviceOfflineDetail": "超过 45 秒无信号（{{type}}）",
+    "pinLockedTitle": "PIN 已锁定：{{name}}",
+    "pinLockedDetail": "连续 5 次输入错误后自动锁定"
+  },
+  "kpis": {
+    "ariaLabel": "营业日核心指标",
+    "queueNow": {
+      "label": "当前排队",
+      "overSla_zero": "0 个超出 SLA",
+      "overSla_other": "{{count}} 个超出 SLA"
+    },
+    "inService": {
+      "label": "办理中",
+      "openFraction": "{{active}} / {{open}} 已开启",
+      "pausedAndClosed": "{{paused}} 暂停 · {{closed}} 关闭"
+    },
+    "tma": {
+      "label": "平均办理时长",
+      "aboveTarget": "超过目标（{{minutes}} 分钟）",
+      "stageTarget": "环节目标：{{minutes}} 分钟",
+      "defaultHint": "每个办理节点的平均时长"
+    },
+    "completionRate": {
+      "label": "完成率",
+      "breakdown": "{{completed}} 已完成 · {{skipped}} 已过号"
+    }
+  },
+  "compact": {
+    "ariaLabel": "监控中心视图",
+    "flow": "流程图",
+    "charts": "图表"
+  },
+  "flow": {
+    "ariaLabel": "实时运营流程",
+    "title": "实时运营流程",
+    "svgAriaLabel": "共 {{count}} 列的运营流程图",
+    "legend": {
+      "calling": "叫号中（5秒）",
+      "inService": "办理中",
+      "alert": "SLA 或时长目标预警"
+    },
+    "columns": {
+      "entry": "入口",
+      "forwarded": "已转接",
+      "queues": "队列",
+      "destinations": "去向",
+      "counters": "窗口",
+      "countersStage1": "窗口（第1环节）",
+      "stage2Plus": "第2环节及以上",
+      "outcome": "结果"
+    },
+    "nodes": {
+      "entryTitle": "前台 / 取号机",
+      "forwardedTitle": "已转接",
+      "inServiceDay": "本营业日 {{count}} 条",
+      "waitingTotal": "{{count}} 等待中",
+      "waitingShort": "{{count}} 等待",
+      "slaExceeded": "SLA 超时（{{count}}）",
+      "slaMinutes": "SLA {{minutes}} 分钟",
+      "noSla": "无 SLA",
+      "tmaAboveTarget": "办理时长超标",
+      "available": "空闲可用",
+      "completedTitle": "已完成",
+      "completedSubtitle": "本营业日已办结",
+      "skippedTitle": "已过号",
+      "skippedSubtitle": "叫号未到",
+      "visits_zero": "0 个办理节点",
+      "visits_other": "{{count}} 个办理节点"
+    },
+    "mesaState": {
+      "aberta_livre": "开启 / 空闲",
+      "ocupada": "办理中",
+      "chamando": "叫号中",
+      "pausa": "暂停",
+      "fechada": "已关闭"
+    },
+    "details": {
+      "ariaLabel": "{{title}} 详情",
+      "subtitle": "只读查看",
+      "close": "关闭",
+      "closeAriaLabel": "关闭详情",
+      "visitsInScope": "范围内办理节点",
+      "waitingNow": "当前等待",
+      "inServiceNow": "当前办理中",
+      "destination": "去向",
+      "waiting": "等待中",
+      "configuredSla": "SLA 配置",
+      "overSla": "超出 SLA",
+      "queue": "队列",
+      "counter": "窗口",
+      "state": "状态",
+      "attendant": "工作人员",
+      "noAttendant": "暂无人员",
+      "activeTicket": "当前号码",
+      "none": "无",
+      "counterTma": "窗口平均时长",
+      "stageTmaTarget": "环节时长目标",
+      "noTarget": "无目标",
+      "outcome": "结果",
+      "totalInScope": "范围内合计"
+    }
+  },
+  "charts": {
+    "ariaLabel": "分析图表",
+    "hourly": {
+      "title": "每小时取号与完成对比",
+      "entries": "取号",
+      "completed": "已完成",
+      "empty": "当前范围内暂无记录。"
+    },
+    "queues": {
+      "title": "队列分布",
+      "subtitle": "已办理与等待号码占比",
+      "empty": "当前范围内暂未发号。"
+    },
+    "tma": {
+      "title": "各窗口平均办理时长",
+      "stageAverage": "环节平均：{{duration}}",
+      "targetLabel": "目标时长：{{minutes}} 分钟",
+      "targetShort": "目标",
+      "averageShort": "平均",
+      "minutesShort": "{{value}} 分钟",
+      "seriesName": "平均时长",
+      "empty": "暂无已完成办理用于计算平均时长。"
+    }
+  },
+  "duration": {
+    "seconds": "{{s}}秒",
+    "minutes": "{{m}}分",
+    "minutesSeconds": "{{m}}分{{s}}秒"
+  }
+}

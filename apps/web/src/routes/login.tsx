@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { LogIn } from 'lucide-react';
 import { AuthPageLayout, PillButton } from '../components/ui/index.js';
+import { setQFlowLocale, translateApiError, useQFlowLocale } from '../i18n/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
-import { ApiTransportError } from '../transports/api-realtime-transport.js';
 import { buscarMe, loginHumano } from '../transports/auth-api.js';
 import { initHumanSessionSync } from '../transports/human-session-manager.js';
 import {
@@ -13,10 +14,16 @@ import {
 } from './canonical-paths.js';
 
 export function LoginRoute() {
+  const { t } = useTranslation(['auth', 'common', 'errors']);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const setHumanSession = useAuthStore((s) => s.setHumanSession);
   const syncFromServerNow = useConnectionStore((s) => s.syncFromServerNow);
+
+  useQFlowLocale({
+    urlLangParam: searchParams.get('lang'),
+    documentTitle: t('auth:login.pageTitle'),
+  });
 
   useEffect(() => {
     initHumanSessionSync();
@@ -45,6 +52,9 @@ export function LoginRoute() {
         organizacao: meRes.organizacao ?? null,
         unidades: meRes.unidades,
       });
+      if (meRes.usuario.locale) {
+        await setQFlowLocale(meRes.usuario.locale, { persist: true });
+      }
       const safeNext = sanitizeNextPath(searchParams.get('next'));
       navigate(
         safeNext ??
@@ -56,11 +66,7 @@ export function LoginRoute() {
         { replace: true },
       );
     } catch (err) {
-      if (err instanceof ApiTransportError) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage('Sem conexão com o servidor. Tente novamente.');
-      }
+      setErrorMessage(translateApiError(t, err, 'auth:login.networkError'));
     } finally {
       setSubmitting(false);
     }
@@ -69,14 +75,14 @@ export function LoginRoute() {
   return (
     <AuthPageLayout
       headerLinkTo="/parear"
-      headerLinkLabel="Parear dispositivo"
+      headerLinkLabel={t('auth:login.headerLink')}
       maxWidthClass="max-w-md"
     >
       <h1 className="text-[clamp(1.75rem,3vw,2.125rem)] font-bold leading-tight tracking-[-0.025em] text-[var(--qf-ink)]">
-        Entrar no QFlow
+        {t('auth:login.title')}
       </h1>
       <p className="mt-2 max-w-[65ch] text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-        Acesse a operação da sua Unidade, Organização ou Painel da Mesa.
+        {t('auth:login.subtitle')}
       </p>
 
       {errorMessage ? (
@@ -94,7 +100,7 @@ export function LoginRoute() {
             htmlFor="login-email"
             className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
           >
-            E-mail
+            {t('auth:login.emailLabel')}
           </label>
           <input
             id="login-email"
@@ -104,7 +110,7 @@ export function LoginRoute() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-2.5 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-            placeholder="nome@organizacao.com.br"
+            placeholder={t('auth:login.emailPlaceholder')}
           />
         </div>
 
@@ -113,7 +119,7 @@ export function LoginRoute() {
             htmlFor="login-senha"
             className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
           >
-            Senha
+            {t('auth:login.passwordLabel')}
           </label>
           <input
             id="login-senha"
@@ -134,7 +140,7 @@ export function LoginRoute() {
             className="w-full"
             icon={<LogIn size={18} strokeWidth={2.25} />}
           >
-            {submitting ? 'Entrando...' : 'Entrar'}
+            {submitting ? t('auth:login.submitting') : t('auth:login.submit')}
           </PillButton>
         </div>
       </form>

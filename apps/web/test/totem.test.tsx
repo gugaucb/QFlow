@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   EmitirSenhaResponse,
   FilaDto,
@@ -12,6 +12,7 @@ import type {
 } from '@qflow/contracts';
 import { createDefaultHorariosFuncionamento, type CorSwatchKey } from '@qflow/domain';
 import { TotemView } from '../src/features/totem/TotemView.js';
+import { i18n } from '../src/i18n/index.js';
 import { encodeQrMatrix, renderQrSvgPaths } from '../src/lib/qr-code.js';
 import {
   PRINT_80MM_PAGE_RULE,
@@ -215,6 +216,10 @@ function installWebAudioMock() {
 }
 
 describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
+  beforeAll(async () => {
+    await i18n.loadNamespaces('totem');
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(NOW_ISO));
@@ -442,7 +447,7 @@ describe('Visão 1 — Totem Assistivo WCAG AAA e Impressão 80mm', () => {
     });
     expect(seenKeys).toHaveLength(1);
     expect(audio.startSpy).toHaveBeenCalledTimes(2); // 1 chime = 2 tones
-    expect(screen.getByRole('alert')).toHaveTextContent(/Falha temporária/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Erro interno inesperado/i);
 
     // Retry same queue E -> must reuse exact same Idempotency-Key, and second rapid click must be blocked
     await act(async () => {

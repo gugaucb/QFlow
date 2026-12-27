@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Maximize2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export interface DemoQuadrantProps {
   readonly testId: string;
@@ -23,6 +24,8 @@ export function DemoQuadrant({
   onExpand,
   children,
 }: DemoQuadrantProps) {
+  const { t } = useTranslation('demo');
+
   return (
     <section
       data-testid={testId}
@@ -49,7 +52,7 @@ export function DemoQuadrant({
 
         <button
           type="button"
-          aria-label={`Expandir ${title}`}
+          aria-label={t('quadrants.expandAriaLabel', { title })}
           onClick={onExpand}
           className={`qf-transition-colors inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[length:var(--qf-text-body-sm)] font-semibold ${
             darkHeader
@@ -58,7 +61,7 @@ export function DemoQuadrant({
           }`}
         >
           <Maximize2 size={14} strokeWidth={2.25} aria-hidden="true" />
-          <span>Expandir</span>
+          <span>{t('quadrants.expand')}</span>
         </button>
       </div>
 

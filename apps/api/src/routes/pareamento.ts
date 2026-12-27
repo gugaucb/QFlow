@@ -110,7 +110,7 @@ export async function registerPareamentoRoutes(
         throw new ApiHttpError(
           500,
           'INTERNAL_ERROR',
-          'Não foi possível gerar código de pareamento único',
+          'Unable to generate a unique pairing code',
         );
       });
 
@@ -143,7 +143,7 @@ export async function registerPareamentoRoutes(
     `;
     const lookup = lookupRows[0];
     if (!lookup) {
-      throw new ApiHttpError(404, 'NOT_FOUND', 'Código de pareamento não encontrado');
+      throw new ApiHttpError(404, 'NOT_FOUND', 'Pairing code not found');
     }
 
     const serverNowDate = new Date(lookup.server_now);
@@ -194,7 +194,7 @@ export async function registerPareamentoRoutes(
           throw new ApiHttpError(
             403,
             'ORG_SUSPENDED',
-            'Organização suspensa. Pareamento bloqueado.',
+            'Organization is suspended. Pairing is blocked.',
           );
         }
 
@@ -206,12 +206,12 @@ export async function registerPareamentoRoutes(
         `;
         const pairRow = pairRows[0];
         if (!pairRow || !pairRow.dispositivo_id) {
-          throw new ApiHttpError(404, 'NOT_FOUND', 'Código de pareamento não encontrado');
+          throw new ApiHttpError(404, 'NOT_FOUND', 'Pairing code not found');
         }
 
         const deviceRows = await tx<DispositivoContextoDbRow[]>`
           SELECT
-            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.mesa_padrao_id,
+            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.locale, d.mesa_padrao_id,
             d.ultimo_heartbeat_em, d.revogado_em, d.criado_em,
             o.slug AS organizacao_slug, o.nome AS organizacao_nome,
             u.slug AS unidade_slug, u.nome AS unidade_nome
@@ -223,13 +223,13 @@ export async function registerPareamentoRoutes(
         `;
         const deviceRow = deviceRows[0];
         if (!deviceRow) {
-          throw new ApiHttpError(404, 'NOT_FOUND', 'Dispositivo pareado não encontrado');
+          throw new ApiHttpError(404, 'NOT_FOUND', 'Paired device not found');
         }
         if (deviceRow.revogado_em !== null) {
           throw new ApiHttpError(
             401,
             'DEVICE_REVOKED',
-            'Dispositivo pareado foi revogado',
+            'Paired device has been revoked',
           );
         }
 

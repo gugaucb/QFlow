@@ -267,9 +267,11 @@ test.describe('Matriz Automatizada de Vazamento Zero LGPD na TV de Salão', () =
     );
 
     const adminCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1280, height: 800 },
     });
     const tvCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1280, height: 720 },
     });
 

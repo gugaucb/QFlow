@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import {
   aceitarConviteInputSchema,
+  atualizarMeuLocaleInputSchema,
   loginInputSchema,
   type OrganizacaoResumoDto,
 } from '@qflow/contracts';
@@ -178,19 +179,19 @@ export async function registerAuthRoutes(
       const lookup = lookupRows[0];
 
       if (!lookup || !lookup.ativo) {
-        throw new ApiHttpError(401, 'UNAUTHORIZED', 'E-mail ou senha inválidos');
+        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Invalid email or password');
       }
 
       const validPassword = await verifyPassword(input.senha, lookup.senha_hash);
       if (!validPassword) {
-        throw new ApiHttpError(401, 'UNAUTHORIZED', 'E-mail ou senha inválidos');
+        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Invalid email or password');
       }
 
       if (lookup.papel !== 'super_admin' && lookup.organizacao_status === 'suspensa') {
         throw new ApiHttpError(
           403,
           'ORG_SUSPENDED',
-          'Organização suspensa. Contate o suporte da plataforma.',
+          'Organization is suspended. Contact platform support.',
         );
       }
 
@@ -202,14 +203,14 @@ export async function registerAuthRoutes(
 
       const runInTx = async (tx: postgres.Sql) => {
         const userRows = await tx<UsuarioDbRow[]>`
-          SELECT id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+          SELECT id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
           FROM usuarios
           WHERE id = ${lookup.usuario_id}
           LIMIT 1
         `;
         const userRow = userRows[0];
         if (!userRow || !userRow.ativo) {
-          throw new ApiHttpError(401, 'UNAUTHORIZED', 'E-mail ou senha inválidos');
+          throw new ApiHttpError(401, 'UNAUTHORIZED', 'Invalid email or password');
         }
 
         await insertRefreshSession(tx, {
@@ -264,7 +265,7 @@ export async function registerAuthRoutes(
     async (request, reply) => {
       const rawRefresh = request.cookies?.[REFRESH_COOKIE_NAME];
       if (typeof rawRefresh !== 'string' || rawRefresh.trim() === '') {
-        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Refresh token ausente');
+        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Missing refresh token');
       }
 
       const tokenHash = sha256Hex(rawRefresh.trim());
@@ -345,7 +346,7 @@ export async function registerAuthRoutes(
         throw new ApiHttpError(
           401,
           'UNAUTHORIZED',
-          'Sessão inválida, expirada ou revogada por reuso',
+          'Session is invalid, expired, or revoked due to reuse',
         );
       }
 
@@ -353,7 +354,7 @@ export async function registerAuthRoutes(
         throw new ApiHttpError(
           403,
           'ORG_SUSPENDED',
-          'Organização suspensa. Renovação de sessão bloqueada.',
+          'Organization is suspended. Session renewal is blocked.',
         );
       }
 
@@ -432,16 +433,16 @@ export async function registerAuthRoutes(
         `;
         const invite = inviteRows[0];
         if (!invite) {
-          throw new ApiHttpError(404, 'NOT_FOUND', 'Convite não encontrado');
+          throw new ApiHttpError(404, 'NOT_FOUND', 'Invite not found');
         }
         if (invite.aceito_em !== null) {
-          throw new ApiHttpError(409, 'VALIDATION_ERROR', 'Convite já utilizado');
+          throw new ApiHttpError(409, 'VALIDATION_ERROR', 'Invite already used');
         }
         if (invite.expired) {
-          throw new ApiHttpError(410, 'TOKEN_EXPIRED', 'Convite expirado');
+          throw new ApiHttpError(410, 'TOKEN_EXPIRED', 'Invite expired');
         }
         if (invite.org_status === 'suspensa') {
-          throw new ApiHttpError(403, 'ORG_SUSPENDED', 'Organização suspensa');
+          throw new ApiHttpError(403, 'ORG_SUSPENDED', 'Organization is suspended');
         }
 
         let userRow: UsuarioDbRow;
@@ -459,7 +460,7 @@ export async function registerAuthRoutes(
               ${invite.papel},
               true
             )
-            RETURNING id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+            RETURNING id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
           `;
           userRow = insertedUsers[0]!;
         } catch (error) {
@@ -467,7 +468,7 @@ export async function registerAuthRoutes(
             throw new ApiHttpError(
               409,
               'VALIDATION_ERROR',
-              'Já existe um usuário cadastrado com este e-mail',
+              'A user with this email already exists',
             );
           }
           throw error;
@@ -514,14 +515,14 @@ export async function registerAuthRoutes(
 
     const runInTx = async (tx: postgres.Sql) => {
       const userRows = await tx<UsuarioDbRow[]>`
-        SELECT id, organizacao_id, nome, email, papel, ativo, criado_em, atualizado_em
+        SELECT id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
         FROM usuarios
         WHERE id = ${human.usuarioId}
         LIMIT 1
       `;
       const userRow = userRows[0];
       if (!userRow) {
-        throw new ApiHttpError(401, 'UNAUTHORIZED', 'Usuário não encontrado');
+        throw new ApiHttpError(401, 'UNAUTHORIZED', 'User not found');
       }
 
       let organizacao: OrganizacaoResumoDto | null = null;
@@ -534,7 +535,7 @@ export async function registerAuthRoutes(
         `;
         const orgRow = orgRows[0];
         if (!orgRow) {
-          throw new ApiHttpError(401, 'UNAUTHORIZED', 'Organização não encontrada');
+          throw new ApiHttpError(401, 'UNAUTHORIZED', 'Organization not found');
         }
         organizacao = {
           id: orgRow.id,
@@ -585,4 +586,42 @@ export async function registerAuthRoutes(
         ),
       );
   });
+
+  app.patch(
+    '/api/v1/auth/me/locale',
+    { bodyLimit: authBodyLimit },
+    async (request, reply) => {
+      const human = await authenticateHuman(request, context);
+      const input = atualizarMeuLocaleInputSchema.parse(request.body);
+
+      const runInTx = async (tx: postgres.Sql) => {
+        const updatedRows = await tx<UsuarioDbRow[]>`
+          UPDATE usuarios
+          SET locale = ${input.locale}, atualizado_em = NOW()
+          WHERE id = ${human.usuarioId}
+          RETURNING id, organizacao_id, nome, email, papel, locale, ativo, criado_em, atualizado_em
+        `;
+        const userRow = updatedRows[0];
+        if (!userRow) {
+          throw new ApiHttpError(401, 'UNAUTHORIZED', 'User not found');
+        }
+        const serverNow = await fetchServerNow(tx);
+        return {
+          usuario: mapUsuarioRow(userRow, human.unidadeIds),
+          serverNow,
+        };
+      };
+
+      const result =
+        human.papel === 'super_admin'
+          ? await dbRuntime.withPlatformAdminTransaction(runInTx)
+          : await dbRuntime.withTenantTransaction(human.organizacaoId!, runInTx);
+
+      return reply
+        .code(200)
+        .send(
+          createSuccessEnvelope({ usuario: result.usuario }, result.serverNow),
+        );
+    },
+  );
 }

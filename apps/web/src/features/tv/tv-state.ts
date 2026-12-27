@@ -1,10 +1,10 @@
-import { CURATED_SWATCHES, type CorSwatchKey } from '@qflow/domain';
+import { CURATED_SWATCHES, type CorSwatchKey, type QFlowLocale } from '@qflow/domain';
 import type {
   StreamOrganizacaoMeta,
-  StreamUnidadeMeta,
   TvChamadaItem,
   TvEscopoAtivo,
   TvStreamSnapshot,
+  TvStreamUnidadeMeta,
 } from '@qflow/contracts';
 import {
   parseTvMediaSource,
@@ -20,12 +20,14 @@ export interface TvUnitConfigState {
   voz_sintetizada: boolean;
   modo_privacidade_lgpd: boolean;
   recepcao_aberta: boolean;
+  locale?: QFlowLocale;
+  timezone?: string;
   escopo_ativo?: TvEscopoAtivo;
 }
 
 export interface TvViewState {
   organizacao: StreamOrganizacaoMeta | null;
-  unidade: StreamUnidadeMeta | null;
+  unidade: TvStreamUnidadeMeta | null;
   escopoAtivo: TvEscopoAtivo | null;
   history: TvChamadaItem[];
   displayedCurrent: TvChamadaItem | null;
@@ -77,6 +79,8 @@ export function applyTvSnapshot(
       voz_sintetizada: snapshot.voz_sintetizada,
       modo_privacidade_lgpd: snapshot.modo_privacidade_lgpd,
       recepcao_aberta: snapshot.recepcao_aberta,
+      ...(snapshot.unidade?.locale ? { locale: snapshot.unidade.locale } : {}),
+      ...(snapshot.unidade?.timezone ? { timezone: snapshot.unidade.timezone } : {}),
     },
     mediaFailed: urlChanged ? false : state.mediaFailed,
   };
@@ -88,8 +92,20 @@ export function applyTvUnitConfig(
 ): TvViewState {
   const urlChanged =
     config.video_propaganda_url !== state.config.video_propaganda_url;
+  const nextLocale = config.locale ?? state.config.locale;
+  const nextTimezone = config.timezone ?? state.config.timezone;
+  const nextUnidade =
+    (config.locale || config.timezone) && state.unidade
+      ? {
+          ...state.unidade,
+          ...(config.locale ? { locale: config.locale } : {}),
+          ...(config.timezone ? { timezone: config.timezone } : {}),
+        }
+      : state.unidade;
+
   return {
     ...state,
+    unidade: nextUnidade,
     escopoAtivo: config.escopo_ativo ?? state.escopoAtivo,
     config: {
       midia_tv: config.midia_tv,
@@ -97,22 +113,31 @@ export function applyTvUnitConfig(
       voz_sintetizada: config.voz_sintetizada,
       modo_privacidade_lgpd: config.modo_privacidade_lgpd,
       recepcao_aberta: config.recepcao_aberta,
+      ...(nextLocale ? { locale: nextLocale } : {}),
+      ...(nextTimezone ? { timezone: nextTimezone } : {}),
     },
     mediaFailed: urlChanged ? false : state.mediaFailed,
   };
 }
 
+export interface TvScopeLabelStrings {
+  readonly filteredGeneric: string;
+  readonly filteredLabels: (labels: string) => string;
+}
+
 export function formatTvScopeLabel(
   escopoAtivo: TvEscopoAtivo | null,
   modoPrivacidadeLgpd: boolean,
+  strings?: TvScopeLabelStrings,
 ): string | null {
   if (!escopoAtivo || !escopoAtivo.filtrado) {
     return null;
   }
   if (modoPrivacidadeLgpd || escopoAtivo.rotulos.length === 0) {
-    return 'Painel filtrado por área';
+    return strings?.filteredGeneric ?? 'Painel filtrado por área';
   }
-  return `Filtro: ${escopoAtivo.rotulos.join(', ')}`;
+  const joined = escopoAtivo.rotulos.join(', ');
+  return strings?.filteredLabels ? strings.filteredLabels(joined) : `Filtro: ${joined}`;
 }
 
 export function resolveEffectiveStageMode(state: TvViewState): {
@@ -156,7 +181,11 @@ export function getTvSwatchAccent(
   return theme === 'dark' ? swatch.dark_accent : swatch.light_bg;
 }
 
-export function formatTvServerTime(serverNowMs: number): {
+export function formatTvServerTime(
+  serverNowMs: number,
+  locale: QFlowLocale = 'pt-BR',
+  timeZone?: string | null,
+): {
   clock: string;
   dateLabel: string;
 } {
@@ -164,29 +193,61 @@ export function formatTvServerTime(serverNowMs: number): {
   if (Number.isNaN(date.getTime())) {
     return { clock: '--:--', dateLabel: '' };
   }
-  const clock = new Intl.DateTimeFormat('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date);
-  const dateLabel = new Intl.DateTimeFormat('pt-BR', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-  })
-    .format(date)
-    .replace(/\.$/, '');
-  return { clock, dateLabel };
+  const tzOption = timeZone ? { timeZone } : {};
+  try {
+    const clock = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...tzOption,
+    }).format(date);
+    const dateLabel = new Intl.DateTimeFormat(locale, {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      ...tzOption,
+    })
+      .format(date)
+      .replace(/\.$/, '');
+    return { clock, dateLabel };
+  } catch {
+    const clock = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+    const dateLabel = new Intl.DateTimeFormat(locale, {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+    })
+      .format(date)
+      .replace(/\.$/, '');
+    return { clock, dateLabel };
+  }
 }
 
-export function formatTvCallTime(isoTimestamp: string): string {
+export function formatTvCallTime(
+  isoTimestamp: string,
+  locale: QFlowLocale = 'pt-BR',
+  timeZone?: string | null,
+): string {
   const ms = Date.parse(isoTimestamp);
   if (Number.isNaN(ms)) {
     return '--:--';
   }
-  return new Intl.DateTimeFormat('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(ms));
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(ms));
+  } catch {
+    return new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(ms));
+  }
 }

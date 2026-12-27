@@ -1,0 +1,68 @@
+{
+  "title": "Plataforma QFlow",
+  "pageTitle": "Plataforma QFlow",
+  "loadingMessage": "Carregando provisionamento da plataforma...",
+  "subtitle": "Provisionamento de Organizações, convites de 24h e governança das Organizações.",
+  "header": {
+    "lightMode": "Modo claro",
+    "darkMode": "Modo escuro",
+    "signOut": "Sair"
+  },
+  "actions": {
+    "newOrg": "Nova organização",
+    "sendInvite": "Enviar convite",
+    "resendInvite": "Reenviar convite",
+    "reactivate": "Reativar",
+    "suspend": "Suspender",
+    "dismiss": "Dispensar",
+    "cancel": "Cancelar",
+    "copyLink": "Copiar link",
+    "done": "Concluir"
+  },
+  "table": {
+    "heading": "Organizações ({{count}})",
+    "colOrg": "Organização",
+    "colSlug": "Slug",
+    "colStatus": "Status",
+    "colCreatedAt": "Criada em",
+    "colActions": "Ações",
+    "empty": "Nenhuma Organização provisionada ainda.",
+    "statusActive": "Ativa",
+    "statusSuspended": "Suspensa"
+  },
+  "feedback": {
+    "orgCreated": "Organização {{name}} criada.",
+    "inviteGenerated": "Convite válido por 24h gerado para {{email}}.",
+    "orgSuspended": "Organização {{name}} suspensa.",
+    "orgReactivated": "Organização {{name}} reativada.",
+    "inviteCopied": "Link de convite copiado.",
+    "statusUpdateFailed": "Falha ao atualizar status."
+  },
+  "createOrgModal": {
+    "title": "Nova organização",
+    "nameLabel": "Nome da organização",
+    "namePlaceholder": "Ex.: Rede Saúde Paulista",
+    "slugLabel": "Slug identificador",
+    "slugPlaceholder": "rede-saude-paulista",
+    "submit": "Criar organização",
+    "validation": {
+      "nameRequired": "Informe o nome da Organização.",
+      "slugInvalid": "O slug deve ter entre 2 e 63 caracteres usando letras minúsculas, números e hífens simples.",
+      "createFailed": "Falha ao criar Organização."
+    }
+  },
+  "inviteModal": {
+    "title": "Convidar primeiro administrador: {{name}}",
+    "description": "Gera um convite de uso único para o primeiro administrador da Organização, válido por 24 horas.",
+    "linkLabel": "Link do convite (expira em 24 horas)",
+    "emailLabel": "E-mail do administrador da Organização",
+    "emailPlaceholder": "gestor@organizacao.com.br",
+    "submit": "Gerar convite de 24h",
+    "generateFailed": "Falha ao gerar convite."
+  },
+  "suspendModal": {
+    "title": "Suspender organização: {{name}}",
+    "description": "Usuários e dispositivos desta Organização ficarão bloqueados até a reativação.",
+    "confirm": "Confirmar suspensão"
+  }
+}

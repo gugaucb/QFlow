@@ -2,7 +2,7 @@
 @import "./print-80mm.css";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --color-qf-bg: var(--qf-bg);
@@ -116,7 +116,7 @@
   --qf-swatch-slate-dark: #cbd5e1;
 
   /* Strict 2-Family Typography & Scale (hard floor >= 13px) */
-  --qf-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --qf-font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --qf-font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --qf-text-ticket-display: 5rem;

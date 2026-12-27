@@ -9,6 +9,9 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @qflow/domain --filter @qflow/contracts build && pnpm -r typecheck && tsc -p tsconfig.e2e.json --noEmit",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:i18n:cli": "i18next-cli status",
+    "check:i18n:lint": "i18next-cli lint",
     "test": "pnpm -r test",
     "test:e2e": "playwright test"
   },
@@ -17,6 +20,7 @@
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.15.0",
     "fast-check": "^3.23.2",
+    "i18next-cli": "^1.100.0",
     "typescript": "^5.8.3",
     "vitest": "^3.1.1"
   }

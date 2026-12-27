@@ -1,10 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
-  DIA_SEMANA_LABELS,
   DIAS_SEMANA_ORDEM_UI,
   MAX_PERIODOS_POR_DIA,
   createDefaultHorariosFuncionamento,
-  formatHorariosFuncionamentoResumo,
   parseHoraMinuto,
   validateHorariosFuncionamento,
   type DiaSemanaKey,
@@ -55,8 +54,38 @@ export function OperatingHoursEditor({
   disabled = false,
   idPrefix = 'operating-hours',
 }: OperatingHoursEditorProps) {
+  const { t } = useTranslation('admin');
   const validation = value ? validateHorariosFuncionamento(value) : null;
-  const summary = value ? formatHorariosFuncionamentoResumo(value) : '';
+  const summary = value
+    ? (() => {
+        const groups: Array<{ startDia: DiaSemanaKey; endDia: DiaSemanaKey; text: string }> = [];
+        for (const dia of DIAS_SEMANA_ORDEM_UI) {
+          const periods = [...(value[dia] ?? [])].sort((a, b) => a.inicio.localeCompare(b.inicio));
+          if (periods.length === 0) continue;
+          const text = periods.map((p) => `${p.inicio}–${p.fim}`).join(', ');
+          const prev = groups[groups.length - 1];
+          if (
+            prev &&
+            prev.text === text &&
+            DIAS_SEMANA_ORDEM_UI.indexOf(prev.endDia) + 1 === DIAS_SEMANA_ORDEM_UI.indexOf(dia)
+          ) {
+            prev.endDia = dia;
+          } else {
+            groups.push({ startDia: dia, endDia: dia, text });
+          }
+        }
+        if (groups.length === 0) return t('operatingHours.closed');
+        return groups
+          .map((g) => {
+            const label =
+              g.startDia === g.endDia
+                ? t(`weekdaysShort.${g.startDia}`)
+                : `${t(`weekdaysShort.${g.startDia}`)}–${t(`weekdaysShort.${g.endDia}`)}`;
+            return `${label}: ${g.text}`;
+          })
+          .join(' · ');
+      })()
+    : '';
 
   function handleToggleEnabled(enabled: boolean) {
     if (enabled) {
@@ -138,15 +167,15 @@ export function OperatingHoursEditor({
         checked={value !== null}
         onChange={handleToggleEnabled}
         disabled={disabled}
-        label="Controlar atendimento por horários de funcionamento"
-        description="Quando ativo, o Totem bloqueia a emissão de senhas fora dos períodos configurados e informa o próximo retorno."
+        label={t('operatingHours.toggleLabel')}
+        description={t('operatingHours.toggleDescription')}
       />
 
       {value ? (
         <div className="mt-3 space-y-3 border-t border-[var(--qf-border)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[length:var(--qf-text-body-sm)]">
             <span className="text-[var(--qf-ink-muted)]">
-              Resumo exibido:{' '}
+              {t('operatingHours.summaryLabel')}{' '}
               <strong className="font-semibold text-[var(--qf-ink)]">
                 {summary}
               </strong>
@@ -166,7 +195,7 @@ export function OperatingHoursEditor({
             {DIAS_SEMANA_ORDEM_UI.map((dia) => {
               const periods = value[dia];
               const isOpen = periods.length > 0;
-              const label = DIA_SEMANA_LABELS[dia];
+              const label = t(`weekdays.${dia}`);
 
               return (
                 <div
@@ -180,7 +209,7 @@ export function OperatingHoursEditor({
                         type="checkbox"
                         checked={isOpen}
                         disabled={disabled}
-                        aria-label={`Ativar ${label}`}
+                        aria-label={t('operatingHours.activateDayAria', { day: label })}
                         onChange={(e) => handleToggleDay(dia, e.target.checked)}
                         className="h-4 w-4 accent-[var(--qf-primary)]"
                       />
@@ -189,8 +218,8 @@ export function OperatingHoursEditor({
                       </span>
                       <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
                         {isOpen
-                          ? `${periods.length} ${periods.length === 1 ? 'período' : 'períodos'}`
-                          : 'Fechado'}
+                          ? t('operatingHours.periodCount', { count: periods.length })
+                          : t('operatingHours.closed')}
                       </span>
                     </label>
 
@@ -202,18 +231,18 @@ export function OperatingHoursEditor({
                           onClick={handleCopyMondayToWeekdays}
                           className="rounded-lg border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-2.5 py-1 text-[12px] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
                         >
-                          Copiar Segunda para Ter–Sex
+                          {t('operatingHours.copyMonToWeekdays')}
                         </button>
                       ) : null}
                       <button
                         type="button"
                         disabled={disabled || periods.length >= MAX_PERIODOS_POR_DIA}
-                        aria-label={`Adicionar período em ${label}`}
+                        aria-label={t('operatingHours.addPeriodAria', { day: label })}
                         onClick={() => handleAddPeriod(dia)}
                         className="inline-flex items-center gap-1 rounded-lg border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-2.5 py-1 text-[12px] font-semibold text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)] disabled:opacity-50"
                       >
                         <Plus size={14} strokeWidth={2.25} aria-hidden="true" />
-                        <span>Adicionar período</span>
+                        <span>{t('operatingHours.addPeriod')}</span>
                       </button>
                     </div>
                   </div>
@@ -226,13 +255,13 @@ export function OperatingHoursEditor({
                           className="flex flex-wrap items-center gap-2"
                         >
                           <span className="w-20 text-[12px] font-medium text-[var(--qf-ink-muted)]">
-                            Período {idx + 1}
+                            {t('operatingHours.periodIndex', { index: idx + 1 })}
                           </span>
                           <input
                             type="time"
                             required
                             disabled={disabled}
-                            aria-label={`${label} período ${idx + 1} início`}
+                            aria-label={t('operatingHours.startAria', { day: label, index: idx + 1 })}
                             value={periodo.inicio}
                             onChange={(e) =>
                               handlePeriodChange(dia, idx, 'inicio', e.target.value)
@@ -240,13 +269,13 @@ export function OperatingHoursEditor({
                             className="qf-mono min-h-[36px] rounded-lg border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-2.5 py-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]"
                           />
                           <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                            às
+                            {t('operatingHours.to')}
                           </span>
                           <input
                             type="time"
                             required
                             disabled={disabled}
-                            aria-label={`${label} período ${idx + 1} fim`}
+                            aria-label={t('operatingHours.endAria', { day: label, index: idx + 1 })}
                             value={periodo.fim}
                             onChange={(e) =>
                               handlePeriodChange(dia, idx, 'fim', e.target.value)
@@ -256,7 +285,7 @@ export function OperatingHoursEditor({
                           <button
                             type="button"
                             disabled={disabled}
-                            aria-label={`Remover período ${idx + 1} de ${label}`}
+                            aria-label={t('operatingHours.removeAria', { index: idx + 1, day: label })}
                             onClick={() => handleRemovePeriod(dia, idx)}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--qf-border)] text-[var(--qf-ink-muted)] cursor-pointer hover:border-[var(--qf-error)] hover:text-[var(--qf-error)] disabled:opacity-50"
                           >

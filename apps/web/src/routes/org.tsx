@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { UnidadeDto, UnidadeResumoDto } from '@qflow/contracts';
 import { OrgView } from '../features/org/index.js';
+import { isBrowserDetectionEnabled } from '../i18n/index.js';
 import { useAuthStore } from '../stores/auth-store.js';
 import { useConnectionStore } from '../stores/connection-store.js';
 import { ensureFreshHumanAccessToken, initHumanSessionSync } from '../transports/human-session-manager.js';
@@ -27,6 +29,7 @@ import { useHumanLogout } from './use-human-route-guard.js';
  * Canonical Organization management route (`/o/:orgSlug/org`) for `org_admin`.
  */
 export function CanonicalOrgRoute() {
+  const { t } = useTranslation('org');
   const navigate = useNavigate();
   const orgScope = useOrgScope();
   const unidades = useAuthStore((s) => s.unidades);
@@ -89,8 +92,8 @@ export function CanonicalOrgRoute() {
   ) {
     return (
       <UnitUnavailableScreen
-        title={ORG_UNAVAILABLE_TITLE}
-        message={ORG_UNAVAILABLE_MESSAGE}
+        title={t('unavailable.title')}
+        message={t('unavailable.message')}
       />
     );
   }
@@ -100,6 +103,10 @@ export function CanonicalOrgRoute() {
       orgApi={orgApi}
       organizacaoNome={orgScope.organizacao.nome}
       organizacaoSlug={orgScope.organizacao.slug}
+      usuarioLocale={orgScope.usuario.locale ?? null}
+      autoResolveLocale={
+        isBrowserDetectionEnabled() || orgScope.usuario.locale != null
+      }
       selectedUnidadeId={selectedUnidadeId}
       onSelectUnidadeForAdmin={handleSelectUnidadeForAdmin}
       onUnidadesLoaded={handleUnidadesLoaded}

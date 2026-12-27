@@ -247,7 +247,7 @@ export async function registerDispositivosRoutes(
       async (tx) => {
         const rows = await tx<DispositivoContextoDbRow[]>`
           SELECT
-            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.mesa_padrao_id,
+            d.id, d.organizacao_id, d.unidade_id, d.tipo, d.apelido, d.locale, d.mesa_padrao_id,
             d.ultimo_heartbeat_em, d.revogado_em, d.criado_em,
             o.slug AS organizacao_slug, o.nome AS organizacao_nome,
             u.slug AS unidade_slug, u.nome AS unidade_nome
@@ -310,7 +310,7 @@ export async function registerDispositivosRoutes(
 
         const rows = await tx<DispositivoDbRow[]>`
           SELECT
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
+            id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id,
             ultimo_heartbeat_em, revogado_em, criado_em
           FROM dispositivos_pareados
           WHERE unidade_id = ${unidadeId}
@@ -413,7 +413,7 @@ export async function registerDispositivosRoutes(
 
       const insertedDevices = await tx<DispositivoDbRow[]>`
         INSERT INTO dispositivos_pareados (
-          id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id, device_secret_hash
+          id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id, device_secret_hash
         )
         VALUES (
           ${dispositivoId},
@@ -421,11 +421,12 @@ export async function registerDispositivosRoutes(
           ${unidadeId},
           ${input.tipo},
           ${input.apelido},
+          ${input.locale ?? null},
           ${input.mesa_padrao_id ?? null},
           ${pendingSecretHash}
         )
         RETURNING
-          id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
+          id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id,
           ultimo_heartbeat_em, revogado_em, criado_em
       `;
       const deviceRow = insertedDevices[0]!;
@@ -494,7 +495,7 @@ export async function registerDispositivosRoutes(
 
         const existingRows = await tx<DispositivoDbRow[]>`
           SELECT
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
+            id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id,
             ultimo_heartbeat_em, revogado_em, criado_em
           FROM dispositivos_pareados
           WHERE id = ${dispositivoId} AND unidade_id = ${unidadeId}
@@ -526,6 +527,8 @@ export async function registerDispositivosRoutes(
         }
 
         const nextApelido = input.apelido ?? existing.apelido;
+        const nextLocale =
+          input.locale !== undefined ? input.locale : (existing.locale ?? null);
         const nextMesaPadraoId =
           input.mesa_padrao_id !== undefined
             ? input.mesa_padrao_id
@@ -533,10 +536,10 @@ export async function registerDispositivosRoutes(
 
         const updatedRows = await tx<DispositivoDbRow[]>`
           UPDATE dispositivos_pareados
-          SET apelido = ${nextApelido}, mesa_padrao_id = ${nextMesaPadraoId}
+          SET apelido = ${nextApelido}, locale = ${nextLocale}, mesa_padrao_id = ${nextMesaPadraoId}
           WHERE id = ${dispositivoId}
           RETURNING
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
+            id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id,
             ultimo_heartbeat_em, revogado_em, criado_em
         `;
         const updated = updatedRows[0]!;
@@ -597,7 +600,7 @@ export async function registerDispositivosRoutes(
           SET revogado_em = COALESCE(revogado_em, NOW())
           WHERE id = ${dispositivoId} AND unidade_id = ${unidadeId}
           RETURNING
-            id, organizacao_id, unidade_id, tipo, apelido, mesa_padrao_id,
+            id, organizacao_id, unidade_id, tipo, apelido, locale, mesa_padrao_id,
             ultimo_heartbeat_em, revogado_em, criado_em, device_secret_hash
         `;
         const row = rows[0];

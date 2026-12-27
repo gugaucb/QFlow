@@ -56,6 +56,7 @@ import {
   pularPassagem,
   reencaminharPassagem,
   reinserirPassagem,
+  resolveQFlowLocale,
   resolverSlaMinutosVigente,
   trocarAtendenteMesa,
   type EventoDominio,
@@ -64,6 +65,7 @@ import {
   type ForcarPausaDesfecho,
   type Mesa,
   type Passagem,
+  type QFlowLocale,
   type TemplateNichoKey,
 } from '@qflow/domain';
 import type { AdminUnitApi } from './admin-api.js';
@@ -105,17 +107,23 @@ interface BroadcastEventHints extends DemoMutationHints {
   expedienteStatusChanged?: boolean;
 }
 
-interface DemoBroadcastMessage {
-  type: 'state_sync';
-  state: DemoPersistedState;
-  hints?: BroadcastEventHints;
-}
+type DemoBroadcastMessage =
+  | {
+      type: 'state_sync';
+      state: DemoPersistedState;
+      hints?: BroadcastEventHints;
+    }
+  | {
+      type: 'locale_sync';
+      locale: QFlowLocale;
+    };
 
 export interface LocalDemoTransportOptions {
   storage?: Storage | null;
   broadcastChannelFactory?: (name: string) => BroadcastChannel;
   nowFn?: () => number;
   initialTemplate?: TemplateNichoKey;
+  initialLocale?: QFlowLocale | null;
 }
 
 interface ActiveSub {
@@ -157,6 +165,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   private readonly nowFn: () => number;
   private readonly subs = new Set<ActiveSub>();
   private readonly demoStateListeners = new Set<() => void>();
+  private readonly demoLocaleListeners = new Set<(locale: QFlowLocale) => void>();
   private state: DemoPersistedState;
 
   constructor(options: LocalDemoTransportOptions = {}) {
@@ -169,7 +178,15 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
           : null;
 
     const restored = this.readFromStorage();
-    if (restored && !options.initialTemplate) {
+    const requestedLocale = options.initialLocale
+      ? resolveQFlowLocale(options.initialLocale)
+      : undefined;
+
+    if (
+      restored &&
+      !options.initialTemplate &&
+      (!requestedLocale || restored.unidade.locale === requestedLocale)
+    ) {
       this.state = {
         ...restored,
         resetVersion: restored.resetVersion ?? 1,
@@ -177,8 +194,9 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
       };
     } else {
       this.state = buildDemoSeedState(
-        options.initialTemplate ?? 'saude',
+        options.initialTemplate ?? restored?.unidade.template_nicho ?? 'saude',
         this.nowFn(),
+        requestedLocale ?? restored?.unidade.locale,
       );
       this.writeToStorage();
     }
@@ -194,27 +212,58 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     if (this.channel) {
       this.channel.onmessage = (event: MessageEvent<DemoBroadcastMessage>) => {
         const msg = event.data;
-        if (msg && msg.type === 'state_sync' && isValidPersistedState(msg.state)) {
+        if (!msg) {
+          return;
+        }
+        if (msg.type === 'locale_sync' && typeof msg.locale === 'string') {
+          this.applyRemoteLocaleSync(resolveQFlowLocale(msg.locale));
+          return;
+        }
+        if (msg.type === 'state_sync' && isValidPersistedState(msg.state)) {
           this.applyRemoteSync(msg.state, msg.hints);
         }
       };
     }
   }
 
+  private applyRemoteLocaleSync(nextLocale: QFlowLocale): void {
+    const prevLocale = this.state.unidade.locale;
+    if (prevLocale !== nextLocale) {
+      this.state = {
+        ...this.state,
+        unidade: {
+          ...this.state.unidade,
+          locale: nextLocale,
+          atualizado_em: this.nowIso(),
+        },
+      };
+      this.writeToStorage();
+      this.notifyDemoListeners();
+    }
+    this.notifyDemoLocaleListeners(nextLocale);
+  }
+
   private applyRemoteSync(
     remoteState: DemoPersistedState,
     hints?: BroadcastEventHints,
   ): void {
+    const prevLocale = this.state.unidade.locale;
     const normalized: DemoPersistedState = {
       ...remoteState,
       resetVersion: remoteState.resetVersion ?? 1,
       mesaLockById: remoteState.mesaLockById ?? {},
     };
+    const nextLocale = normalized.unidade.locale
+      ? resolveQFlowLocale(normalized.unidade.locale)
+      : undefined;
 
     if (!hints || hints.fullReset) {
       this.state = normalized;
       this.pushSnapshotsToAll();
       this.notifyDemoListeners();
+      if (nextLocale && nextLocale !== prevLocale) {
+        this.notifyDemoLocaleListeners(nextLocale);
+      }
       return;
     }
 
@@ -226,6 +275,9 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     this.state = normalized;
     this.pushEventsToAll(hints, normalized.seq);
     this.notifyDemoListeners();
+    if (nextLocale && nextLocale !== prevLocale) {
+      this.notifyDemoLocaleListeners(nextLocale);
+    }
   }
 
   getUnidadeId(): string {
@@ -266,9 +318,26 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     };
   }
 
+  subscribeDemoLocale(listener: (locale: QFlowLocale) => void): () => void {
+    this.demoLocaleListeners.add(listener);
+    return () => {
+      this.demoLocaleListeners.delete(listener);
+    };
+  }
+
+  getLocale(): QFlowLocale {
+    return resolveQFlowLocale(this.state.unidade.locale ?? 'pt-BR');
+  }
+
   private notifyDemoListeners(): void {
     for (const listener of this.demoStateListeners) {
       listener();
+    }
+  }
+
+  private notifyDemoLocaleListeners(locale: QFlowLocale): void {
+    for (const listener of this.demoLocaleListeners) {
+      listener(locale);
     }
   }
 
@@ -366,6 +435,17 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
         type: 'state_sync',
         state,
         ...(hints ? { hints } : {}),
+      } satisfies DemoBroadcastMessage);
+    } catch {
+      // Ignore BroadcastChannel InvalidStateError if disposed during StrictMode remount
+    }
+  }
+
+  private broadcastLocale(locale: QFlowLocale): void {
+    try {
+      this.channel?.postMessage({
+        type: 'locale_sync',
+        locale,
       } satisfies DemoBroadcastMessage);
     } catch {
       // Ignore BroadcastChannel InvalidStateError if disposed during StrictMode remount
@@ -1002,10 +1082,17 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     return this.emitirSenha(this.state.unidade.id, { fila_id: chosenFila.id });
   }
 
-  async resetarCenario(template?: TemplateNichoKey): Promise<void> {
+  async resetarCenario(
+    template?: TemplateNichoKey,
+    locale?: QFlowLocale | null,
+  ): Promise<void> {
+    const nextLocale = locale
+      ? resolveQFlowLocale(locale)
+      : this.state.unidade.locale;
     const next = buildDemoSeedState(
       template ?? this.state.unidade.template_nicho,
       this.nowFn(),
+      nextLocale,
     );
     this.commitState(
       { ...next, resetVersion: this.state.resetVersion },
@@ -1013,8 +1100,44 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
     );
   }
 
-  async trocarTemplateDemo(template: TemplateNichoKey): Promise<void> {
-    await this.resetarCenario(template);
+  async trocarTemplateDemo(
+    template: TemplateNichoKey,
+    locale?: QFlowLocale | null,
+  ): Promise<void> {
+    await this.resetarCenario(template, locale);
+  }
+
+  async trocarIdiomaDemo(
+    locale: QFlowLocale,
+    options: { readonly reseed?: boolean } = {},
+  ): Promise<void> {
+    const nextLocale = resolveQFlowLocale(locale);
+    if (options.reseed === false) {
+      const updatedUnidade: UnidadeDto = {
+        ...this.state.unidade,
+        locale: nextLocale,
+        atualizado_em: this.nowIso(),
+      };
+      this.commitState(
+        { ...this.state, unidade: updatedUnidade },
+        { unitConfigUpdated: true },
+      );
+      this.broadcastLocale(nextLocale);
+      this.notifyDemoLocaleListeners(nextLocale);
+      return;
+    }
+
+    const next = buildDemoSeedState(
+      this.state.unidade.template_nicho,
+      this.nowFn(),
+      nextLocale,
+    );
+    this.commitState(
+      { ...next, resetVersion: this.state.resetVersion },
+      { fullReset: true },
+    );
+    this.broadcastLocale(nextLocale);
+    this.notifyDemoLocaleListeners(nextLocale);
   }
 
   // --- Offline AdminUnitApi for /demo ---
@@ -1628,6 +1751,7 @@ export class LocalDemoTransport implements QueueTransport, DemoTransportControls
   dispose(): void {
     this.subs.clear();
     this.demoStateListeners.clear();
+    this.demoLocaleListeners.clear();
     this.channel?.close();
   }
 }

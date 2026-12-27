@@ -1,0 +1,49 @@
+{
+  "pageTitle": "叫号大屏 — QFlow",
+  "authError": {
+    "title": "叫号大屏",
+    "pairAction": "配对大屏",
+    "loginAction": "前往登录"
+  },
+  "stage": {
+    "currentCallAriaLabel": "当前叫号",
+    "historyAriaLabel": "叫号记录",
+    "recentCallsTitle": "最近叫号",
+    "noPreviousCalls": "本营业日暂无历史叫号记录。",
+    "waitingTitle": "等待下一次叫号",
+    "waitingBody": "请留意屏幕。有空闲窗口时，您的号码将在此显示并播报。",
+    "closedTitle": "当前接待已关闭",
+    "closedBody": "本门店当前营业时段已结束。"
+  },
+  "media": {
+    "institutionalTitle": "宣传视频"
+  },
+  "scope": {
+    "filteredGeneric": "按区域筛选",
+    "filteredLabels": "筛选：{{labels}}"
+  },
+  "privacy": {
+    "badgeLabel": "隐私保护模式"
+  },
+  "controls": {
+    "stageModeAriaLabel": "大屏显示模式",
+    "mediaMode": "媒体模式",
+    "fullscreenMode": "全屏模式",
+    "preferencesAriaLabel": "大屏本地偏好",
+    "lightMode": "浅色模式",
+    "darkMode": "深色模式",
+    "testAudio": "测试音频",
+    "unmute": "取消静音",
+    "mute": "静音",
+    "voiceUnavailable": "当前设备未安装此语言的兼容语音。提示音与视觉高亮仍保持正常。",
+    "voiceUnavailableShort": "语音不可用"
+  },
+  "autoplay": {
+    "title": "启用叫号提示音",
+    "body": "浏览器已阻止自动播放音频。请轻触一次以启用提示音和语音播报。",
+    "activateButton": "开启声音"
+  },
+  "speech": {
+    "testAnnouncement": "叫号大屏音频测试。"
+  }
+}

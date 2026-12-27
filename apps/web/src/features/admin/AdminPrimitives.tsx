@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export interface EditorialSwitchProps {
   id?: string;
@@ -74,6 +75,7 @@ export function ModalDialog({
   maxWidthClass = 'max-w-lg',
   variant = 'modal',
 }: ModalDialogProps) {
+  const { t } = useTranslation('admin');
   return (
     <div
       className={`fixed inset-0 z-50 flex bg-[#111318]/60 ${
@@ -105,7 +107,7 @@ export function ModalDialog({
           </div>
           <button
             type="button"
-            aria-label="Fechar"
+            aria-label={t('common.close')}
             onClick={onClose}
             className="qf-transition-colors inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] text-[var(--qf-ink)] cursor-pointer hover:bg-[var(--qf-surface-hover)]"
           >

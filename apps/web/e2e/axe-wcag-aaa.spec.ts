@@ -138,9 +138,11 @@ test.describe('Auditoria Automatizada WCAG AAA (axe-core)', () => {
     });
 
     const adminCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1366, height: 900 },
     });
     const publicCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 390, height: 844 },
     });
 

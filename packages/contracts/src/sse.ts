@@ -7,6 +7,7 @@ import {
   horariosFuncionamentoPorDiaSchema,
   isoDateTimeSchema,
   passagemEstadoSchema,
+  qflowLocaleSchema,
   uuidSchema,
 } from './common.js';
 import {
@@ -37,6 +38,12 @@ export const streamUnidadeMetaSchema = z.object({
   slug: z.string().min(1),
 });
 export type StreamUnidadeMeta = z.infer<typeof streamUnidadeMetaSchema>;
+
+export const tvStreamUnidadeMetaSchema = streamUnidadeMetaSchema.extend({
+  locale: qflowLocaleSchema.optional(),
+  timezone: z.string().min(1).optional(),
+});
+export type TvStreamUnidadeMeta = z.infer<typeof tvStreamUnidadeMetaSchema>;
 
 export const tvEscopoAtivoSchema = z
   .object({
@@ -85,6 +92,7 @@ export const totemStreamSnapshotSchema = z.object({
     recepcao_aberta: z.boolean(),
     horario_funcionamento: z.string().max(240).optional(),
     timezone: z.string().min(1).optional(),
+    locale: qflowLocaleSchema.optional(),
     horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
     abertura_emergencial: z.boolean().optional(),
     fonte_extra_grande_padrao: z.boolean(),
@@ -106,6 +114,7 @@ export const totemStreamEventSchema = z.discriminatedUnion('type', [
       recepcao_aberta: z.boolean(),
       horario_funcionamento: z.string().max(240).optional(),
       timezone: z.string().min(1).optional(),
+      locale: qflowLocaleSchema.optional(),
       horarios_funcionamento: horariosFuncionamentoPorDiaSchema.nullable().optional(),
       abertura_emergencial: z.boolean().optional(),
       fonte_extra_grande_padrao: z.boolean(),
@@ -145,7 +154,7 @@ export type TvChamadaItem = z.infer<typeof tvChamadaItemSchema>;
 
 export const tvStreamSnapshotSchema = z.object({
   organizacao: streamOrganizacaoMetaSchema.optional(),
-  unidade: streamUnidadeMetaSchema.optional(),
+  unidade: tvStreamUnidadeMetaSchema.optional(),
   escopo_ativo: tvEscopoAtivoSchema.optional(),
   ultimas_chamadas: z.array(tvChamadaItemSchema),
   midia_tv: z.boolean(),
@@ -176,6 +185,8 @@ export const tvStreamEventSchema = z.discriminatedUnion('type', [
       voz_sintetizada: z.boolean(),
       modo_privacidade_lgpd: z.boolean(),
       recepcao_aberta: z.boolean(),
+      locale: qflowLocaleSchema.optional(),
+      timezone: z.string().min(1).optional(),
       escopo_ativo: tvEscopoAtivoSchema.optional(),
     }),
   ),

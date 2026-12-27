@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AtendenteDto,
   DestinoDto,
@@ -16,6 +16,7 @@ import type {
 } from '@qflow/contracts';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../src/App.js';
+import { i18n, setQFlowLocale } from '../src/i18n/index.js';
 import { ApiTransportError } from '../src/transports/api-realtime-transport.js';
 import { MesaView } from '../src/features/mesa/MesaView.js';
 import { useAuthStore } from '../src/stores/auth-store.js';
@@ -266,7 +267,12 @@ function makeBaseSnapshot(overrides: Partial<StationStreamSnapshot> = {}): Stati
 }
 
 describe('Visão 2 — Painel da Mesa (/mesa)', () => {
-  beforeEach(() => {
+  beforeAll(async () => {
+    await i18n.loadNamespaces(['mesa', 'errors']);
+  });
+
+  beforeEach(async () => {
+    await setQFlowLocale('pt-BR', { persist: false, namespaces: ['mesa', 'errors'] });
     useUiStore.setState({
       textScaleXl: { totem: false, celular: false, mesa: false },
       tvThemePreference: 'dark',

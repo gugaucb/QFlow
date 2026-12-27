@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ArrowRight, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import { resolveQFlowLocale } from '@qflow/domain';
 import type {
   UnidadeDto,
   UnidadeResumoDto,
@@ -15,12 +17,20 @@ import {
   SurfaceFrame,
 } from '../../components/ui/index.js';
 import {
+  getActiveQFlowLocale,
+  readNavigatorLocales,
+  readStoredLocale,
+  resolveLocalePrecedence,
+  setQFlowLocale,
+  syncDocumentMeta,
+} from '../../i18n/index.js';
+import { UserLanguageSelector } from '../../i18n/UserLanguageSelector.js';
+import {
   buildCanonicalUnitPath,
   isValidCanonicalSlug,
 } from '../../routes/canonical-paths.js';
 import { useUiStore } from '../../stores/ui-store.js';
 import type { OrgApi } from '../../transports/org-api.js';
-import { TEMPLATE_NICHO_DESCRIPTIONS } from '../admin/admin-state.js';
 import { NewUnitWizardModal } from './NewUnitWizardModal.js';
 import { OrgUsersSection } from './OrgUsersSection.js';
 
@@ -28,6 +38,8 @@ export interface OrgViewProps {
   orgApi: OrgApi;
   organizacaoNome?: string | null;
   organizacaoSlug?: string | null;
+  usuarioLocale?: string | null;
+  autoResolveLocale?: boolean;
   selectedUnidadeId: string | null;
   onSelectUnidadeForAdmin: (unidadeId: string) => void;
   onUnidadesLoaded?: (unidades: readonly UnidadeResumoDto[]) => void;
@@ -40,6 +52,8 @@ export function OrgView({
   orgApi,
   organizacaoNome,
   organizacaoSlug,
+  usuarioLocale = null,
+  autoResolveLocale = false,
   selectedUnidadeId,
   onSelectUnidadeForAdmin,
   onUnidadesLoaded,
@@ -47,8 +61,36 @@ export function OrgView({
   onLogout,
   isRoot = false,
 }: OrgViewProps) {
+  const { t, i18n } = useTranslation('org');
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
   const adminTheme = useUiStore((s) => s.adminThemePreference);
   const setAdminTheme = useUiStore((s) => s.setAdminThemePreference);
+
+  useEffect(() => {
+    const shouldResolve = Boolean(autoResolveLocale || usuarioLocale);
+    if (!shouldResolve) {
+      return;
+    }
+    const targetLocale = resolveLocalePrecedence({
+      surface: 'workspace',
+      usuarioLocale,
+      storedLocale: readStoredLocale(),
+      browserLocales: readNavigatorLocales(),
+    });
+    if (targetLocale !== getActiveQFlowLocale()) {
+      void setQFlowLocale(targetLocale, {
+        persist: false,
+        namespaces: ['org'],
+      });
+    }
+  }, [autoResolveLocale, usuarioLocale]);
+
+  useEffect(() => {
+    syncDocumentMeta({
+      locale: activeLocale,
+      title: t('pageTitle'),
+    });
+  }, [activeLocale, t]);
 
   const [unidades, setUnidades] = useState<UnidadeResumoDto[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioDto[]>([]);
@@ -103,7 +145,7 @@ export function OrgView({
             />
             {unidades.length > 1 ? (
               <select
-                aria-label="Selecionar unidade no cabeçalho"
+                aria-label={t('header.selectUnitAriaLabel')}
                 value=""
                 onChange={(e) => {
                   if (e.target.value) {
@@ -113,7 +155,7 @@ export function OrgView({
                 className="min-h-[38px] max-w-full shrink-0 rounded-full border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3.5 py-1.5 text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
                 <option value="" disabled>
-                  Ir para Unidade...
+                  {t('header.goToUnit')}
                 </option>
                 {unidades.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -125,9 +167,11 @@ export function OrgView({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <UserLanguageSelector />
+
             <PillButton
               variant="secondary"
-              title={adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              title={adminTheme === 'dark' ? t('header.lightMode') : t('header.darkMode')}
               onClick={() =>
                 setAdminTheme(adminTheme === 'dark' ? 'light' : 'dark')
               }
@@ -141,7 +185,7 @@ export function OrgView({
               }
             >
               <span className="sr-only sm:not-sr-only">
-                {adminTheme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+                {adminTheme === 'dark' ? t('header.lightMode') : t('header.darkMode')}
               </span>
             </PillButton>
 
@@ -152,7 +196,7 @@ export function OrgView({
                 className="whitespace-nowrap !px-3 sm:!px-4"
                 icon={<LogOut size={16} strokeWidth={2.25} />}
               >
-                Sair
+                {t('header.signOut')}
               </PillButton>
             ) : null}
           </div>
@@ -165,10 +209,10 @@ export function OrgView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-[length:var(--qf-text-page-title)] font-bold tracking-[-0.02em] text-[var(--qf-ink)]">
-              {displayOrgNome ?? 'Organização'}
+              {displayOrgNome ?? t('title')}
             </h1>
             <p className="mt-1 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink-muted)]">
-              Visão consolidada das Unidades e gestão de acessos da Organização.
+              {t('subtitle')}
             </p>
           </div>
           <PillButton
@@ -176,7 +220,7 @@ export function OrgView({
             icon={<Plus size={16} strokeWidth={2.25} />}
             onClick={() => setWizardOpen(true)}
           >
-            Nova unidade
+            {t('actions.newUnit')}
           </PillButton>
         </div>
 
@@ -195,21 +239,21 @@ export function OrgView({
               onClick={() => setFeedback(null)}
               className="cursor-pointer underline"
             >
-              Dispensar
+              {t('actions.dismiss')}
             </button>
           </div>
         ) : null}
 
-        {/* Resumo operacional em 1 linha por Unidade */}
+        {/* Operational summary in 1 row per Unit */}
         <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-4 sm:p-6">
           <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)] qf-tabular-nums">
-            Unidades ({unidades.length})
+            {t('units.heading', { count: unidades.length })}
           </h2>
 
           <div className="mt-4 divide-y divide-[var(--qf-border)]">
             {unidades.length === 0 ? (
               <p className="py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                Nenhuma Unidade cadastrada ainda. Crie a primeira Unidade pelo botão acima.
+                {t('units.empty')}
               </p>
             ) : (
               unidades.map((u) => {
@@ -235,15 +279,21 @@ export function OrgView({
                         {canonicalUnitPath}
                       </span>
                       <span className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                        {TEMPLATE_NICHO_DESCRIPTIONS[u.template_nicho].titulo}
+                        {t(`templates.${u.template_nicho}.title`)}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-4">
                       <span className="qf-tabular-nums text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-                        {u.recepcao_aberta ? 'Recepção aberta' : 'Recepção fechada'} ·{' '}
-                        {u.aguardando_count} esperando · {u.em_atendimento_count} em atendimento ·{' '}
-                        {u.mesas_abertas} mesas abertas · {u.dispositivos_offline} offline
+                        {t('units.summary', {
+                          reception: u.recepcao_aberta
+                            ? t('units.receptionOpen')
+                            : t('units.receptionClosed'),
+                          waiting: u.aguardando_count,
+                          inService: u.em_atendimento_count,
+                          openCounters: u.mesas_abertas,
+                          offline: u.dispositivos_offline,
+                        })}
                       </span>
 
                       {canonicalAdminPath ? (
@@ -253,7 +303,7 @@ export function OrgView({
                           aria-current={isSelected ? 'true' : undefined}
                           className={ACCENT_PILL_LINK_CLASS}
                         >
-                          <span>Abrir painel</span>
+                          <span>{t('actions.openPanel')}</span>
                           <ArrowRight
                             size={15}
                             strokeWidth={2.25}
@@ -267,7 +317,7 @@ export function OrgView({
                           icon={<ArrowRight size={15} strokeWidth={2.25} />}
                           onClick={() => onSelectUnidadeForAdmin(u.id)}
                         >
-                          Abrir painel
+                          {t('actions.openPanel')}
                         </PillButton>
                       )}
                     </div>
@@ -295,7 +345,7 @@ export function OrgView({
           onCreated={(created) => {
             setWizardOpen(false);
             onUnidadeCreated?.(created);
-            handleFeedback(`Unidade ${created.nome} criada com sucesso.`);
+            handleFeedback(t('units.createdFeedback', { name: created.nome }));
             void refreshUnidades();
           }}
         />

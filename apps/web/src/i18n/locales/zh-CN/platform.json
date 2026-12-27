@@ -1,0 +1,68 @@
+{
+  "title": "QFlow 平台控制台",
+  "pageTitle": "QFlow 平台控制台",
+  "loadingMessage": "正在加载平台配置...",
+  "subtitle": "组织开通、24 小时邀请链接与组织治理。",
+  "header": {
+    "lightMode": "浅色模式",
+    "darkMode": "深色模式",
+    "signOut": "退出登录"
+  },
+  "actions": {
+    "newOrg": "新建组织",
+    "sendInvite": "发送邀请",
+    "resendInvite": "重新发送邀请",
+    "reactivate": "恢复启用",
+    "suspend": "暂停",
+    "dismiss": "关闭提示",
+    "cancel": "取消",
+    "copyLink": "复制链接",
+    "done": "完成"
+  },
+  "table": {
+    "heading": "组织（{{count}}）",
+    "colOrg": "组织",
+    "colSlug": "标识",
+    "colStatus": "状态",
+    "colCreatedAt": "创建时间",
+    "colActions": "操作",
+    "empty": "暂未开通任何组织。",
+    "statusActive": "启用中",
+    "statusSuspended": "已暂停"
+  },
+  "feedback": {
+    "orgCreated": "已创建组织 {{name}}。",
+    "inviteGenerated": "已为 {{email}} 生成 24 小时有效邀请链接。",
+    "orgSuspended": "已暂停组织 {{name}}。",
+    "orgReactivated": "已恢复启用组织 {{name}}。",
+    "inviteCopied": "邀请链接已复制。",
+    "statusUpdateFailed": "更新状态失败。"
+  },
+  "createOrgModal": {
+    "title": "新建组织",
+    "nameLabel": "组织名称",
+    "namePlaceholder": "例如：华康医疗集团",
+    "slugLabel": "唯一标识",
+    "slugPlaceholder": "metro-health-group",
+    "submit": "创建组织",
+    "validation": {
+      "nameRequired": "请输入组织名称。",
+      "slugInvalid": "标识须为 2 至 63 位小写字母、数字或单个连字符。",
+      "createFailed": "创建组织失败。"
+    }
+  },
+  "inviteModal": {
+    "title": "邀请首位管理员：{{name}}",
+    "description": "为该组织的首位管理员生成一次性邀请链接，有效期为 24 小时。",
+    "linkLabel": "邀请链接（24 小时后过期）",
+    "emailLabel": "组织管理员邮箱",
+    "emailPlaceholder": "admin@organization.com",
+    "submit": "生成 24 小时邀请",
+    "generateFailed": "生成邀请链接失败。"
+  },
+  "suspendModal": {
+    "title": "暂停组织：{{name}}",
+    "description": "恢复启用前，该组织下的用户与设备将被阻止访问。",
+    "confirm": "确认暂停"
+  }
+}

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '../src/i18n/index.js';
 import { COR_SWATCH_KEYS } from '@qflow/domain';
 import { AppRoutes } from '../src/App.js';
 import {
@@ -18,6 +19,10 @@ import { useUiStore } from '../src/stores/ui-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+beforeAll(async () => {
+  await i18n.loadNamespaces('totem');
+});
 
 function resetAllStores() {
   useUiStore.setState({

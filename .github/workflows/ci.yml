@@ -47,6 +47,9 @@ jobs:
       - name: Verify production bundle isolation (/demo exclusion)
         run: pnpm --filter @qflow/web check:prod-isolation
 
+      - name: Verify i18n catalog parity and coverage (en, pt-BR, es, zh-CN)
+        run: pnpm check:i18n
+
       - name: Run domain unit and fast-check property tests
         run: pnpm --filter @qflow/domain test
 
@@ -78,7 +81,7 @@ jobs:
         ports:
           - 54329:5432
         options: >-
-          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U postgres -d qflow_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=12
@@ -124,7 +127,7 @@ jobs:
         ports:
           - 54329:5432
         options: >-
-          --health-cmd="pg_isready -U postgres -d qflow_test"
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U postgres -d qflow_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=12

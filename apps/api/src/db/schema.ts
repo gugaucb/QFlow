@@ -75,6 +75,7 @@ export const unidades = pgTable(
     nome: text('nome').notNull(),
     slug: text('slug').notNull(),
     timezone: text('timezone').notNull().default('America/Sao_Paulo'),
+    locale: text('locale').notNull().default('en'),
     hora_virada_expediente: time('hora_virada_expediente').notNull().default('00:00:00'),
     recepcao_aberta: boolean('recepcao_aberta').notNull().default(false),
     horario_funcionamento: text('horario_funcionamento').notNull().default(''),
@@ -101,6 +102,10 @@ export const unidades = pgTable(
       'chk_unidades_template_nicho',
       sql`${t.template_nicho} IN ('saude', 'varejo', 'direto')`,
     ),
+    check(
+      'chk_unidades_locale',
+      sql`${t.locale} IN ('en', 'pt-BR', 'es', 'zh-CN')`,
+    ),
   ],
 );
 
@@ -116,6 +121,7 @@ export const usuarios = pgTable(
     email: text('email').notNull(),
     senha_hash: text('senha_hash').notNull(),
     papel: text('papel').notNull(),
+    locale: text('locale'),
     ativo: boolean('ativo').notNull().default(true),
     criado_em: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
     atualizado_em: timestamp('atualizado_em', { withTimezone: true }).notNull().defaultNow(),
@@ -130,6 +136,10 @@ export const usuarios = pgTable(
     check(
       'chk_usuarios_super_admin_org_null',
       sql`(${t.papel} = 'super_admin' AND ${t.organizacao_id} IS NULL) OR (${t.papel} <> 'super_admin' AND ${t.organizacao_id} IS NOT NULL)`,
+    ),
+    check(
+      'chk_usuarios_locale',
+      sql`${t.locale} IS NULL OR ${t.locale} IN ('en', 'pt-BR', 'es', 'zh-CN')`,
     ),
   ],
 );
@@ -414,6 +424,7 @@ export const dispositivos_pareados = pgTable(
       .references(() => unidades.id, { onDelete: 'cascade' }),
     tipo: text('tipo').notNull(),
     apelido: text('apelido').notNull(),
+    locale: text('locale'),
     mesa_padrao_id: uuid('mesa_padrao_id').references(() => mesas.id, {
       onDelete: 'set null',
     }),
@@ -435,6 +446,10 @@ export const dispositivos_pareados = pgTable(
     check(
       'chk_dispositivos_pareados_mesa_padrao_station',
       sql`${t.mesa_padrao_id} IS NULL OR ${t.tipo} = 'station'`,
+    ),
+    check(
+      'chk_dispositivos_pareados_locale',
+      sql`${t.locale} IS NULL OR ${t.locale} IN ('en', 'pt-BR', 'es', 'zh-CN')`,
     ),
   ],
 );

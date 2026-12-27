@@ -81,6 +81,7 @@ test.describe(`SPA base path routing — ${BASE_NOTE}`, () => {
       });
 
       const context = await browser.newContext({
+        locale: 'pt-BR',
         viewport: { width: 1366, height: 900 },
       });
       try {

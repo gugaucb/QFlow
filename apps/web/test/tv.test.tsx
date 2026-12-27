@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { i18n } from '../src/i18n/index.js';
 import type {
   QueueTransport,
   SseStreamName,
@@ -518,6 +519,10 @@ function createMockDucking(autoplayAllowed = true) {
 }
 
 describe('Seam 3: TvView & TvRoute (LGPD, Media 65/35, Fallback, Controls & Isolation)', () => {
+  beforeAll(async () => {
+    await i18n.loadNamespaces(['tv']);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-13T17:30:00.000Z'));

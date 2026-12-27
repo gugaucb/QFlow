@@ -1093,7 +1093,7 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
     expect(csvTooLong.statusCode).toBe(400);
     expect(csvTooLong.json().error.code).toBe('EXPORT_RANGE_EXCEEDED');
 
-    // Export CSV valid range -> UTF-8 BOM, `;`, sanitized anti-CSV-injection cell
+    // Export CSV valid range -> UTF-8 BOM, locale delimiter (default `en` uses `,`), sanitized anti-CSV-injection cell
     const todayIso = new Date().toISOString().slice(0, 10);
     const yesterdayIso = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const tomorrowIso = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -1106,8 +1106,18 @@ describe('Issue 04: Motor Operacional REST, Concorrência, PIN Rotation, CSV & 5
     expect(csvRes.headers['content-type']).toContain('text/csv; charset=utf-8');
     const csvBody = csvRes.body;
     expect(csvBody.startsWith(CSV_UTF8_BOM)).toBe(true);
-    expect(csvBody).toContain('seq;criado_em;data_operacional;tipo;');
+    expect(csvBody).toContain('Seq,Timestamp,Service Day,Event,Ticket Code,');
     expect(csvBody).toContain(`'=CMD(""calc"")`);
+
+    const csvPtRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/unidades/${unidadeId}/auditoria/export.csv?de=${yesterdayIso}&ate=${tomorrowIso}&locale=pt-BR`,
+      headers: { authorization: `Bearer ${orgAdminToken}` },
+    });
+    expect(csvPtRes.statusCode).toBe(200);
+    expect(csvPtRes.body.startsWith(CSV_UTF8_BOM)).toBe(true);
+    expect(csvPtRes.body).toContain('Sequência;Data e hora;Data operacional;Evento;Código da senha;');
+    expect(csvPtRes.body).toContain(`'=CMD(""calc"")`);
     expect(todayIso).toBeTruthy();
   });
 

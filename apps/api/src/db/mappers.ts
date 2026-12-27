@@ -29,6 +29,7 @@ import type {
   MesaStatus,
   OrganizacaoStatus,
   PassagemEstado,
+  QFlowLocale,
   SwrrEscopoTipo,
   TemplateNichoKey,
   UsuarioPapel,
@@ -60,6 +61,7 @@ export interface UnidadeDbRow {
   nome: string;
   slug: string;
   timezone: string;
+  locale?: QFlowLocale;
   hora_virada_expediente: string;
   recepcao_aberta: boolean;
   horario_funcionamento: string;
@@ -84,6 +86,7 @@ export interface UsuarioDbRow {
   nome: string;
   email: string;
   papel: UsuarioPapel;
+  locale?: QFlowLocale | null;
   ativo: boolean;
   criado_em: Date | string;
   atualizado_em: Date | string;
@@ -95,6 +98,7 @@ export interface DispositivoDbRow {
   unidade_id: string;
   tipo: DispositivoTipo;
   apelido: string;
+  locale?: QFlowLocale | null;
   mesa_padrao_id: string | null;
   ultimo_heartbeat_em: Date | string | null;
   revogado_em: Date | string | null;
@@ -168,6 +172,7 @@ export function mapUnidadeRow(row: UnidadeDbRow): UnidadeDto {
     nome: row.nome,
     slug: row.slug,
     timezone: row.timezone,
+    locale: row.locale ?? 'en',
     hora_virada_expediente: row.hora_virada_expediente,
     recepcao_aberta: row.recepcao_aberta,
     horario_funcionamento: row.horario_funcionamento,
@@ -197,6 +202,7 @@ export function mapUsuarioRow(
     nome: row.nome,
     email: row.email,
     papel: row.papel,
+    locale: row.locale ?? null,
     ativo: row.ativo,
     unidade_ids: [...unidadeIds],
     criado_em: toIsoString(row.criado_em),
@@ -224,6 +230,7 @@ export function mapDispositivoRow(
     unidade_id: row.unidade_id,
     tipo: row.tipo,
     apelido: row.apelido,
+    locale: row.locale ?? null,
     mesa_padrao_id: row.mesa_padrao_id,
     escopos: [...escopos],
     ultimo_heartbeat_em: row.ultimo_heartbeat_em

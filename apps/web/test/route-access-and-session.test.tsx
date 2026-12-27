@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '../src/i18n/index.js';
+
+beforeAll(async () => {
+  await i18n.loadNamespaces(['tv', 'totem', 'mesa', 'noc', 'admin', 'org', 'platform']);
+});
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { DispositivoPareadoDto, UnidadeDto, UsuarioDto } from '@qflow/contracts';

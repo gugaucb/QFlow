@@ -1,0 +1,183 @@
+{
+  "pageTitle": "Counter panel",
+  "loading": {
+    "title": "Counter panel",
+    "connecting": "Connecting to Location flow..."
+  },
+  "authError": {
+    "signInWithAccount": "Sign in with account",
+    "pairStation": "Pair station"
+  },
+  "session": {
+    "defaultStationName": "Paired station"
+  },
+  "header": {
+    "pause": "Take a break",
+    "leave": "Leave counter"
+  },
+  "keypad": {
+    "clear": "Clear",
+    "backspaceAria": "Delete digit"
+  },
+  "entry": {
+    "switchDesk": "Switch {{rotuloMesa}}",
+    "enterDesk": "Open counter",
+    "enteringDesk": "Opening...",
+    "takeOverDesk": "Take over counter",
+    "takingOverDesk": "Taking over...",
+    "pinPrompt": "Enter your 4-digit PIN",
+    "pinAriaLabel": "4-digit PIN",
+    "pinInvalid": "Incorrect PIN.",
+    "pinInvalidRemaining_zero": "Incorrect PIN. 0 attempts remaining.",
+    "pinInvalidRemaining_one": "Incorrect PIN. 1 attempt remaining.",
+    "pinInvalidRemaining_other": "Incorrect PIN. {{count}} attempts remaining.",
+    "pinLockedTitle": "Counter locked after 5 invalid PIN attempts.",
+    "pinLockedCountdown": "Automatic unlock in {{time}} or via manager unlock.",
+    "pinFallbackNotice": "This account is not linked as an Individual Account. Enter an attendant's 4-digit PIN to operate this counter.",
+    "occupiedConfirmTitle": "Confirm handover at {{mesaNome}}",
+    "occupiedConfirmBodyNamed": "This counter is currently occupied by {{ocupanteNome}}. Taking over keeps the active visit under your responsibility.",
+    "occupiedConfirmBodyUnnamed": "This counter is currently occupied by another attendant. Do you want to take over now?",
+    "occupiedCurrently": "Currently occupied by {{nome}}.",
+    "selectDeskTitle": "Select service counter",
+    "selectDeskSubtitleIndividual": "Choose your counter to start serving directly with your account.",
+    "selectDeskSubtitleStation": "Choose the counter you will operate during this shift.",
+    "noActiveDesks": "No active counters configured at this Location.",
+    "backToDefaultDesk": "Back to default counter",
+    "deskStatusLocked": "PIN locked ({{time}})",
+    "deskStatusAvailable": "Available",
+    "deskStatusPaused": "Paused · {{name}}",
+    "deskStatusOperating": "Active · {{name}}",
+    "defaultAttendantName": "Attendant",
+    "defaultStageName": "Service",
+    "defaultDeskLabel": "Counter",
+    "individualUnavailable": "Individual account sign-in is unavailable on this transport."
+  },
+  "active": {
+    "currentServiceFallback": "Current service",
+    "slaPriorityBadge": "SLA Priority",
+    "slaPriorityInline": " · SLA Priority",
+    "inServiceShort": "In service",
+    "inServiceTime": "Service duration",
+    "calledAt": "Called {{time}}",
+    "waitingNextTitle": "Ready for next call",
+    "waitingPeople_zero": "No one waiting right now.",
+    "waitingPeople_one": "1 person waiting in queue.",
+    "waitingPeople_other": "{{count}} people waiting in queue.",
+    "waitingInDestino_zero": "No one waiting at this destination.",
+    "waitingInDestino_one": "1 person waiting at {{destino}}.",
+    "waitingInDestino_other": "{{count}} people waiting at {{destino}}."
+  },
+  "actions": {
+    "callNextPerson": "Call next person",
+    "callNextShort": "Call next",
+    "completeAndForward": "Complete & forward",
+    "completeService": "Complete service",
+    "completeAndCallNext": "Complete & call next",
+    "recall": "Call again",
+    "recallCooldown": "Call again ({{seconds}}s)",
+    "skipTicket": "Skip ticket",
+    "skipShort": "Skip",
+    "callSpecific": "Call specific ticket",
+    "callSpecificOrSkipped": "Call specific / skipped ticket",
+    "completeWithoutForward": "Complete without forwarding",
+    "completeWithoutNext": "Complete without calling next",
+    "forwardOtherDestination": "Forward to another destination",
+    "dismiss": "Dismiss",
+    "back": "Back",
+    "cancel": "Cancel",
+    "closeDialogAria": "Close dialog"
+  },
+  "banners": {
+    "recallReminder_zero": "This ticket has not been called yet. If the person is absent, you may skip it.",
+    "recallReminder_one": "This ticket has been called 1 time. If the person did not show up, you may skip it.",
+    "recallReminder_other": "This ticket has been called {{count}} times. If the person did not show up, you may skip it.",
+    "forcedPauseGeneric": "Pause applied by Location management.",
+    "forcedPauseReturned": "Pause applied by management: ticket {{codigo}} was returned to the top of the queue.",
+    "forcedPauseForwarded": "Pause applied by management: ticket {{codigo}} was completed and forwarded to {{destinoNome}}.",
+    "forcedPauseConcluded": "Pause applied by management: service for ticket {{codigo}} was completed.",
+    "otherDestinationFallback": "another destination",
+    "attendantSwappedActive": "Attendant changed by management to {{nome}}. Service for ticket {{codigo}} remains active.",
+    "attendantSwappedIdle": "Attendant changed by management to {{nome}}.",
+    "otherAttendantFallback": "another attendant",
+    "queueEmpty": "No one is waiting in this queue right now.",
+    "offlineReconnecting": "Offline. Reconnecting...",
+    "deskNotSelected": "No counter selected."
+  },
+  "paused": {
+    "title": "Service paused",
+    "body": "{{mesaNome}}{{atendenteSuffix}} is not receiving new calls while paused.",
+    "resume": "Resume service",
+    "resuming": "Resuming...",
+    "leave": "Leave counter"
+  },
+  "sidebar": {
+    "ariaLabel": "Queue sidebar view",
+    "tabUpcoming": "Up next",
+    "tabForwarded_zero": "Forwarded (0)",
+    "tabForwarded_one": "Forwarded (1)",
+    "tabForwarded_other": "Forwarded ({{count}})",
+    "waitingCount_zero": "0 waiting",
+    "waitingCount_one": "1 waiting",
+    "waitingCount_other": "{{count}} waiting",
+    "waitingTickets_zero": "No tickets waiting",
+    "waitingTickets_one": "1 ticket waiting",
+    "waitingTickets_other": "{{count}} tickets waiting",
+    "emptyUpcoming": "No one waiting in this scope.",
+    "emptyForwarded": "No pending forwards right now.",
+    "destinationLabel": "Destination: {{nome}}",
+    "destinationFallback": "Destination",
+    "queueFallback": "Queue",
+    "reforward": "Reforward"
+  },
+  "drawer": {
+    "title": "Destination queue · {{destinoNome}}",
+    "empty": "No one waiting at this destination."
+  },
+  "modals": {
+    "forward": {
+      "title": "Forward visit",
+      "reforwardTitle": "Reforward destination: {{codigo}}",
+      "subtitle": "Pick the destination in 1 tap to complete this stage and forward the person.",
+      "pauseSubtitle": "Pick the destination to forward the current ticket and pause.",
+      "reforwardSubtitle": "Pick the new destination in 1 tap while keeping the original arrival time.",
+      "empty": "No other destinations available for forwarding.",
+      "destinationMeta": "{{etapa}} · {{waiting}}"
+    },
+    "skip": {
+      "title": "Skip ticket {{codigo}}?",
+      "subtitle": "The ticket will be recorded as skipped and can be recalled via Call specific ticket if the person returns.",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "E.g., no answer after 3 calls",
+      "confirm": "Confirm skip",
+      "confirming": "Skipping..."
+    },
+    "pause": {
+      "title": "Pause counter with active ticket?",
+      "subtitleBefore": "Ticket ",
+      "subtitleAfter": " is currently in service. Choose the outcome before pausing.",
+      "concludeAndPause": "Yes, complete and pause",
+      "forwardAndPause": "Forward and pause"
+    },
+    "specific": {
+      "title": "Call specific ticket",
+      "subtitle": "Pick the prefix and enter the ticket digits, or call directly from skipped tickets.",
+      "prefixLabel": "Queue prefix",
+      "loading": "Looking up ticket...",
+      "notFound": "Ticket not found.",
+      "readyPrefix": "Ticket ",
+      "readySuffix": " ready ({{estado}}).",
+      "outOfFilterWarning": "Notice: this ticket is outside this counter's default filter (exception call).",
+      "blockedFallback": "Visit is unavailable to call.",
+      "callThis": "Call this ticket",
+      "calling": "Calling...",
+      "skippedTitle": "Recently skipped",
+      "skippedSubtitle": "Skipped tickets at this counter ready to resume in 1 click.",
+      "skippedEmpty": "No skipped tickets at this counter.",
+      "callsCount_zero": "0 calls",
+      "callsCount_one": "1 call",
+      "callsCount_other": "{{count}} calls",
+      "callShort": "Call",
+      "callCodeAria": "Call {{codigo}}"
+    }
+  }
+}

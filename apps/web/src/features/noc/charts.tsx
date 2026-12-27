@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Bar,
   BarChart,
@@ -11,8 +12,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { resolveQFlowLocale } from '@qflow/domain';
+import { formatNumber } from '../../i18n/index.js';
 import {
-  formatDurationPtBr,
+  formatNocDuration,
   type NocFilaDistributionSlice,
   type NocHourlyPoint,
   type NocTmaByMesaResult,
@@ -91,6 +94,10 @@ export function NocCharts({
   filaDistribution,
   tmaByMesa,
 }: NocChartsProps) {
+  const { t, i18n } = useTranslation('noc');
+  const activeLocale = resolveQFlowLocale(i18n.resolvedLanguage ?? i18n.language);
+  const nocT = (key: string, options?: Record<string, unknown>) =>
+    String(t(key as never, options as never));
   const mediaMinutos =
     tmaByMesa.mediaEtapaSegundos !== null
       ? Number((tmaByMesa.mediaEtapaSegundos / 60).toFixed(2))
@@ -98,17 +105,17 @@ export function NocCharts({
 
   return (
     <section
-      aria-label="Indicadores analíticos"
+      aria-label={t('charts.ariaLabel')}
       className="@container grid grid-cols-1 gap-4 @4xl:grid-cols-3"
     >
-      {/* 1. Entradas vs. concluídos por hora */}
+      {/* 1. Entries vs. completed per hour */}
       <article
         data-testid="noc-chart-hourly"
         className="flex flex-col rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5 md:p-6"
       >
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-[length:var(--qf-text-body-lg)] font-semibold tracking-[-0.01em] text-[var(--qf-ink)]">
-            Entradas vs. concluídos por hora
+            {t('charts.hourly.title')}
           </h2>
         </div>
         <div className="mt-1 flex items-center gap-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
@@ -117,21 +124,21 @@ export function NocCharts({
               className="inline-block h-2.5 w-2.5 rounded-sm bg-[#93c5fd]"
               aria-hidden="true"
             />
-            Entradas
+            {t('charts.hourly.entries')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block h-2.5 w-2.5 rounded-sm bg-[#34d399]"
               aria-hidden="true"
             />
-            Concluídos
+            {t('charts.hourly.completed')}
           </span>
         </div>
 
         <div className="mt-4 flex-1">
           {hourlySeries.length === 0 ? (
             <p className="py-12 text-center text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Sem movimentações registradas neste escopo.
+              {t('charts.hourly.empty')}
             </p>
           ) : (
             <MeasuredChartBox>
@@ -164,14 +171,14 @@ export function NocCharts({
                   />
                   <Bar
                     dataKey="entradas"
-                    name="Entradas"
+                    name={t('charts.hourly.entries')}
                     fill="#93c5fd"
                     radius={[6, 6, 0, 0]}
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="concluidas"
-                    name="Concluídos"
+                    name={t('charts.hourly.completed')}
                     fill="#34d399"
                     radius={[6, 6, 0, 0]}
                     isAnimationActive={false}
@@ -183,22 +190,22 @@ export function NocCharts({
         </div>
       </article>
 
-      {/* 2. Distribuição por filas */}
+      {/* 2. Queue distribution */}
       <article
         data-testid="noc-chart-filas"
         className="flex flex-col rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5 md:p-6"
       >
         <h2 className="text-[length:var(--qf-text-body-lg)] font-semibold tracking-[-0.01em] text-[var(--qf-ink)]">
-          Distribuição por filas
+          {t('charts.queues.title')}
         </h2>
         <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-          Proporção de senhas atendidas e em espera
+          {t('charts.queues.subtitle')}
         </p>
 
         <div className="mt-4 flex-1">
           {filaDistribution.length === 0 ? (
             <p className="py-12 text-center text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Nenhuma senha emitida neste escopo.
+              {t('charts.queues.empty')}
             </p>
           ) : (
             <>
@@ -245,7 +252,7 @@ export function NocCharts({
                       <span className="truncate">{slice.nome}</span>
                     </span>
                     <span className="qf-tabular-nums shrink-0 font-semibold text-[var(--qf-ink)]">
-                      {slice.quantidade} ({slice.percentual}%)
+                      {formatNumber(slice.quantidade, activeLocale)} ({formatNumber(slice.percentual, activeLocale)}%)
                     </span>
                   </li>
                 ))}
@@ -255,25 +262,27 @@ export function NocCharts({
         </div>
       </article>
 
-      {/* 3. TMA por mesa */}
+      {/* 3. TMA by counter */}
       <article
         data-testid="noc-chart-tma"
         className="flex flex-col rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-5 md:p-6"
       >
         <h2 className="text-[length:var(--qf-text-body-lg)] font-semibold tracking-[-0.01em] text-[var(--qf-ink)]">
-          TMA por mesa
+          {t('charts.tma.title')}
         </h2>
         <p className="qf-tabular-nums mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-          Média da etapa: {formatDurationPtBr(tmaByMesa.mediaEtapaSegundos)}
+          {t('charts.tma.stageAverage', {
+            duration: formatNocDuration(tmaByMesa.mediaEtapaSegundos, nocT),
+          })}
           {tmaByMesa.metaTmaMinutos !== null
-            ? ` · Meta TMA: ${tmaByMesa.metaTmaMinutos} min`
+            ? ` · ${t('charts.tma.targetLabel', { minutes: tmaByMesa.metaTmaMinutos })}`
             : ''}
         </p>
 
         <div className="mt-4 flex-1">
           {tmaByMesa.items.length === 0 ? (
             <p className="py-12 text-center text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Sem atendimentos concluídos para cálculo de TMA.
+              {t('charts.tma.empty')}
             </p>
           ) : (
             <MeasuredChartBox>
@@ -303,7 +312,11 @@ export function NocCharts({
                         : [0, 'auto']
                     }
                     tickFormatter={(value: number) =>
-                      `${Number(value).toFixed(1).replace(/\.0$/, '')} min`
+                      t('charts.tma.minutesShort', {
+                        value: formatNumber(Number(value), activeLocale, {
+                          maximumFractionDigits: 1,
+                        }),
+                      })
                     }
                     stroke="#3f3f46"
                     tick={{ fill: '#a1a7b3', fontSize: 13.5 }}
@@ -319,7 +332,10 @@ export function NocCharts({
                     contentStyle={DARK_TOOLTIP_STYLE}
                     itemStyle={DARK_TOOLTIP_ITEM_STYLE}
                     cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
-                    formatter={(value: unknown) => [`${value} min`, 'TMA']}
+                    formatter={(value: unknown) => [
+                      t('charts.tma.minutesShort', { value: String(value) }),
+                      t('charts.tma.seriesName'),
+                    ]}
                   />
                   {mediaMinutos !== null ? (
                     <ReferenceLine
@@ -327,7 +343,7 @@ export function NocCharts({
                       stroke="#a1a7b3"
                       strokeDasharray="4 4"
                       label={{
-                        value: 'Média',
+                        value: t('charts.tma.averageShort'),
                         fill: '#a1a7b3',
                         fontSize: 13.5,
                         position: 'top',
@@ -340,7 +356,7 @@ export function NocCharts({
                       stroke="#f59e0b"
                       strokeWidth={2}
                       label={{
-                        value: 'Meta TMA',
+                        value: t('charts.tma.targetShort'),
                         fill: '#f59e0b',
                         fontSize: 13.5,
                         position: 'top',
@@ -349,7 +365,7 @@ export function NocCharts({
                   ) : null}
                   <Bar
                     dataKey="tmaMinutos"
-                    name="TMA"
+                    name={t('charts.tma.seriesName')}
                     radius={[0, 6, 6, 0]}
                     isAnimationActive={false}
                   >

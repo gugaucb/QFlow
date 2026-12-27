@@ -24,21 +24,27 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
     });
 
     const adminCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1366, height: 900 },
     });
     const totemCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1280, height: 800 },
     });
     const stationCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1366, height: 768 },
     });
     const tvCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1280, height: 720 },
     });
     const mobileQrCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 390, height: 844 },
     });
     const mobileFallbackCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 390, height: 844 },
     });
 
@@ -298,9 +304,11 @@ test.describe('Produção E2E: Jornada Completa, Multi-Etapa, PIN Lockout e Revo
     });
 
     const adminCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1366, height: 900 },
     });
     const stationCtx = await browser.newContext({
+      locale: 'pt-BR',
       viewport: { width: 1280, height: 800 },
     });
 

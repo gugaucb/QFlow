@@ -1,0 +1,30 @@
+{
+  "generic": "Ocorreu um erro. Tente novamente.",
+  "network": "Sem conexão com o servidor. Tente novamente.",
+  "codes": {
+    "QUEUE_EMPTY": "Não há senhas aguardando nesta fila.",
+    "RECEPTION_CLOSED": "A recepção está fechada no momento.",
+    "DESK_PIN_LOCKED": "O PIN desta mesa está temporariamente bloqueado. Tente novamente mais tarde.",
+    "PIN_INVALID": "PIN inválido. Confira e tente novamente.",
+    "PIN_TRIVIAL": "Este PIN é muito previsível. Escolha outro PIN.",
+    "PIN_DUPLICATE": "Este PIN já está em uso por outro atendente.",
+    "RECALL_COOLDOWN": "Aguarde alguns segundos antes de chamar novamente.",
+    "PASSAGEM_INVALID_STATE": "Esta ação não é permitida no estado atual da passagem.",
+    "MESA_OCCUPIED_CONFIRM_REQUIRED": "Esta mesa está ocupada. É necessário confirmar para assumir.",
+    "PREFIX_IMMUTABLE": "O prefixo da fila não pode ser alterado após a criação.",
+    "QUEUE_MANDATORY_PROTECTED": "Esta fila obrigatória não pode ser desativada ou removida.",
+    "TEMPLATE_REAPPLY_BLOCKED": "Não é possível reaplicar o template de nicho com senhas ativas.",
+    "IDEMPOTENCY_CONFLICT": "Uma requisição conflitante com a mesma chave já foi processada.",
+    "IDEMPOTENCY_IN_PROGRESS": "Esta requisição já está sendo processada.",
+    "DEVICE_REVOKED": "Este dispositivo pareado foi revogado.",
+    "ORG_SUSPENDED": "Esta organização está suspensa. Contate o suporte da plataforma.",
+    "TOKEN_EXPIRED": "Este link ou código expirou.",
+    "EXPORT_RANGE_EXCEEDED": "O intervalo de exportação excede o limite máximo permitido.",
+    "VALIDATION_ERROR": "Verifique os dados informados e tente novamente.",
+    "UNAUTHORIZED": "Credenciais inválidas ou sessão expirada.",
+    "FORBIDDEN": "Você não tem permissão para realizar esta ação.",
+    "NOT_FOUND": "O recurso solicitado não foi encontrado.",
+    "RATE_LIMITED": "Muitas tentativas. Aguarde um instante e tente novamente.",
+    "INTERNAL_ERROR": "Erro interno inesperado no servidor. Tente novamente."
+  }
+}

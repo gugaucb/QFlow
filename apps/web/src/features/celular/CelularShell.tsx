@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   QFlowLogo,
   SurfaceContextLockup,
   SurfaceFrame,
   TextScaleToggle,
 } from '../../components/ui/index.js';
+import { LanguageSelector } from '../../i18n/index.js';
 
 export interface CelularShellProps {
   isRoot?: boolean;
@@ -30,6 +32,7 @@ export function CelularShell({
   turnAlertMode = false,
   children,
 }: CelularShellProps) {
+  const { t } = useTranslation('celular');
   const hasContextLockup = Boolean(
     organizacaoNome?.trim() || unidadeNome?.trim(),
   );
@@ -91,13 +94,16 @@ export function CelularShell({
               : 'border-[var(--qf-border)]'
           }`}
         >
-          <TextScaleToggle surface="celular" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <TextScaleToggle surface="celular" />
+            <LanguageSelector persist />
+          </div>
           <span
             className={`text-[length:var(--qf-text-body-sm)] ${
               turnAlertMode ? 'text-[var(--qf-alert-turn-ink)]' : 'text-[var(--qf-ink-muted)]'
             }`}
           >
-            Acompanhamento sem cadastro
+            {t('shell.footerNote')}
           </span>
         </footer>
       </main>

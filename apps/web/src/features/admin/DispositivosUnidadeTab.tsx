@@ -11,6 +11,7 @@ import {
   Tv,
   UserPlus,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
   AtendenteDto,
   DestinoDto,
@@ -22,11 +23,14 @@ import type {
 } from '@qflow/contracts';
 import {
   DISPOSITIVO_TIPOS,
+  QFLOW_LOCALES,
+  QFLOW_LOCALE_LABELS,
   formatHorariosFuncionamentoResumo,
   validateHorariosFuncionamento,
   type AtendenteAuthModo,
   type DispositivoTipo,
   type HorariosFuncionamentoPorDia,
+  type QFlowLocale,
 } from '@qflow/domain';
 import {
   PillButton,
@@ -39,7 +43,6 @@ import { ApiTransportError } from '../../transports/transport-error.js';
 import { EditorialSwitch, ModalDialog } from './AdminPrimitives.js';
 import { OperatingHoursEditor } from './OperatingHoursEditor.js';
 import {
-  DISPOSITIVO_TIPO_LABELS,
   TIMEZONE_OPTIONS_BR,
   buildCanonicalUnitSurfaceLinks,
   isDeviceOnline,
@@ -82,6 +85,7 @@ export function DispositivosUnidadeTab({
   onRefreshDispositivos,
   onFeedback,
 }: DispositivosUnidadeTabProps) {
+  const { t } = useTranslation('admin');
   const [busy, setBusy] = useState(false);
 
   // Attendant modals & single-display PIN reveal
@@ -103,6 +107,7 @@ export function DispositivosUnidadeTab({
   const [pairCode, setPairCode] = useState('');
   const [deviceTipo, setDeviceTipo] = useState<DispositivoTipo>('totem');
   const [deviceApelido, setDeviceApelido] = useState('');
+  const [deviceLocale, setDeviceLocale] = useState<QFlowLocale | ''>('');
   const [deviceMesaPadraoId, setDeviceMesaPadraoId] = useState<string>('');
   const [deviceEtapaIds, setDeviceEtapaIds] = useState<string[]>([]);
   const [deviceDestinoIds, setDeviceDestinoIds] = useState<string[]>([]);
@@ -111,6 +116,7 @@ export function DispositivosUnidadeTab({
 
   // Global unit config form
   const [unitNome, setUnitNome] = useState(unidade.nome);
+  const [unitLocale, setUnitLocale] = useState<QFlowLocale>(unidade.locale ?? 'en');
   const [unitTimezone, setUnitTimezone] = useState(unidade.timezone);
   const [unitHoraVirada, setUnitHoraVirada] = useState(
     unidade.hora_virada_expediente.slice(0, 5),
@@ -130,6 +136,7 @@ export function DispositivosUnidadeTab({
 
   useEffect(() => {
     setUnitNome(unidade.nome);
+    setUnitLocale(unidade.locale ?? 'en');
     setUnitTimezone(unidade.timezone);
     setUnitHoraVirada(unidade.hora_virada_expediente.slice(0, 5));
     setUnitHorariosFuncionamento(unidade.horarios_funcionamento ?? null);
@@ -173,7 +180,7 @@ export function DispositivosUnidadeTab({
     setAtendenteError(null);
 
     if (atendenteNome.trim().length < 2) {
-      setAtendenteError('Informe o nome completo do Atendente.');
+      setAtendenteError(t('dispositivosUnidade.feedback.atendenteNameRequired'));
       return;
     }
 
@@ -186,7 +193,7 @@ export function DispositivosUnidadeTab({
     }
 
     if (!editingAtendente && atendenteModo === 'conta_individual' && !atendenteUsuarioId.trim()) {
-      setAtendenteError('Informe o ID do usuário para Conta individual.');
+      setAtendenteError(t('dispositivosUnidade.feedback.userIdRequired'));
       return;
     }
 
@@ -196,7 +203,7 @@ export function DispositivosUnidadeTab({
         await adminApi.atualizarAtendente(unidade.id, editingAtendente.id, {
           nome: atendenteNome.trim(),
         });
-        onFeedback('Dados do Atendente atualizados.');
+        onFeedback(t('dispositivosUnidade.feedback.atendenteUpdated'));
       } else {
         await adminApi.criarAtendente(unidade.id, {
           nome: atendenteNome.trim(),
@@ -205,13 +212,13 @@ export function DispositivosUnidadeTab({
             ? { pin: atendentePin.trim() }
             : { usuario_id: atendenteUsuarioId.trim() }),
         });
-        onFeedback('Atendente cadastrado.');
+        onFeedback(t('dispositivosUnidade.feedback.atendenteCreated'));
       }
       setAtendenteModalOpen(false);
       await onRefreshAtendentes();
     } catch (err) {
       const msg =
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar Atendente.';
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.atendenteSaveError');
       setAtendenteError(msg);
       onFeedback(msg, true);
     } finally {
@@ -223,11 +230,15 @@ export function DispositivosUnidadeTab({
     setBusy(true);
     try {
       await adminApi.atualizarAtendente(unidade.id, at.id, { ativo: !at.ativo });
-      onFeedback(at.ativo ? `${at.nome} desativado.` : `${at.nome} reativado.`);
+      onFeedback(
+        at.ativo
+          ? t('dispositivosUnidade.feedback.atendenteDisabled', { name: at.nome })
+          : t('dispositivosUnidade.feedback.atendenteEnabled', { name: at.nome }),
+      );
       await onRefreshAtendentes();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao alterar Atendente.',
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.atendenteToggleError'),
         true,
       );
     } finally {
@@ -240,11 +251,11 @@ export function DispositivosUnidadeTab({
     try {
       const res = await adminApi.redefinirPinAtendente(unidade.id, at.id);
       setRevealedPin({ atendenteNome: res.atendente.nome, pin: res.pin_gerado });
-      onFeedback(`Novo PIN gerado para ${res.atendente.nome}.`);
+      onFeedback(t('dispositivosUnidade.feedback.pinReset', { name: res.atendente.nome }));
       await onRefreshAtendentes();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao redefinir PIN.',
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.pinResetError'),
         true,
       );
     } finally {
@@ -257,6 +268,7 @@ export function DispositivosUnidadeTab({
     setPairCode('');
     setDeviceTipo('totem');
     setDeviceApelido('');
+    setDeviceLocale('');
     setDeviceMesaPadraoId('');
     setDeviceEtapaIds([]);
     setDeviceDestinoIds([]);
@@ -269,6 +281,7 @@ export function DispositivosUnidadeTab({
     setPairCode('');
     setDeviceTipo(disp.tipo);
     setDeviceApelido(disp.apelido);
+    setDeviceLocale(disp.locale ?? '');
     setDeviceMesaPadraoId(disp.mesa_padrao_id ?? '');
     setDeviceEtapaIds(
       disp.escopos.map((e) => e.etapa_id).filter((id): id is string => Boolean(id)),
@@ -285,7 +298,7 @@ export function DispositivosUnidadeTab({
     setDeviceError(null);
 
     if (!deviceApelido.trim()) {
-      setDeviceError('Informe um apelido para identificar o equipamento.');
+      setDeviceError(t('dispositivosUnidade.feedback.deviceAliasRequired'));
       return;
     }
 
@@ -305,34 +318,38 @@ export function DispositivosUnidadeTab({
           ]
         : undefined;
 
+    const normalizedDeviceLocale: QFlowLocale | null = deviceLocale === '' ? null : deviceLocale;
+
     setBusy(true);
     try {
       if (editingDevice) {
         await adminApi.atualizarDispositivo(unidade.id, editingDevice.id, {
           apelido: deviceApelido.trim(),
+          locale: normalizedDeviceLocale,
           ...(editingDevice.tipo === 'station'
             ? { mesa_padrao_id: deviceMesaPadraoId || null }
             : {}),
           ...(editingDevice.tipo === 'tv' ? { escopos: escopos ?? [] } : {}),
         });
-        onFeedback('Dispositivo atualizado.');
+        onFeedback(t('dispositivosUnidade.feedback.deviceUpdated'));
       } else {
         await adminApi.confirmarDispositivo(unidade.id, {
           codigo: pairCode.trim().toUpperCase(),
           tipo: deviceTipo,
           apelido: deviceApelido.trim(),
+          ...(normalizedDeviceLocale !== null ? { locale: normalizedDeviceLocale } : {}),
           ...(deviceTipo === 'station'
             ? { mesa_padrao_id: deviceMesaPadraoId || null }
             : {}),
           ...(deviceTipo === 'tv' ? { escopos: escopos ?? [] } : {}),
         });
-        onFeedback('Dispositivo pareado com sucesso.');
+        onFeedback(t('dispositivosUnidade.feedback.devicePaired'));
       }
       setPairModalOpen(false);
       await onRefreshDispositivos();
     } catch (err) {
       const msg =
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar dispositivo.';
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.deviceSaveError');
       setDeviceError(msg);
       onFeedback(msg, true);
     } finally {
@@ -347,12 +364,12 @@ export function DispositivosUnidadeTab({
     setBusy(true);
     try {
       await adminApi.revogarDispositivo(unidade.id, revokeTarget.id);
-      onFeedback(`Dispositivo ${revokeTarget.apelido} revogado imediatamente.`);
+      onFeedback(t('dispositivosUnidade.feedback.deviceRevoked', { name: revokeTarget.apelido }));
       setRevokeTarget(null);
       await onRefreshDispositivos();
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao revogar dispositivo.',
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.deviceRevokeError'),
         true,
       );
     } finally {
@@ -364,7 +381,7 @@ export function DispositivosUnidadeTab({
     e.preventDefault();
     const trimmedNome = unitNome.trim();
     if (!trimmedNome) {
-      onFeedback('Informe o nome da Unidade.', true);
+      onFeedback(t('dispositivosUnidade.feedback.unitNameRequired'), true);
       return;
     }
     let normalizedHorarios: HorariosFuncionamentoPorDia | null = null;
@@ -381,6 +398,7 @@ export function DispositivosUnidadeTab({
       const trimmedVideo = videoUrl.trim();
       const res = await adminApi.atualizarConfiguracoes(unidade.id, {
         nome: trimmedNome,
+        locale: unitLocale,
         timezone: unitTimezone,
         hora_virada_expediente: unitHoraVirada,
         horarios_funcionamento: normalizedHorarios,
@@ -395,10 +413,10 @@ export function DispositivosUnidadeTab({
         modo_privacidade_lgpd: privacidadeLgpd,
       });
       onUnidadeUpdated(res.unidade);
-      onFeedback('Configurações globais da Unidade salvas.');
+      onFeedback(t('dispositivosUnidade.feedback.unitSettingsSaved'));
     } catch (err) {
       onFeedback(
-        err instanceof ApiTransportError ? err.message : 'Falha ao salvar configurações.',
+        err instanceof ApiTransportError ? err.message : t('dispositivosUnidade.feedback.unitSettingsSaveError'),
         true,
       );
     } finally {
@@ -427,12 +445,12 @@ export function DispositivosUnidadeTab({
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(fullUrl);
-        onFeedback(`URL de ${label} copiada: ${fullUrl}`);
+        onFeedback(t('common.urlCopied', { label, url: fullUrl }));
         return;
       }
-      onFeedback(`URL de ${label}: ${fullUrl}`);
+      onFeedback(t('common.urlFallback', { label, url: fullUrl }));
     } catch {
-      onFeedback(`URL de ${label}: ${fullUrl}`);
+      onFeedback(t('common.urlFallback', { label, url: fullUrl }));
     }
   }
 
@@ -443,10 +461,10 @@ export function DispositivosUnidadeTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Atendentes
+              {t('dispositivosUnidade.atendentes.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              PINs de 4 dígitos únicos por Unidade, sem sequências previsíveis.
+              {t('dispositivosUnidade.atendentes.subtitle')}
             </p>
           </div>
           <PillButton
@@ -454,14 +472,14 @@ export function DispositivosUnidadeTab({
             icon={<UserPlus size={16} strokeWidth={2.25} />}
             onClick={openNewAtendenteModal}
           >
-            Novo atendente
+            {t('dispositivosUnidade.atendentes.new')}
           </PillButton>
         </div>
 
         <div className="mt-4 divide-y divide-[var(--qf-border)]">
           {atendentes.length === 0 ? (
             <p className="py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Nenhum Atendente cadastrado nesta Unidade.
+              {t('dispositivosUnidade.atendentes.empty')}
             </p>
           ) : (
             atendentes.map((at) => (
@@ -475,8 +493,10 @@ export function DispositivosUnidadeTab({
                     {at.nome}
                   </p>
                   <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    {at.modo_autenticacao === 'pin' ? 'Acesso por PIN' : 'Conta individual'} ·{' '}
-                    {at.ativo ? 'Ativo' : 'Inativo'}
+                    {at.modo_autenticacao === 'pin'
+                      ? t('dispositivosUnidade.atendentes.modePin')
+                      : t('dispositivosUnidade.atendentes.modeIndividual')}{' '}
+                    · {at.ativo ? t('common.active') : t('common.inactive')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -487,7 +507,7 @@ export function DispositivosUnidadeTab({
                       onClick={() => void handleRedefinirPin(at)}
                       disabled={busy}
                     >
-                      Redefinir PIN
+                      {t('dispositivosUnidade.atendentes.resetPin')}
                     </PillButton>
                   ) : null}
                   <PillButton
@@ -495,14 +515,14 @@ export function DispositivosUnidadeTab({
                     icon={<Pencil size={15} strokeWidth={2.25} />}
                     onClick={() => openEditAtendenteModal(at)}
                   >
-                    Editar
+                    {t('common.edit')}
                   </PillButton>
                   <PillButton
                     variant="secondary"
                     onClick={() => void handleToggleAtendenteAtivo(at)}
                     disabled={busy}
                   >
-                    {at.ativo ? 'Desativar' : 'Reativar'}
+                    {at.ativo ? t('common.disable') : t('common.enable')}
                   </PillButton>
                 </div>
               </div>
@@ -516,10 +536,10 @@ export function DispositivosUnidadeTab({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Dispositivos pareados
+              {t('dispositivosUnidade.dispositivos.title')}
             </h2>
             <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Confirme o código exibido em /parear no equipamento dedicado e acompanhe a saúde.
+              {t('dispositivosUnidade.dispositivos.subtitle')}
             </p>
           </div>
           <PillButton
@@ -527,14 +547,14 @@ export function DispositivosUnidadeTab({
             icon={<Plus size={16} strokeWidth={2.25} />}
             onClick={openNewPairModal}
           >
-            Parear dispositivo
+            {t('dispositivosUnidade.dispositivos.pair')}
           </PillButton>
         </div>
 
         <div className="mt-4 divide-y divide-[var(--qf-border)]">
           {dispositivos.length === 0 ? (
             <p className="py-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-              Nenhum dispositivo pareado nesta Unidade.
+              {t('dispositivosUnidade.dispositivos.empty')}
             </p>
           ) : (
             dispositivos.map((disp) => {
@@ -581,14 +601,29 @@ export function DispositivosUnidadeTab({
                                 : 'text-[var(--qf-ink-muted)]'
                           }`}
                         >
-                          {revogado ? 'Revogado' : online ? 'Online' : 'Offline'}
+                          {revogado
+                            ? t('dispositivosUnidade.dispositivos.revoked')
+                            : online
+                              ? t('dispositivosUnidade.dispositivos.online')
+                              : t('dispositivosUnidade.dispositivos.offline')}
                         </span>
                       </div>
                       <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)] qf-tabular-nums">
-                        {DISPOSITIVO_TIPO_LABELS[disp.tipo]}
-                        {mesaPadrao ? ` · Mesa padrão: ${mesaPadrao}` : ''}
+                        {t(`deviceTypes.${disp.tipo}`)}
+                        {disp.locale
+                          ? t('dispositivosUnidade.dispositivos.localeOverride', {
+                              locale: QFLOW_LOCALE_LABELS[disp.locale],
+                            })
+                          : ''}
+                        {mesaPadrao
+                          ? t('dispositivosUnidade.dispositivos.defaultMesa', {
+                              name: mesaPadrao,
+                            })
+                          : ''}
                         {disp.tipo === 'tv' && escopoCount > 0
-                          ? ` · ${escopoCount} filtro(s) de etapa/destino`
+                          ? t('dispositivosUnidade.dispositivos.scopeCount', {
+                              count: escopoCount,
+                            })
                           : ''}
                       </p>
                     </div>
@@ -601,14 +636,14 @@ export function DispositivosUnidadeTab({
                         icon={<Pencil size={15} strokeWidth={2.25} />}
                         onClick={() => openEditDeviceModal(disp)}
                       >
-                        Editar
+                        {t('common.edit')}
                       </PillButton>
                       <PillButton
                         variant="danger"
                         onClick={() => setRevokeTarget(disp)}
                         disabled={busy}
                       >
-                        Revogar
+                        {t('dispositivosUnidade.dispositivos.revoke')}
                       </PillButton>
                     </div>
                   ) : null}
@@ -625,52 +660,56 @@ export function DispositivosUnidadeTab({
           <div className="flex items-center gap-2.5">
             <Link2 size={18} strokeWidth={2.25} className="text-[var(--qf-ink-muted)]" aria-hidden="true" />
             <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-              Acessos e URLs da Unidade
+              {t('dispositivosUnidade.urls.title')}
             </h2>
           </div>
           <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-            Abra diretamente ou copie o endereço de cada tela operacional para usar neste navegador ou em equipamentos dedicados.
+            {t('dispositivosUnidade.urls.subtitle')}
           </p>
 
           <div className="mt-4 divide-y divide-[var(--qf-border)]">
-            {surfaceUrls.map((item) => (
-              <div
-                key={item.path}
-                className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0">
-                  <p className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
-                    {item.label}
-                  </p>
-                  <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                    {item.description}
-                  </p>
-                  <p className="qf-mono mt-0.5 truncate text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]">
-                    {origin}
-                    {withAppBase(item.path)}
-                  </p>
+            {surfaceUrls.map((item) => {
+              const label = t(`surfaces.${item.key}.label`);
+              const description = t(`surfaces.${item.key}.description`);
+              return (
+                <div
+                  key={item.path}
+                  className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]">
+                      {label}
+                    </p>
+                    <p className="text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                      {description}
+                    </p>
+                    <p className="qf-mono mt-0.5 truncate text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]">
+                      {origin}
+                      {withAppBase(item.path)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <PillButton
+                      variant="secondary"
+                      icon={<Copy size={15} strokeWidth={2.25} />}
+                      onClick={() => void handleCopySurfaceUrl(label, item.path)}
+                    >
+                      {t('common.copyUrl')}
+                    </PillButton>
+                    <a
+                      href={withAppBase(item.path)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t('common.openLinkAria', { label })}
+                      className={SECONDARY_PILL_LINK_CLASS}
+                    >
+                      <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
+                      <span>{t('common.open')}</span>
+                    </a>
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <PillButton
-                    variant="secondary"
-                    icon={<Copy size={15} strokeWidth={2.25} />}
-                    onClick={() => void handleCopySurfaceUrl(item.label, item.path)}
-                  >
-                    Copiar URL
-                  </PillButton>
-                  <a
-                    href={withAppBase(item.path)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Abrir ${item.label}`}
-                    className={SECONDARY_PILL_LINK_CLASS}
-                  >
-                    <ExternalLink size={15} strokeWidth={2.25} aria-hidden="true" />
-                    <span>Abrir</span>
-                  </a>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -678,10 +717,10 @@ export function DispositivosUnidadeTab({
       {/* Configurações globais da Unidade */}
       <section className="rounded-[24px] border border-[var(--qf-border)] bg-[var(--qf-surface)] p-6 @4xl:col-span-12">
         <h2 className="text-[length:var(--qf-text-body-lg)] font-bold text-[var(--qf-ink)]">
-          Configurações da Unidade
+          {t('dispositivosUnidade.config.title')}
         </h2>
         <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-          Identificação, fuso horário, expediente e preferências aplicadas ao Totem, TV de Salão e conformidade LGPD.
+          {t('dispositivosUnidade.config.subtitle')}
         </p>
 
         <form onSubmit={handleSaveUnitSettings} className="mt-5 space-y-5">
@@ -691,7 +730,7 @@ export function DispositivosUnidadeTab({
                 htmlFor="unit-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome da unidade
+                {t('dispositivosUnidade.config.unitNameLabel')}
               </label>
               <input
                 id="unit-nome-input"
@@ -706,10 +745,34 @@ export function DispositivosUnidadeTab({
 
             <div>
               <label
+                htmlFor="unit-locale-select"
+                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                {t('dispositivosUnidade.config.localeLabel')}
+              </label>
+              <select
+                id="unit-locale-select"
+                value={unitLocale}
+                onChange={(e) => setUnitLocale(e.target.value as QFlowLocale)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+              >
+                {QFLOW_LOCALES.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {QFLOW_LOCALE_LABELS[loc]}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
+                {t('dispositivosUnidade.config.localeHint')}
+              </p>
+            </div>
+
+            <div>
+              <label
                 htmlFor="unit-timezone-select"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Fuso horário
+                {t('dispositivosUnidade.config.timezoneLabel')}
               </label>
               <select
                 id="unit-timezone-select"
@@ -733,7 +796,7 @@ export function DispositivosUnidadeTab({
                 htmlFor="unit-hora-virada-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Horário de virada do expediente
+                {t('dispositivosUnidade.config.rolloverLabel')}
               </label>
               <input
                 id="unit-hora-virada-input"
@@ -758,36 +821,36 @@ export function DispositivosUnidadeTab({
               id="toggle-voz-sintetizada"
               checked={vozSintetizada}
               onChange={setVozSintetizada}
-              label="Voz sintetizada na TV de Salão"
-              description="Anuncia senhas em português após a campainha."
+              label={t('dispositivosUnidade.config.voiceLabel')}
+              description={t('dispositivosUnidade.config.voiceDescription')}
             />
             <EditorialSwitch
               id="toggle-fonte-extra-grande"
               checked={fonteExtraGrande}
               onChange={setFonteExtraGrande}
-              label="Fonte Extra Grande padrão no Totem"
-              description="Inicia o Totem com escala ampliada entre atendimentos."
+              label={t('dispositivosUnidade.config.xlFontLabel')}
+              description={t('dispositivosUnidade.config.xlFontDescription')}
             />
             <EditorialSwitch
               id="toggle-impressao-termica"
               checked={impressaoTermica}
               onChange={setImpressaoTermica}
-              label="Impressão térmica de 80mm"
-              description="Dispara impressão automática ao emitir senha no Totem."
+              label={t('dispositivosUnidade.config.thermalPrintLabel')}
+              description={t('dispositivosUnidade.config.thermalPrintDescription')}
             />
             <EditorialSwitch
               id="toggle-midia-tv"
               checked={midiaTv}
               onChange={setMidiaTv}
-              label="Mídia institucional na TV de Salão"
-              description="Exibe vídeo institucional no palco de 65% da tela."
+              label={t('dispositivosUnidade.config.tvMediaLabel')}
+              description={t('dispositivosUnidade.config.tvMediaDescription')}
             />
             <EditorialSwitch
               id="toggle-privacidade-lgpd"
               checked={privacidadeLgpd}
               onChange={setPrivacidadeLgpd}
-              label="Modo privacidade LGPD"
-              description="Oculta nome da Fila e especialidade na TV de Salão e na fala."
+              label={t('dispositivosUnidade.config.privacyLabel')}
+              description={t('dispositivosUnidade.config.privacyDescription')}
             />
           </div>
 
@@ -796,7 +859,7 @@ export function DispositivosUnidadeTab({
               htmlFor="unit-video-url-input"
               className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
             >
-              URL do vídeo institucional (opcional)
+              {t('dispositivosUnidade.config.videoUrlLabel')}
             </label>
             <input
               id="unit-video-url-input"
@@ -810,7 +873,7 @@ export function DispositivosUnidadeTab({
 
           <div className="flex justify-end">
             <PillButton type="submit" variant="primary" disabled={busy}>
-              Salvar configurações da unidade
+              {t('dispositivosUnidade.config.saveButton')}
             </PillButton>
           </div>
         </form>
@@ -819,7 +882,11 @@ export function DispositivosUnidadeTab({
       {/* Modal Criar/Editar Atendente */}
       {atendenteModalOpen ? (
         <ModalDialog
-          title={editingAtendente ? `Editar atendente: ${editingAtendente.nome}` : 'Novo atendente'}
+          title={
+            editingAtendente
+              ? t('dispositivosUnidade.modals.editAtendenteTitle', { name: editingAtendente.nome })
+              : t('dispositivosUnidade.modals.newAtendenteTitle')
+          }
           onClose={() => setAtendenteModalOpen(false)}
         >
           <form onSubmit={handleSubmitAtendente} className="space-y-4">
@@ -837,7 +904,7 @@ export function DispositivosUnidadeTab({
                 htmlFor="atendente-nome-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Nome do atendente
+                {t('dispositivosUnidade.modals.atendenteNameLabel')}
               </label>
               <input
                 id="atendente-nome-input"
@@ -856,7 +923,7 @@ export function DispositivosUnidadeTab({
                     htmlFor="atendente-modo-select"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Modo de acesso
+                    {t('dispositivosUnidade.modals.accessModeLabel')}
                   </label>
                   <select
                     id="atendente-modo-select"
@@ -864,8 +931,8 @@ export function DispositivosUnidadeTab({
                     onChange={(e) => setAtendenteModo(e.target.value as AtendenteAuthModo)}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
                   >
-                    <option value="pin">Estação compartilhada (PIN de 4 dígitos)</option>
-                    <option value="conta_individual">Conta individual</option>
+                    <option value="pin">{t('dispositivosUnidade.modals.accessModePin')}</option>
+                    <option value="conta_individual">{t('dispositivosUnidade.modals.accessModeIndividual')}</option>
                   </select>
                 </div>
 
@@ -875,7 +942,7 @@ export function DispositivosUnidadeTab({
                       htmlFor="atendente-pin-input"
                       className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                     >
-                      PIN de 4 dígitos
+                      {t('dispositivosUnidade.modals.pinLabel')}
                     </label>
                     <input
                       id="atendente-pin-input"
@@ -886,10 +953,10 @@ export function DispositivosUnidadeTab({
                       value={atendentePin}
                       onChange={(e) => setAtendentePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                       className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] font-bold text-[var(--qf-ink)]"
-                      placeholder="Ex.: 2580"
+                      placeholder={t('dispositivosUnidade.modals.pinPlaceholder')}
                     />
                     <p className="mt-1 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink-muted)]">
-                      Único na Unidade. Não permite repetições ou sequências como 1234.
+                      {t('dispositivosUnidade.modals.pinHint')}
                     </p>
                   </div>
                 ) : (
@@ -898,7 +965,7 @@ export function DispositivosUnidadeTab({
                       htmlFor="atendente-usuario-id-input"
                       className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                     >
-                      ID do usuário vinculado
+                      {t('dispositivosUnidade.modals.userIdLabel')}
                     </label>
                     <input
                       id="atendente-usuario-id-input"
@@ -907,7 +974,7 @@ export function DispositivosUnidadeTab({
                       value={atendenteUsuarioId}
                       onChange={(e) => setAtendenteUsuarioId(e.target.value)}
                       className="qf-mono mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]"
-                      placeholder="UUID do usuário"
+                      placeholder={t('dispositivosUnidade.modals.userIdPlaceholder')}
                     />
                   </div>
                 )}
@@ -919,10 +986,12 @@ export function DispositivosUnidadeTab({
                 variant="secondary"
                 onClick={() => setAtendenteModalOpen(false)}
               >
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                {editingAtendente ? 'Salvar alterações' : 'Cadastrar atendente'}
+                {editingAtendente
+                  ? t('filasFluxo.modals.saveChanges')
+                  : t('dispositivosUnidade.modals.createAtendente')}
               </PillButton>
             </div>
           </form>
@@ -932,13 +1001,13 @@ export function DispositivosUnidadeTab({
       {/* Modal Exibição Única de PIN Redefinido */}
       {revealedPin ? (
         <ModalDialog
-          title={`PIN redefinido: ${revealedPin.atendenteNome}`}
-          description="Este código é exibido apenas uma vez. Anote ou entregue ao atendente antes de fechar."
+          title={t('dispositivosUnidade.modals.pinRevealedTitle', { name: revealedPin.atendenteNome })}
+          description={t('dispositivosUnidade.modals.pinRevealedDescription')}
           onClose={() => setRevealedPin(null)}
         >
           <div className="rounded-2xl bg-[var(--qf-surface-recessed)] p-6 text-center">
             <p className="text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink-muted)]">
-              Novo PIN de acesso
+              {t('dispositivosUnidade.modals.pinRevealedLabel')}
             </p>
             <p
               data-testid="revealed-pin-value"
@@ -949,7 +1018,7 @@ export function DispositivosUnidadeTab({
           </div>
           <div className="mt-5 flex justify-end">
             <PillButton variant="primary" onClick={() => setRevealedPin(null)}>
-              Entendi, ocultar PIN
+              {t('dispositivosUnidade.modals.pinRevealedAck')}
             </PillButton>
           </div>
         </ModalDialog>
@@ -958,7 +1027,11 @@ export function DispositivosUnidadeTab({
       {/* Modal Parear / Editar Dispositivo */}
       {pairModalOpen ? (
         <ModalDialog
-          title={editingDevice ? `Editar dispositivo: ${editingDevice.apelido}` : 'Parear dispositivo'}
+          title={
+            editingDevice
+              ? t('dispositivosUnidade.modals.editDeviceTitle', { name: editingDevice.apelido })
+              : t('dispositivosUnidade.modals.pairDeviceTitle')
+          }
           onClose={() => setPairModalOpen(false)}
         >
           <form onSubmit={handleSubmitDevice} className="space-y-4">
@@ -978,7 +1051,7 @@ export function DispositivosUnidadeTab({
                     htmlFor="device-pair-code-input"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Código de pareamento (6 caracteres)
+                    {t('dispositivosUnidade.modals.pairCodeLabel')}
                   </label>
                   <input
                     id="device-pair-code-input"
@@ -996,7 +1069,7 @@ export function DispositivosUnidadeTab({
                     htmlFor="device-tipo-select"
                     className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                   >
-                    Tipo de dispositivo
+                    {t('dispositivosUnidade.modals.deviceTypeLabel')}
                   </label>
                   <select
                     id="device-tipo-select"
@@ -1006,7 +1079,7 @@ export function DispositivosUnidadeTab({
                   >
                     {DISPOSITIVO_TIPOS.map((tipo) => (
                       <option key={tipo} value={tipo}>
-                        {DISPOSITIVO_TIPO_LABELS[tipo]}
+                        {t(`deviceTypes.${tipo}`)}
                       </option>
                     ))}
                   </select>
@@ -1019,7 +1092,7 @@ export function DispositivosUnidadeTab({
                 htmlFor="device-apelido-input"
                 className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
               >
-                Apelido do dispositivo
+                {t('dispositivosUnidade.modals.deviceAliasLabel')}
               </label>
               <input
                 id="device-apelido-input"
@@ -1028,8 +1101,34 @@ export function DispositivosUnidadeTab({
                 value={deviceApelido}
                 onChange={(e) => setDeviceApelido(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
-                placeholder="Ex.: TV Recepção Principal"
+                placeholder={t('dispositivosUnidade.modals.deviceAliasPlaceholder')}
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="device-locale-select"
+                className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
+              >
+                {t('dispositivosUnidade.modals.deviceLocaleLabel')}
+              </label>
+              <select
+                id="device-locale-select"
+                value={deviceLocale}
+                onChange={(e) => setDeviceLocale(e.target.value as QFlowLocale | '')}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
+              >
+                <option value="">
+                  {t('dispositivosUnidade.modals.deviceLocaleInherit', {
+                    locale: QFLOW_LOCALE_LABELS[unidade.locale ?? 'en'],
+                  })}
+                </option>
+                {QFLOW_LOCALES.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {QFLOW_LOCALE_LABELS[loc]}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {deviceTipo === 'station' ? (
@@ -1038,7 +1137,7 @@ export function DispositivosUnidadeTab({
                   htmlFor="device-mesa-padrao-select"
                   className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]"
                 >
-                  Mesa padrão (opcional)
+                  {t('dispositivosUnidade.modals.defaultMesaLabel')}
                 </label>
                 <select
                   id="device-mesa-padrao-select"
@@ -1046,7 +1145,7 @@ export function DispositivosUnidadeTab({
                   onChange={(e) => setDeviceMesaPadraoId(e.target.value)}
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--qf-border-strong)] bg-[var(--qf-surface)] px-3 py-2 text-[length:var(--qf-text-body-base)] text-[var(--qf-ink)]"
                 >
-                  <option value="">Sem mesa pré-fixada</option>
+                  <option value="">{t('dispositivosUnidade.modals.noDefaultMesa')}</option>
                   {activeMesas.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.nome}
@@ -1059,7 +1158,7 @@ export function DispositivosUnidadeTab({
             {deviceTipo === 'tv' ? (
               <div className="space-y-3">
                 <span className="block text-[length:var(--qf-text-body-sm)] font-semibold text-[var(--qf-ink)]">
-                  Filtro opcional de Etapas e Destinos exibidos na TV
+                  {t('dispositivosUnidade.modals.tvScopesLabel')}
                 </span>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {activeEtapas.map((et) => (
@@ -1078,7 +1177,7 @@ export function DispositivosUnidadeTab({
                           }
                         }}
                       />
-                      <span>Etapa: {et.nome}</span>
+                      <span>{t('dispositivosUnidade.modals.scopeStage', { name: et.nome })}</span>
                     </label>
                   ))}
                   {activeDestinos.map((dest) => (
@@ -1097,7 +1196,7 @@ export function DispositivosUnidadeTab({
                           }
                         }}
                       />
-                      <span>Destino: {dest.nome}</span>
+                      <span>{t('dispositivosUnidade.modals.scopeDestination', { name: dest.nome })}</span>
                     </label>
                   ))}
                 </div>
@@ -1106,10 +1205,12 @@ export function DispositivosUnidadeTab({
 
             <div className="flex justify-end gap-2 pt-2">
               <PillButton variant="secondary" onClick={() => setPairModalOpen(false)}>
-                Cancelar
+                {t('common.cancel')}
               </PillButton>
               <PillButton type="submit" variant="primary" disabled={busy}>
-                {editingDevice ? 'Salvar dispositivo' : 'Confirmar pareamento'}
+                {editingDevice
+                  ? t('dispositivosUnidade.modals.saveDevice')
+                  : t('dispositivosUnidade.modals.confirmPair')}
               </PillButton>
             </div>
           </form>
@@ -1119,24 +1220,24 @@ export function DispositivosUnidadeTab({
       {/* Modal Confirmar Revogação */}
       {revokeTarget ? (
         <ModalDialog
-          title={`Revogar dispositivo: ${revokeTarget.apelido}`}
-          description="A sessão do equipamento será encerrada imediatamente e ele retornará à tela de pareamento."
+          title={t('dispositivosUnidade.modals.revokeTitle', { name: revokeTarget.apelido })}
+          description={t('dispositivosUnidade.modals.revokeDescription')}
           onClose={() => setRevokeTarget(null)}
         >
           <div className="flex items-start gap-3 rounded-2xl bg-[var(--qf-surface-recessed)] p-4 text-[length:var(--qf-text-body-sm)] text-[var(--qf-ink)]">
             <ShieldAlert size={18} strokeWidth={2.25} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>Esta ação é imediata e exige novo código de pareamento para reconectar.</span>
+            <span>{t('dispositivosUnidade.modals.revokeWarning')}</span>
           </div>
           <div className="mt-5 flex justify-end gap-2">
             <PillButton variant="secondary" onClick={() => setRevokeTarget(null)}>
-              Cancelar
+              {t('common.cancel')}
             </PillButton>
             <PillButton
               variant="danger"
               onClick={() => void handleRevogarDispositivo()}
               disabled={busy}
             >
-              Confirmar revogação
+              {t('dispositivosUnidade.modals.confirmRevoke')}
             </PillButton>
           </div>
         </ModalDialog>
